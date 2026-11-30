@@ -24714,6 +24714,106 @@
     await cvReloadAndMaybeRender({ communityId: cid, force: true });
   }
 
+  // 將「備存」紀錄複製成一個新專案：沿用相同的名單、議題、選舉、文件與專案設定，
+  // 但報到（checkedIn）與投票（votes、唱票 tally）紀錄全部清除歸零，統計重新計算。
+  // 典型用途：第一次會議沒開成，用同一份名冊與議題重新開一次會（名稱與會議時間可再修改）。
+  async function cvDuplicateProjectRecord(communityId, sourceProjectId) {
+    const cid = String(communityId || resolveActiveCommunityId() || "default").trim() || "default";
+    const srcId = String(sourceProjectId || "").trim();
+    const source = cvProjectById(srcId);
+    if (!source) {
+      toast("找不到要複製的紀錄");
+      return;
+    }
+    const ok = await (window.nwConfirm ? window.nwConfirm({
+      title: "複製成新專案",
+      message: `將以「${source.name}」的名單、議題、選舉與文件建立一個新專案，報到與投票紀錄會清除歸零，並設為目前專案。建立後可直接修改名稱與會議時間。`,
+      okText: "確定複製",
+      cancelText: "取消",
+    }) : Promise.resolve(confirm(`將以「${source.name}」建立新專案（報到與投票紀錄歸零），是否繼續？`)));
+    if (!ok) return;
+
+    const now = cvNow();
+    const [srcRoster, srcTopics, srcElections, srcDocuments] = await Promise.all([
+      cvRefRoster(cid, srcId).get().catch(() => null),
+      cvRefTopics(cid, srcId).get().catch(() => null),
+      cvRefElections(cid, srcId).get().catch(() => null),
+      cvRefDocuments(cid, srcId).get().catch(() => null),
+    ]);
+    const docsOf = (snap) => (snap && Array.isArray(snap.docs) ? snap.docs : []);
+    // 報到與投票歸零：清除報到狀態、清空 votes；選舉唱票累計重新歸零
+    const resetRosterData = (data) => ({
+      ...data,
+      checkedIn: false,
+      checkedInAtMs: 0,
+      checkedInMethod: "",
+      checkedInByUid: "",
+      checkedInByName: "",
+      votes: {},
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedAtMs: now,
+    });
+    const resetElectionData = (data) => {
+      const tally = {};
+      const input = data && data.tally && typeof data.tally === "object" ? data.tally : {};
+      Object.keys(input).forEach((key) => { tally[key] = 0; });
+      return { ...data, tally, updatedAt: FieldValue.serverTimestamp(), updatedAtMs: now };
+    };
+    const touchData = (data) => ({ ...data, updatedAt: FieldValue.serverTimestamp(), updatedAtMs: now });
+
+    try {
+      const newRef = cvRefProjects(cid).doc();
+      const newId = newRef.id;
+      await newRef.set({
+        name: `${source.name}（複製）`,
+        description: source.description,
+        meetingAtMs: source.meetingAtMs,
+        archived: false,
+        isActive: false,
+        settings: cvNormalizeProjectSettings(source.settings),
+        createdAt: FieldValue.serverTimestamp(),
+        createdAtMs: now,
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedAtMs: now,
+      });
+      const tasks = [];
+      docsOf(srcRoster).forEach((doc) => tasks.push({ ref: cvRefRoster(cid, newId).doc(doc.id), data: resetRosterData(doc.data()) }));
+      docsOf(srcTopics).forEach((doc) => tasks.push({ ref: cvRefTopics(cid, newId).doc(doc.id), data: touchData(doc.data()) }));
+      docsOf(srcElections).forEach((doc) => tasks.push({ ref: cvRefElections(cid, newId).doc(doc.id), data: resetElectionData(doc.data()) }));
+      docsOf(srcDocuments).forEach((doc) => tasks.push({ ref: cvRefDocuments(cid, newId).doc(doc.id), data: touchData(doc.data()) }));
+      // 分批送出：除筆數（每批最多 400 筆）外再依資料量分批，避免單次 commit 超過上限
+      const flush = async (list) => {
+        if (!list.length) return;
+        const batch = db.batch();
+        list.forEach((task) => batch.set(task.ref, task.data));
+        await batch.commit();
+      };
+      let chunk = [];
+      let chunkBytes = 0;
+      for (let i = 0; i < tasks.length; i += 1) {
+        const task = tasks[i];
+        let size = 0;
+        try { size = JSON.stringify(task.data).length; } catch { size = 0; }
+        if (chunk.length && (chunk.length >= 400 || chunkBytes + size > 5 * 1024 * 1024)) {
+          await flush(chunk);
+          chunk = [];
+          chunkBytes = 0;
+        }
+        chunk.push(task);
+        chunkBytes += size;
+      }
+      await flush(chunk);
+      // 新專案設為目前專案（含重新載入與畫面更新）
+      await cvSetActiveProject(cid, newId);
+      toast(`已複製成新專案「${source.name}（複製）」，報到與投票紀錄已歸零`);
+      const created = cvProjectById(newId);
+      if (created) cvOpenProjectModal(cid, created);
+    } catch (error) {
+      console.warn("[checkin-vote] 複製成新專案失敗", error);
+      toast(`複製失敗：${(error && error.message) || "請確認網路與權限"}`);
+    }
+  }
+
   function cvBuildRosterEntryData(payload, isCreate) {
     const now = cvNow();
     const name = String(payload.name || "").trim() || "住戶";
@@ -27523,6 +27623,7 @@
             </div>
             <div class="cv-proj-card-actions">
               ${isActive ? "" : `<button class="btn btn-sm" type="button" data-cv-set-active="${escapeHtml(project.id)}">設為目前專案</button>`}
+              <button class="btn btn-sm" type="button" data-cv-copy-project="${escapeHtml(project.id)}" title="以這一筆的名單、議題、選舉、文件建立新專案，報到與投票紀錄歸零，並設為目前專案">複製成新專案</button>
               <button class="btn btn-sm" type="button" data-cv-open-project="${escapeHtml(project.id)}">檢視</button>
               <button class="btn btn-sm" type="button" data-cv-edit-project="${escapeHtml(project.id)}"${project.archived ? " disabled" : ""}>編輯</button>
               <button class="btn btn-sm" type="button" data-cv-toggle-archive="${escapeHtml(project.id)}">${project.archived ? "解除封存" : "封存"}</button>
@@ -28588,6 +28689,18 @@
           if (!projectId) return;
           await cvSetActiveProject(cid, projectId);
           toast("已切換目前專案");
+        });
+      });
+      contentEl.querySelectorAll("[data-cv-copy-project]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const projectId = String(btn.getAttribute("data-cv-copy-project") || "").trim();
+          if (!projectId) return;
+          btn.disabled = true;
+          try {
+            await cvDuplicateProjectRecord(cid, projectId);
+          } finally {
+            btn.disabled = false;
+          }
         });
       });
       contentEl.querySelectorAll("[data-cv-edit-project]").forEach((btn) => {
