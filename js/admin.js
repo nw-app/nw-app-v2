@@ -31591,22 +31591,242 @@
     }
   }
 
-  function openAppDownloadModal80() {
-    const cid = resolveActiveCommunityId();
-    const community = state.communities.find(c => c.id === cid) || { id: cid, name: "預設社區" };
-    const communityKey = community.username || community.id;
+  /* 依目前彈窗內容重新計算 A4 縮放比例 */
+  function scaleAppGuideModal() {
+    const modal = document.getElementById("appDownloadModal");
+    if (!modal || modal.hidden) return;
+    const scaler = modal.querySelector("#appGuideScaler");
+    const page = modal.querySelector("#appGuidePage");
+    const body = modal.querySelector(".a4-body");
+    if (!scaler || !page || !body) return;
 
-    let modal = document.getElementById("appDownloadModal");
-    if (modal) {
-      const infoEl = modal.querySelector(".a4-community-info");
-      if (infoEl) {
-        infoEl.innerHTML = `
-          <span class="cid"><span class="prefix">社區代號：</span>${escapeHtml(communityKey)}</span>
-          <span class="cname">${escapeHtml(community.name)}</span>
-        `;
+    const pageW = page.offsetWidth;
+    const pageH = page.offsetHeight;
+    if (!pageW || !pageH) return;
+
+    const scaleW = body.clientWidth / pageW;
+    const scaleH = body.clientHeight / pageH;
+    const scale = Math.min(scaleW, scaleH, 1) * 0.95; // 保持 5% 邊距
+
+    scaler.style.transform = `scale(${scale})`;
+  }
+
+  /* 建立 A4 文件的共用區塊 */
+  function buildA4Chrome() {
+    return {
+      decor: `
+        <div class="a4-ribbon a4-ribbon-tl"></div>
+        <div class="a4-ribbon a4-ribbon-br"></div>
+        <div class="a4-decor a4-decor-tl"></div>
+        <div class="a4-decor a4-decor-br"></div>
+        <div class="a4-watermark"><img src="logo.svg?v=4" alt="" /></div>
+        <div class="a4-illustration">
+          <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="100" cy="100" r="80" stroke="#d32f2f" stroke-width="2" stroke-dasharray="10 10" opacity="0.28"/>
+            <path d="M100 20V180M20 100H180" stroke="#d32f2f" stroke-width="1" opacity="0.14"/>
+          </svg>
+        </div>`,
+      footer: `
+        <div class="a4-footer">
+          <p>如有任何問題，請洽社區管理室。</p>
+          <p class="copyright">© 2026 QAi生活網｜西北保全 & 西北物業</p>
+        </div>`,
+    };
+  }
+
+  /* 文件分頁：目前選用的分頁 id（跨次開啟保留） */
+  let appGuideActiveTabId = "";
+
+  /* 以社區文件 ID、docId 或社區代號找出社區紀錄 */
+  function findCommunityRecord(key) {
+    const k = String(key || "").trim().toLowerCase();
+    if (!k) return null;
+    const list = Array.isArray(state.communities) ? state.communities : [];
+    return list.find((c) => c && (
+      String(c.id || "").trim().toLowerCase() === k ||
+      String(c.docId || "").trim().toLowerCase() === k ||
+      String(c.username || "").trim().toLowerCase() === k
+    )) || null;
+  }
+
+  async function openAppDownloadModal80() {
+    const cid = resolveActiveCommunityId();
+    let community = findCommunityRecord(cid)
+      || findCommunityRecord(state.currentUserCommunity)
+      || findCommunityRecord(readUrlCommunityKey());
+    if (!community) {
+      // 後援：直接讀取社區文件（清單尚未載入或無列出權限時）
+      const pickDoc = (doc) => {
+        const v = (doc && typeof doc.data === "function") ? (doc.data() || {}) : {};
+        return {
+          id: String(v.id || doc.id || ""),
+          docId: String(doc.id || ""),
+          name: String(v.name || ""),
+          username: String(v.username || ""),
+          enabled: v.enabled !== false,
+        };
+      };
+      const tried = [];
+      for (const key of [cid, state.currentUserCommunity, readUrlCommunityKey()]) {
+        const k = String(key || "").trim();
+        if (!k || k === "default" || tried.includes(k)) continue;
+        tried.push(k);
+        try {
+          const doc = await db.collection("communities").doc(k).get();
+          if (doc && doc.exists) community = pickDoc(doc);
+        } catch {}
+        if (!community) {
+          // 舊版以社區代號建檔：改以 username / id 欄位查詢
+          for (const field of ["username", "id"]) {
+            try {
+              const q = await db.collection("communities").where(field, "==", k).limit(1).get();
+              if (q && !q.empty) { community = pickDoc(q.docs[0]); break; }
+            } catch {}
+          }
+        }
+        if (community) {
+          const list = Array.isArray(state.communities) ? state.communities : [];
+          if (!list.some((c) => c && c.id === community.id)) state.communities = list.concat([community]);
+          break;
+        }
       }
     }
+    if (!community) community = { id: cid, name: "預設社區", username: "" };
+    const communityKey = community.username || community.id;
+    const base = publicAppBaseUrl();
 
+    const qrSrc = (data, size) => `https://api.qrserver.com/v1/create-qr-code/?size=${size || 300}x${size || 300}&data=${encodeURIComponent(String(data || ""))}`;
+    const chrome = buildA4Chrome();
+    const communityInfo = `
+      <div class="a4-community-info">
+        <span class="cid"><span class="prefix">社區代號：</span>${escapeHtml(communityKey)}</span>
+        <span class="cname">${escapeHtml(community.name)}</span>
+      </div>`;
+    const stepsHtml = (steps) => (steps || []).map((t, i) => `
+      <div class="step">
+        <div class="step-num">${i + 1}</div>
+        <div class="step-text">${escapeHtml(t)}</div>
+      </div>`).join("");
+
+    // 一般 QR 文件版面
+    const buildQrDoc = (opt) => `
+      ${chrome.decor}
+      <div class="a4-content">
+        <div class="a4-header">
+          <img src="logo.svg?v=4" class="a4-logo" alt="QAi生活網" />
+          <h1 class="a4-title">QAi生活網</h1>
+          <p class="a4-subtitle">${escapeHtml(opt.subtitle || "智慧社區服務系統")}</p>
+        </div>
+        <div class="a4-section">
+          <h2 class="a4-sec-title">${escapeHtml(opt.title || "")}</h2>
+          ${opt.pending ? `<div class="a4-pending">待啟用</div>` : ""}
+          <div class="a4-qr-wrap">
+            <img src="${qrSrc(opt.qrData)}" class="a4-qr" alt="${escapeHtml(opt.title || "QR Code")}" />
+            <p class="a4-qr-hint">${escapeHtml(opt.hint || "")}</p>
+          </div>
+          ${communityInfo}
+        </div>
+        <div class="a4-section instructions">
+          <h2 class="a4-sec-title">使用說明</h2>
+          <div class="instruction-steps">${stepsHtml(opt.steps)}</div>
+        </div>
+        ${opt.note ? `<div class="a4-note">${escapeHtml(opt.note)}</div>` : ""}
+        ${chrome.footer}
+      </div>`;
+
+    // 意見反應文件（比照「QR code意見反應_*.docx」正式版面：滿版紅底＋白色圓角卡）
+    const buildFeedbackDoc = (opt) => `
+      <div class="a4-fb">
+        <div class="a4-fb-card">
+          <h1 class="a4-fb-title">西北保全住戶意見反應單</h1>
+          <p class="a4-fb-welcome">歡迎住戶、委員掃描以下 QR Code 填寫表單，西北保全公司將針對您的批評指教進行改善，給予住戶更好的服務品質！</p>
+          <div class="a4-fb-qr">
+            <img src="${qrSrc(opt.qrData, 600)}" alt="意見反應 QR Code" />
+          </div>
+          <div class="a4-fb-community">${escapeHtml(communityKey)} ${escapeHtml(community.name)}</div>
+          <img class="a4-fb-logo" src="photo/xibei-baby.png" alt="西北寶寶" />
+          <div class="a4-fb-company">西北保全股份有限公司</div>
+        </div>
+        <div class="a4-fb-phones">
+          <p>台北、新北　服務專線：02-2555-5389</p>
+          <p>桃園　服務專線：03-302-6868</p>
+        </div>
+      </div>`;
+
+    // APP 下載說明
+    const appDocHtml = `
+      ${chrome.decor}
+      <div class="a4-content">
+        <div class="a4-header">
+          <img src="logo.svg?v=4" class="a4-logo" alt="QAi生活網" />
+          <h1 class="a4-title">QAi生活網</h1>
+          <p class="a4-subtitle">智慧社區服務系統｜住戶端 APP</p>
+        </div>
+        <div class="a4-section">
+          <h2 class="a4-sec-title">立即下載體驗</h2>
+          <div class="a4-qr-wrap">
+            <img src="${qrSrc(base)}" class="a4-qr" alt="APP QR Code" />
+            <p class="a4-qr-hint">掃描上方 QR Code 開啟下載頁面</p>
+          </div>
+          ${communityInfo}
+        </div>
+        <div class="a4-section instructions">
+          <h2 class="a4-sec-title">下載與安裝說明</h2>
+          <div class="instruction-steps">
+            <div class="step"><div class="step-num">1</div><div class="step-text">使用手機相機或掃描器掃描上方 QR Code。</div></div>
+            <div class="step"><div class="step-num">2</div><div class="step-text">點擊連結進入「QAi生活網」官方下載頁面。</div></div>
+            <div class="step"><div class="step-num">3</div><div class="step-text">依據您的裝置系統（iOS / Android）點擊下載並安裝。</div></div>
+            <div class="step"><div class="step-num">4</div><div class="step-text">安裝完成後，開啟 APP 並使用社區提供的帳號登入。</div></div>
+          </div>
+        </div>
+        ${chrome.footer}
+      </div>`;
+
+    const visitorUrl = `${base}visitor.html?c=${encodeURIComponent(communityKey)}`;
+    // 意見反應：導向正式意見反應頁（帶入社區代號與名稱）
+    const feedbackUrl = `https://nw-com.github.io/nw-checkin-all-2026/feedback.html?id=${encodeURIComponent(communityKey)}&name=${community.name}`;
+    // 督勤打卡點：QR 內容為「社區代號_Check」
+    const dutyCode = `${communityKey}_Check`;
+
+    // ===== 文件分頁設定（新增文件只需在此加一筆） =====
+    const docTabs = [
+      { id: "app", label: "APP 下載說明", printTitle: "QAi生活網 APP 下載說明", pending: false, html: appDocHtml },
+      {
+        id: "visitor", label: "訪客登記 QR", printTitle: "訪客登記 QR Code", pending: false,
+        html: buildQrDoc({
+          title: "訪客登記",
+          subtitle: "智慧社區服務系統｜訪客掃碼登記",
+          qrData: visitorUrl,
+          hint: "掃描 QR Code 開啟訪客登記頁面",
+          steps: [
+            "使用手機相機掃描上方 QR Code。",
+            "填寫訪客姓名、聯絡電話與拜訪戶別。",
+            "送出後等待住戶或管理室核准。",
+            "核准後出示「訪客證 QR Code」即可通行。",
+          ],
+        }),
+      },
+      {
+        id: "feedback", label: "意見反應 QR", printTitle: "意見反應 QR Code", pending: false,
+        html: buildFeedbackDoc({ qrData: feedbackUrl }),
+      },
+      {
+        id: "duty", label: "督勤打卡點 QR", printTitle: "督勤打卡點 QR Code", pending: false,
+        html: buildQrDoc({
+          title: "督勤打卡點",
+          subtitle: "智慧社區服務系統｜勤務打卡",
+          qrData: dutyCode,
+          hint: "掃描 QR Code 完成督勤打卡",
+          steps: [
+            "本 QR Code 張貼於勤務打卡點。",
+            "勤務人員到點後以手機掃描 QR Code。",
+            "系統確認定位範圍後完成打卡紀錄。",
+          ],
+        }),
+      },
+    ];
+
+    let modal = document.getElementById("appDownloadModal");
     if (!modal) {
       modal = document.createElement("div");
       modal.className = "modal";
@@ -31616,69 +31836,15 @@
         <div class="modal-backdrop" data-modal-close="1"></div>
         <div class="modal-dialog a4-preview-dialog" role="dialog" aria-modal="true">
           <div class="modal-hd">
-            <h3 class="modal-title">QAi生活網 APP 下載說明</h3>
+            <h3 class="modal-title">QAi生活網 文件預覽</h3>
             <div class="modal-actions">
               <button class="modal-close" type="button" data-modal-close="1" aria-label="關閉">×</button>
             </div>
           </div>
+          <div class="a4-tabs" id="appGuideTabs" role="tablist"></div>
           <div class="modal-body a4-body">
             <div class="a4-page-scaler" id="appGuideScaler">
-              <div class="a4-page" id="appGuidePage">
-                <div class="a4-decor a4-decor-tl"></div>
-                <div class="a4-decor a4-decor-br"></div>
-                <div class="a4-illustration">
-                  <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="100" cy="100" r="80" stroke="#d32f2f" stroke-width="2" stroke-dasharray="10 10" opacity="0.2"/>
-                    <path d="M100 20V180M20 100H180" stroke="#d32f2f" stroke-width="1" opacity="0.1"/>
-                  </svg>
-                </div>
-                <div class="a4-content">
-                  <div class="a4-header">
-                    <img src="logo.svg?v=4" class="a4-logo" alt="QAi生活網" />
-                    <h1 class="a4-title">QAi生活網</h1>
-                    <p class="a4-subtitle">智慧社區服務系統｜住戶端 APP</p>
-                  </div>
-                  
-                  <div class="a4-section">
-                    <h2 class="a4-sec-title">立即下載體驗</h2>
-                    <div class="a4-qr-wrap">
-                      <img src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=https://nw-app.github.io/nw-app-v2/" class="a4-qr" alt="APP QR Code" />
-                      <p class="a4-qr-hint">掃描上方 QR Code 開啟下載頁面</p>
-                    </div>
-                    <div class="a4-community-info">
-                      <span class="cid"><span class="prefix">社區代號：</span>${escapeHtml(communityKey)}</span>
-                      <span class="cname">${escapeHtml(community.name)}</span>
-                    </div>
-                  </div>
-
-                  <div class="a4-section instructions">
-                    <h2 class="a4-sec-title">下載與安裝說明</h2>
-                    <div class="instruction-steps">
-                      <div class="step">
-                        <div class="step-num">1</div>
-                        <div class="step-text">使用手機相機或掃描器掃描上方 QR Code。</div>
-                      </div>
-                      <div class="step">
-                        <div class="step-num">2</div>
-                        <div class="step-text">點擊連結進入「QAi生活網」官方下載頁面。</div>
-                      </div>
-                      <div class="step">
-                        <div class="step-num">3</div>
-                        <div class="step-text">依據您的裝置系統（iOS / Android）點擊下載並安裝。</div>
-                      </div>
-                      <div class="step">
-                        <div class="step-num">4</div>
-                        <div class="step-text">安裝完成後，開啟 APP 並使用社區提供的帳號登入。</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="a4-footer">
-                    <p>如有任何安裝問題，請洽社區管理室。</p>
-                    <p class="copyright">© 2026 QAi生活網｜西北保全 & 西北物業</p>
-                  </div>
-                </div>
-              </div>
+              <div class="a4-page" id="appGuidePage"></div>
             </div>
           </div>
           <div class="modal-ft">
@@ -31688,16 +31854,45 @@
         </div>
       `;
       document.body.appendChild(modal);
+      bindModalClose(modal);
 
+      // 分頁切換（事件委派，只綁一次）
+      const tabsEl = modal.querySelector("#appGuideTabs");
+      if (tabsEl) {
+        tabsEl.addEventListener("click", (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest("[data-tab-id]") : null;
+          if (!btn) return;
+          const tabs = modal._nwGuideTabs || [];
+          const tab = tabs.find((t) => t.id === btn.getAttribute("data-tab-id"));
+          if (!tab) return;
+          appGuideActiveTabId = tab.id;
+          const pageEl = modal.querySelector("#appGuidePage");
+          if (pageEl) {
+            pageEl.classList.toggle("is-feedback", tab.id === "feedback");
+            pageEl.innerHTML = tab.html;
+          }
+          tabsEl.querySelectorAll(".a4-tab").forEach((b) => {
+            const on = b.getAttribute("data-tab-id") === tab.id;
+            b.classList.toggle("is-active", on);
+            b.setAttribute("aria-selected", String(on));
+          });
+          requestAnimationFrame(scaleAppGuideModal);
+        });
+      }
+
+      // 列印目前分頁
       const printBtn = modal.querySelector("#btnPrintAppGuide");
       if (printBtn) {
-        printBtn.onclick = () => {
-          const content = modal.querySelector("#appGuidePage").innerHTML;
+        printBtn.addEventListener("click", () => {
+          const tabs = modal._nwGuideTabs || [];
+          const tab = tabs.find((t) => t.id === appGuideActiveTabId) || tabs[0];
+          const pageEl = modal.querySelector("#appGuidePage");
+          const content = pageEl ? pageEl.innerHTML : "";
           const win = window.open("", "_blank");
           win.document.write(`
             <html>
               <head>
-                <title>QAi生活網 APP 下載說明</title>
+                <title>${escapeHtml(tab ? tab.printTitle : "")}</title>
                 <link rel="stylesheet" href="css/admin.css">
                 <style>
                   body { margin: 0; padding: 0; }
@@ -31708,48 +31903,49 @@
                 </style>
               </head>
               <body onload="window.print();window.close()">
-                <div class="a4-page">${content}</div>
+                <div class="a4-page${tab && tab.id === "feedback" ? " is-feedback" : ""}">${content}</div>
               </body>
             </html>
           `);
           win.document.close();
-        };
+        });
       }
+
+      Object.defineProperty(modal, "hidden", {
+        configurable: true,
+        get: () => modal.getAttribute("hidden") !== null,
+        set: (val) => {
+          if (val) modal.setAttribute("hidden", "");
+          else {
+            modal.removeAttribute("hidden");
+            setTimeout(scaleAppGuideModal, 0);
+          }
+        },
+      });
+
+      window.addEventListener("resize", scaleAppGuideModal);
     }
 
-    bindModalClose(modal);
+    // 每次開啟重建分頁（社區代號可能已變更）
+    modal._nwGuideTabs = docTabs;
 
-    const updateAppGuideScale = () => {
-      const scaler = modal.querySelector("#appGuideScaler");
-      const page = modal.querySelector("#appGuidePage");
-      const body = modal.querySelector(".a4-body");
-      if (!scaler || !page || !body || modal.hidden) return;
+    const tabsEl = modal.querySelector("#appGuideTabs");
+    const pageEl = modal.querySelector("#appGuidePage");
+    const activeId = docTabs.some((t) => t.id === appGuideActiveTabId) ? appGuideActiveTabId : docTabs[0].id;
+    const activeTab = docTabs.find((t) => t.id === activeId) || docTabs[0];
 
-      const bodyW = body.clientWidth;
-      const bodyH = body.clientHeight;
-      const pageW = page.offsetWidth;
-      const pageH = page.offsetHeight;
-
-      const scaleW = bodyW / pageW;
-      const scaleH = bodyH / pageH;
-      const scale = Math.min(scaleW, scaleH, 1) * 0.95; // 保持 5% 邊距
-
-      scaler.style.transform = `scale(${scale})`;
-    };
-
-    const oldHidden = modal.hidden;
-    Object.defineProperty(modal, "hidden", {
-      get: () => modal.getAttribute("hidden") !== null,
-      set: (val) => {
-        if (val) modal.setAttribute("hidden", "");
-        else {
-          modal.removeAttribute("hidden");
-          setTimeout(updateAppGuideScale, 0);
-        }
-      }
-    });
-
-    window.addEventListener("resize", updateAppGuideScale);
+    if (tabsEl) {
+      tabsEl.innerHTML = docTabs.map((t) => `
+        <button class="a4-tab${t.id === activeId ? " is-active" : ""}" type="button" role="tab" data-tab-id="${t.id}" aria-selected="${t.id === activeId}">
+          <span class="a4-tab-label">${escapeHtml(t.label)}</span>
+          ${t.pending ? `<span class="a4-tab-flag">待啟用</span>` : ""}
+        </button>`).join("");
+    }
+    if (pageEl) {
+      pageEl.classList.toggle("is-feedback", activeId === "feedback");
+      pageEl.innerHTML = activeTab.html;
+    }
+    appGuideActiveTabId = activeId;
 
     modal.hidden = false;
   }

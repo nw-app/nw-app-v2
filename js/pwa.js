@@ -520,6 +520,37 @@
       } catch {}
     };
 
+    const openAiServiceOverlay = (key) => {
+      const code = String(key || "").trim();
+      if (!code) return;
+      const url = `ai-service.html?c=${encodeURIComponent(code)}`;
+      let ov = document.getElementById("aiServiceOverlay");
+      if (!ov) {
+        ov = document.createElement("div");
+        ov.id = "aiServiceOverlay";
+        ov.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:#000;display:none;";
+        ov.innerHTML =
+          '<iframe id="aiServiceFrame" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;" allow="microphone;autoplay;camera"></iframe>' +
+          '<button type="button" id="aiServiceClose" aria-label="關閉" style="position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:22px;line-height:1;cursor:pointer;z-index:2;">×</button>';
+        ov.querySelector("#aiServiceClose").addEventListener("click", closeAiServiceOverlay);
+        ov._onKey = (e) => { if (e && e.key === "Escape") closeAiServiceOverlay(); };
+        document.body.appendChild(ov);
+      }
+      const frame = ov.querySelector("#aiServiceFrame");
+      if (frame) frame.src = url;
+      document.addEventListener("keydown", ov._onKey, true);
+      ov.style.display = "block";
+    };
+
+    const closeAiServiceOverlay = () => {
+      const ov = document.getElementById("aiServiceOverlay");
+      if (!ov) return;
+      ov.style.display = "none";
+      const frame = ov.querySelector("#aiServiceFrame");
+      if (frame) frame.src = "about:blank";
+      if (ov._onKey) document.removeEventListener("keydown", ov._onKey, true);
+    };
+
     const ensureCommunityPickerModal = () => {
       let el = document.getElementById("communityPickerModal");
       if (el) return el;
@@ -662,6 +693,15 @@
               }
               try { sessionStorage.setItem("csp_role", "community"); } catch {}
               location.href = `admin.html${cPart}#community/community-dashboard`;
+            });
+          });
+          listEl.querySelectorAll(".community-picker-code").forEach((codeEl) => {
+            codeEl.addEventListener("click", (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const btn = codeEl.closest("[data-community-key]");
+              const key = btn ? decodeURIComponent(String(btn.getAttribute("data-community-key") || "").trim()) : String(codeEl.textContent || "").trim();
+              openAiServiceOverlay(key);
             });
           });
         };

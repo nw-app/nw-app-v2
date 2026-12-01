@@ -2370,12 +2370,15 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* A4 Preview Modal */
-.a4-preview-dialog {
+/* 使用複合選擇器提升權重，避免被後載入的 pwa.css .modal-dialog（display:grid）覆蓋 */
+.modal-dialog.a4-preview-dialog {
   width: min(900px, 98vw);
   height: 95vh;
   max-width: none;
+  max-height: 95vh;
   display: flex;
   flex-direction: column;
+  grid-template-rows: none;
 }
 .a4-body {
   background: #f0f2f5;
@@ -2393,10 +2396,92 @@ a { color: inherit; text-decoration: none; }
   justify-content: center;
   align-items: flex-start;
 }
+/* A4 文件分頁列 */
+.a4-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 10px 14px 0;
+  min-height: 52px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+  flex: 0 0 auto;
+  scrollbar-width: thin;
+}
+.a4-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(14px * var(--fs));
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.a4-tab:hover {
+  background: #f3f4f6;
+  color: var(--text);
+}
+.a4-tab.is-active {
+  background: #f0f2f5;
+  color: var(--brand);
+  border-color: #e5e7eb;
+  box-shadow: inset 0 3px 0 var(--brand);
+}
+.a4-tab-label {
+  display: inline-block;
+}
+.a4-tab-flag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: calc(11px * var(--fs));
+  font-weight: 800;
+  line-height: 1.5;
+}
+/* 文件內「待啟用」標記與備註 */
+.a4-pending {
+  display: inline-block;
+  margin: 0 auto 12px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: calc(13px * var(--fs));
+  font-weight: 800;
+}
+.a4-note {
+  max-width: 500px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border: 1px dashed #f59e0b;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: calc(13px * var(--fs));
+  line-height: 1.6;
+  text-align: left;
+}
 .a4-page {
   width: 210mm;
   height: 297mm;
-  background: #fff;
+  background-color: #fff;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(211, 47, 47, 0.035) 0, rgba(211, 47, 47, 0.035) 2px, transparent 2px, transparent 16px),
+    radial-gradient(circle at 0% 0%, rgba(211, 47, 47, 0.14), transparent 40%),
+    radial-gradient(circle at 100% 0%, rgba(211, 47, 47, 0.08), transparent 34%),
+    radial-gradient(circle at 100% 100%, rgba(211, 47, 47, 0.14), transparent 40%),
+    radial-gradient(circle at 0% 100%, rgba(211, 47, 47, 0.08), transparent 34%);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
   padding: 15mm;
   box-sizing: border-box;
@@ -2409,9 +2494,9 @@ a { color: inherit; text-decoration: none; }
 }
 .a4-decor {
   position: absolute;
-  width: 150px;
-  height: 150px;
-  background-color: rgba(211, 47, 47, 0.05);
+  width: 190px;
+  height: 190px;
+  background-color: rgba(211, 47, 47, 0.08);
   border-radius: 50%;
   z-index: 0;
   pointer-events: none;
@@ -2419,8 +2504,8 @@ a { color: inherit; text-decoration: none; }
 .a4-decor::after {
   content: "";
   position: absolute;
-  inset: 20px;
-  border: 2px dashed rgba(211, 47, 47, 0.2);
+  inset: 22px;
+  border: 3px dashed rgba(211, 47, 47, 0.32);
   border-radius: 50%;
 }
 .a4-decor-tl {
@@ -2430,6 +2515,42 @@ a { color: inherit; text-decoration: none; }
 .a4-decor-br {
   bottom: -40px;
   right: -40px;
+}
+/* 品牌紅角落斜帶 */
+.a4-ribbon {
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.18;
+}
+.a4-ribbon-tl {
+  top: 0;
+  left: 0;
+  background: linear-gradient(135deg, var(--brand) 0%, rgba(211, 47, 47, 0) 62%);
+}
+.a4-ribbon-br {
+  bottom: 0;
+  right: 0;
+  background: linear-gradient(315deg, var(--brand) 0%, rgba(211, 47, 47, 0) 62%);
+}
+/* 中央淡浮水印 */
+.a4-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 400px;
+  height: 400px;
+  z-index: 0;
+  opacity: 0.06;
+  pointer-events: none;
+}
+.a4-watermark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .a4-illustration {
   position: absolute;
@@ -2454,13 +2575,28 @@ a { color: inherit; text-decoration: none; }
 }
 .a4-header {
   margin-bottom: 0;
+  position: relative;
+}
+.a4-header::after {
+  content: "";
+  display: block;
+  width: 130px;
+  height: 4px;
+  margin: 14px auto 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(211, 47, 47, 0), var(--brand), rgba(211, 47, 47, 0));
 }
 .a4-logo {
   width: 80px;
   height: 80px;
+  padding: 9px;
   margin-bottom: 12px;
   position: relative;
   z-index: 2;
+  background: radial-gradient(circle, rgba(211, 47, 47, 0.14), rgba(211, 47, 47, 0.03));
+  border: 2px solid rgba(211, 47, 47, 0.28);
+  border-radius: 50%;
+  box-sizing: border-box;
 }
 .a4-title {
   font-size: calc(32px * var(--fs));
@@ -2481,7 +2617,7 @@ a { color: inherit; text-decoration: none; }
 .a4-sec-title {
   font-size: calc(28px * var(--fs));
   font-weight: 800;
-  color: #1f2937;
+  color: var(--brand);
   margin-bottom: 12px;
   border-bottom: 3px solid var(--brand);
   display: inline-block;
@@ -2490,8 +2626,9 @@ a { color: inherit; text-decoration: none; }
 .a4-qr-wrap {
   background: #fff;
   padding: 20px;
-  border: 2px solid #eee;
+  border: 2px solid rgba(211, 47, 47, 0.35);
   border-radius: 20px;
+  box-shadow: 0 0 0 6px rgba(211, 47, 47, 0.06), 0 8px 20px rgba(211, 47, 47, 0.08);
   display: block;
   margin: 0 auto;
   width: fit-content;
@@ -2554,13 +2691,99 @@ a { color: inherit; text-decoration: none; }
 .a4-footer {
   margin-top: 0;
   padding-top: 15px;
-  border-top: 1px solid #eee;
+  border-top: 2px solid rgba(211, 47, 47, 0.25);
   font-size: calc(15px * var(--fs));
   color: var(--muted);
 }
 .a4-footer .copyright {
   margin-top: 8px;
   font-weight: 700;
+}
+
+/* ===== 意見反應文件（比照「QR code意見反應_*.docx」正式版面：滿版紅底＋白色圓角卡） ===== */
+.a4-page.is-feedback {
+  padding: 0;
+  border: none;
+  background-color: #fe0000;
+  background-image: linear-gradient(180deg, #fe0000 0%, #e51c1c 32%, #c21f24 62%, #8b2126 100%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.a4-fb {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18mm 18mm 8mm;
+  box-sizing: border-box;
+}
+.a4-fb-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  background: #fff;
+  border-radius: 14mm;
+  padding: 12mm 14mm;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+.a4-fb-title {
+  font-size: calc(36px * var(--fs));
+  font-weight: 900;
+  color: #ee0000;
+  letter-spacing: 2px;
+  line-height: 1.25;
+  margin: 0;
+}
+.a4-fb-welcome {
+  font-size: calc(20px * var(--fs));
+  line-height: 1.6;
+  color: #1f2937;
+  margin: 0;
+}
+.a4-fb-qr img {
+  width: 94mm;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+.a4-fb-community {
+  font-size: calc(16px * var(--fs));
+  font-weight: 900;
+  color: #c00000;
+  margin: 0;
+}
+.a4-fb-logo {
+  width: 43mm;
+  max-width: 70%;
+  height: auto;
+  object-fit: contain;
+}
+.a4-fb-company {
+  font-size: calc(20px * var(--fs));
+  font-weight: 800;
+  color: #1f2937;
+  margin: 0;
+}
+.a4-fb-phones {
+  flex: 0 0 auto;
+  text-align: center;
+  color: #fff;
+  padding-top: 6mm;
+}
+.a4-fb-phones p {
+  margin: 2px 0;
+  font-size: calc(20px * var(--fs));
+  font-weight: 800;
+  letter-spacing: 1px;
 }
 
 @media screen and (max-width: 800px) {
@@ -2574,6 +2797,17 @@ a { color: inherit; text-decoration: none; }
   }
   .a4-title { font-size: calc(32px * var(--fs)); }
   .a4-qr { width: 200px; height: 200px; }
+  /* 意見反應文件：窄螢幕改用相對尺寸，避免 mm 尺寸溢出 */
+  .a4-fb { padding: 22px 16px 12px; }
+  .a4-fb-card { border-radius: 20px; padding: 18px 16px; }
+  .a4-fb-title { font-size: calc(22px * var(--fs)); letter-spacing: 1px; }
+  .a4-fb-welcome { font-size: calc(14px * var(--fs)); }
+  .a4-fb-qr img { width: 62%; }
+  .a4-fb-community { font-size: calc(14px * var(--fs)); }
+  .a4-fb-logo { width: 36%; }
+  .a4-fb-company { font-size: calc(15px * var(--fs)); }
+  .a4-fb-phones { padding-top: 12px; }
+  .a4-fb-phones p { font-size: calc(13px * var(--fs)); }
 }
 
 /* Parcel Scan Responsive Layout */
