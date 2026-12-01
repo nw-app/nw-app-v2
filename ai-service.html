@@ -130,30 +130,41 @@
   #standby .sb-clock{color:#fff}
   #standby .sb-date{color:#b8c0cc}
   #standby .sb-comm{color:var(--red-2)}
-  #standby .sb-hint{color:#5b6473}
-  #standby .sb-hint kbd{background:#f1f3f7; border-color:#d8dde6; color:#11161f}
   #standbyInner{position:relative; overflow:hidden}
   .sb-bgvideo{position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:left center; z-index:0; pointer-events:none}
   #standbyInner > *:not(.sb-bgvideo){position:relative; z-index:1}
   #standbyInner > .sb-veil{position:absolute; inset:0; background:rgba(0,0,0,.5); pointer-events:none}
   .sb-clock{font-size:40px; font-weight:900; letter-spacing:.04em; line-height:1.1}
-  .sb-date{font-size:30px; color:var(--ink-2); line-height:1.1}
+  .sb-date{font-size:20px; color:var(--ink-2); line-height:1.1}
   .sb-comm{font-size:60px; font-weight:900; color:var(--red-2); letter-spacing:.04em; line-height:1.1}
   .sb-sub{font-size:60px; font-weight:900; color:#fff; letter-spacing:.04em; line-height:1.1}
-  #standby #sbHead{position:absolute; top:9%; left:60%; transform:none; max-width:70%;
-    display:flex; flex-direction:column; align-items:flex-start; z-index:2}
+  #standby #sbHead{position:absolute; top:2%; right:2%; left:auto; transform:none; max-width:96%;
+    display:flex; flex-direction:row; align-items:baseline; justify-content:flex-end; gap:14px; z-index:2}
   #standby #sbTopLeft{position:absolute; top:2%; left:2%; transform:none; z-index:2;
     display:flex; flex-direction:column; align-items:flex-start}
-  .sb-hint{font-size:13.5px; color:var(--ink-2); max-width:30ch}
-  .sb-hint kbd{background:var(--panel-2); border:1px solid var(--line-2); border-radius:6px; padding:1px 7px; font-size:12.5px; font-weight:900}
-  .sb-wake{margin-top:4px; border:0; cursor:pointer; color:#fff; font-weight:900; font-size:16px; padding:14px 34px; border-radius:999px;
-    background:linear-gradient(180deg,var(--red-2),var(--red)); box-shadow:0 12px 34px rgba(200,25,16,.45); animation:breathe 2.6s ease-in-out infinite}
+  /* 喚醒鈕：置於語言鈕列左側，與語言鈕同高（40px）、同圓角（10px） */
+  #standbyInner > .sb-wake{position:absolute; right:calc(2% + 192px); bottom:2%; z-index:30;
+    height:40px; margin:0; padding:0 20px; border:0; border-radius:10px; cursor:pointer; color:#fff; font-weight:900; font-size:14px;
+    display:inline-flex; align-items:center; white-space:nowrap;
+    background:linear-gradient(180deg,var(--red-2),var(--red)); box-shadow:0 6px 16px rgba(200,25,16,.35);
+    animation:breathe 2.6s ease-in-out infinite}
   @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
-  /* 背景音樂開關（待機左下角） */
-  #standbyInner > .sb-music{position:absolute; bottom:2%; left:2%; z-index:5; width:40px; height:40px; padding:0; border:0;
-    background:transparent; color:#fff; cursor:pointer; display:grid; place-items:center; opacity:.95}
-  #standbyInner > .sb-music svg{width:40px; height:40px; display:block}
-  #standbyInner > .sb-music.off{color:#9aa3b2}
+  /* 待機左下角：網路狀態圖示 + 背景音樂開關 */
+  #standbyInner > .sb-netbar{position:absolute; bottom:2%; left:2%; z-index:5; display:flex; align-items:center; gap:8px}
+  #standbyInner > .sb-netbar .sb-net,
+  #standbyInner > .sb-netbar .sb-music{width:40px; height:40px; padding:0; border:0; background:transparent; color:#fff;
+    display:grid; place-items:center; opacity:.95}
+  #standbyInner > .sb-netbar .sb-music{cursor:pointer}
+  #standbyInner > .sb-netbar svg{width:40px; height:40px; display:block}
+  #standbyInner > .sb-netbar .sb-net.off,
+  #standbyInner > .sb-netbar .sb-music.off{color:#9aa3b2}
+  /* 無網路提示：畫面中央九分之一區塊 */
+  #standbyInner > .net-off{position:absolute; left:33.3333%; top:33.3333%; width:33.3334%; height:33.3334%; z-index:4;
+    display:none; place-items:center; text-align:center; background:#d7dbe2; color:#4b535f;
+    font-weight:900; font-size:20px; letter-spacing:.04em}
+  #standbyInner > .net-off.show{display:grid}
+  /* 語言切換鈕容器：不佔位、不建立定位，讓 .i18n-switch 以 #standbyInner 為基準 */
+  #standbyInner > .i18n-host{position:static; z-index:auto}
 
   /* 身分確認 */
   .gate-title{font-size:22px; font-weight:900}
@@ -275,15 +286,24 @@
       <div class="sb-comm" id="sbComm">—</div>
       <div class="sb-sub" data-i18n="sb.sub">AI智能管家</div>
     </div>
-    <div class="sb-hint" data-i18n-html="sb.hint">輕觸畫面任一處，或說 <kbd>「西北語薇」</kbd> 喚醒我</div>
     <button type="button" class="sb-wake" id="sbWake" data-i18n="sb.wake">喚醒 AI 客服</button>
-    <button type="button" class="sb-music" id="sbMusic" data-i18n-title="sb.music" aria-label="背景音樂" title="背景音樂">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
-        <circle cx="16" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
-      </svg>
-    </button>
+    <div class="sb-netbar" id="sbNetbar">
+      <div class="sb-net" id="sbNet" role="img" aria-label="網路狀態">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4.4 11.9a10.8 10.8 0 0 1 15.2 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M8.1 15.5a5.7 5.7 0 0 1 7.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="12" cy="19.1" r="1.7" fill="currentColor"/>
+        </svg>
+      </div>
+      <button type="button" class="sb-music" id="sbMusic" data-i18n-title="sb.music" aria-label="背景音樂" title="背景音樂">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          <circle cx="16" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        </svg>
+      </button>
+    </div>
+    <div class="net-off" id="netOff" data-i18n="net.offline">目前無網路</div>
     <div class="i18n-host" id="langStandby"></div>
   </div>
 </div>
@@ -344,6 +364,316 @@
 <script>
 (function(){
   "use strict";
+
+  /* ============ 多語系詞庫（僅需提供 zh 以外的語系，zh 以頁面原文為預設） ============ */
+  I18N.add({
+    en: {
+      "hdr.brand":"Community <span>AI Service</span>",
+      "hdr.sub":"24/7 · When no staff is on duty, XiBei Yuwei serves you",
+      "hdr.switchTitle":"Switch community (opens that community's dedicated page)",
+      "hdr.roleTitle":"Click to switch identity",
+      "hdr.cfgTitle":"AI service items for this community",
+      "hdr.speakTitle":"Toggle reading AI replies aloud",
+      "ai.role":"AI Concierge · Voice assistant · Senior-friendly",
+      "stage.hint":"Tap a service tile, or type your question below",
+      "chat.note":"Demo interface · Services are configured in Firestore; replies are illustrative",
+      "chat.mic":"Voice input","chat.send":"Send","chat.inputPh":"Type your question, e.g. Has my parcel arrived?",
+      "sb.sub":"AI Smart Concierge",
+      "sb.hint":"Tap anywhere, or say <kbd>\"XiBei Yuwei\"</kbd> to wake me",
+      "sb.wake":"Wake AI Assistant","sb.music":"Background music",
+      "net.offline":"No network connection",
+      "gate.title":"Please verify your identity first",
+      "gate.sub":"You are using this community's dedicated AI concierge (service items are configured per community). Choose your role: residents can access personalized services; visitors get public information and visitor services only.",
+      "gate.commLabel":"Your community",
+      "gate.resTag":"Resident · Verification required","gate.resTitle":"I am a resident",
+      "gate.resDesc":"Look up parcels, payments, facility bookings, meter readings and other <strong>personalized services</strong>.",
+      "gate.unitLabel":"Unit no.","gate.unitPh":"e.g. 3F-2",
+      "gate.resDemo":"Demo: just enter a unit number to continue (no real credentials needed).",
+      "gate.resBtn":"Verify and enter as resident",
+      "gate.visTag":"Visitor · No verification","gate.visTitle":"I am a visitor",
+      "gate.visDesc":"Visitor registration, directions, public notices and community information, <strong>without personal data</strong>.",
+      "gate.visBtn":"Enter as visitor","gate.back":"Back to standby",
+      "cfg.title":"AI Concierge · Service settings",
+      "cfg.subPre":"This setting applies only to","cfg.subPost":". Each community is accessed via its own URL, and service items are configured separately.",
+      "cfg.apply":"Done",
+      "cfg.public":"Public · Residents and visitors","cfg.resident":"Residents only · Verification required","cfg.must":" · Required",
+      "cfg.st.idle":"Connecting to cloud…","cfg.st.live":"Cloud connected · Settings sync in real time",
+      "cfg.st.saved":"Synced to cloud (Firestore)","cfg.st.readonly":"Cloud read-only · Not signed in as community admin",
+      "cfg.st.locked":"Local cache · Cloud sync requires community admin sign-in","cfg.st.offline":"Offline mode · Using local settings",
+      "msg.noId":"Identity not verified","msg.preparing":"Preparing for you…",
+      "msg.roleResident":"Resident · ","msg.roleVisitor":"Visitor · ",
+      "greet.resident":"Resident identity confirmed ({comm}). I am XiBei Yuwei. I can help with parcels, payments, facility bookings, meter readings, calling the management office, plus notices and weather.",
+      "greet.visitor":"You are using this as a visitor ({comm}). I am XiBei Yuwei. I can help with visitor registration, directions, public notices and community information.",
+      "fb.resident":"If none of the above fits, you can also say \"talk to a human\" and I will transfer you and create a ticket.",
+      "fb.visitor":"If you are a resident, please switch to the resident role before inquiring; for other questions I can forward them to the management office.",
+      "svc.visitor.label":"Visitor registration",
+      "svc.visitor.reply":"Sure, I will help with visitor registration. Please prepare:<br>・Visitor name<br>・Unit to visit<br>・Visit time<br>A visitor pass with a QR code will be generated for the guard to scan.",
+      "svc.visitor.action":"Go to visitor registration",
+      "svc.guide.label":"Directions",
+      "svc.guide.reply":"Please tell me which unit you are visiting, and I will guide you to the building and route, and remind you of visitor rules (access control, no smoking, temporary parking).",
+      "svc.guide.action":"View visitor guidelines",
+      "svc.bulletin.label":"Notices",
+      "svc.bulletin.reply":"Public notices (3):<br>1. <b>[Water outage]</b> 11/30 09:00–17:00 rooftop tank cleaning<br>2. [Owners meeting] 12/05 19:30 at the lounge<br>3. [Garbage truck] Wed & Sun 19:40 at the community gate.",
+      "svc.bulletin.action":"View all notices",
+      "svc.community.label":"Community info",
+      "svc.community.reply":"Common community info:<br>・Garbage truck: Wed & Sun 19:40 at the gate<br>・Recycling: Sun 19:40<br>・Management office: 02-1234-5678 (09:00–21:00)",
+      "svc.nearby.label":"Nearby",
+      "svc.nearby.reply":"I will find nearby places and open a map search using your current location. You can also tell me what you are looking for (e.g. \"pharmacy\").",
+      "svc.nearby.action":"Open map",
+      "svc.weather.label":"Weather & time",
+      "svc.weather.reply":"Current time: 3:24 PM (Wednesday).<br>Today is cloudy, 22–28°C, 20% chance of rain; brief showers tomorrow, bring an umbrella.",
+      "svc.sos.label":"Emergency",
+      "svc.sos.reply":"<b>Emergency alert activated</b>: the management office has been notified.<br>If in immediate danger, call <b>119</b> (fire/ambulance) or <b>110</b> (police).",
+      "svc.sos.action":"Open care & rescue",
+      "svc.parcel.label":"Parcels",
+      "svc.parcel.reply":"You have <b>2 parcels waiting</b>:<br>・Black Cat courier (arrived today 10:24)<br>・Registered mail (arrived yesterday 15:10)<br>Pick-up: management office 1F counter, 09:00–21:00.",
+      "svc.parcel.action":"Open parcel tracking",
+      "svc.fee.label":"Payments",
+      "svc.fee.reply":"Your current charges:<br>・Management fee: $1,850 (paid, 11/05)<br>・Water: $420 (<b>unpaid</b>, due 12/10)<br>・Electricity: $1,260 (unpaid, due 12/10)<br>Tap below to open the bill.",
+      "svc.fee.action":"Open payment notice",
+      "svc.myunit.label":"My unit",
+      "svc.myunit.reply":"Your current session:<br>・Community: {comm}<br>・Unit: {unit}<br>・Resident: Mr. Wang",
+      "svc.facility.label":"Facility booking",
+      "svc.facility.reply":"Bookable facilities:<br>・Gym (08:00–22:00)<br>・KTV lounge (10:00–21:00)<br>・Meeting room (09:00–21:00)<br>Which one would you like? I can take you to the form.",
+      "svc.facility.action":"Go to facility booking",
+      "svc.parking.label":"Parking spaces",
+      "svc.parking.reply":"There are <b>3 spaces available</b> (B1 flat spaces). Shall I open parking management to view and apply?",
+      "svc.parking.action":"Go to parking management",
+      "svc.meter.label":"Meter reading",
+      "svc.meter.reply":"I will help with the meter reading. Enter the electricity, water and gas readings in order; submitting updates your record in real time.",
+      "svc.meter.action":"Go to meter reading",
+      "svc.repair.label":"Cleaning & repair",
+      "svc.repair.reply":"Briefly describe the issue (e.g. elevator door stuck on 3F). You can attach a photo; I will create a report and give you a case number, and the management office will handle it soon.",
+      "svc.repair.action":"Go to cleaning report",
+      "svc.intercom.label":"Call management",
+      "svc.intercom.reply":"Connecting you to the management office. It is currently off-duty; if no one answers, I can leave a voicemail and create a ticket, and they will reply first thing after hours.",
+      "svc.intercom.action":"Start intercom",
+      "msg.needId":"Please verify your identity first so I can provide the right services.",
+      "msg.notOffered":"“{x}” is not offered in <b>{comm}</b>.<br>If you need it, I can forward it to the management office.",
+      "msg.residentOnly":"“{x}” is a <b>residents-only service</b> (involves personal data) and requires resident verification.<br>If you are a resident, please verify first.",
+      "msg.notOfferedSpoken":"This service is not offered in this community.",
+      "msg.residentSpoken":"This service requires resident verification. Please verify first.",
+      "msg.confirmId":"Verify identity","msg.switchResident":"Switch to resident","msg.switchResidentVerify":"Switch to resident and verify",
+      "msg.findHuman":"Talk to a human (create ticket)",
+      "msg.ticket":"I have created a ticket for you; the management office will reply first thing after hours.",
+      "msg.demoOpen":"Demo: will open “{x}” ({p})",
+      "msg.speechFail":"Voice input failed, please type instead.",
+      "msg.speechAsk":"Please say your question…",
+      "msg.noSpeech":"This browser does not support voice input; please type instead.",
+      "msg.ttsOn":"AI voice reading turned on","msg.ttsOff":"AI voice reading turned off",
+      "msg.residentOk":"Resident identity confirmed · {comm} {unit}",
+      "msg.visitorMode":"Visitor mode · {comm} · public information only",
+      "msg.wake":"I am Yuwei. How may I help you?",
+      "date.fmt":"{wd} · {m}/{d}",
+      "date.wd.0":"Sunday","date.wd.1":"Monday","date.wd.2":"Tuesday","date.wd.3":"Wednesday","date.wd.4":"Thursday","date.wd.5":"Friday","date.wd.6":"Saturday"
+    },
+    ja: {
+      "hdr.brand":"コミュニティ<span>AIコンシェルジュ</span>システム",
+      "hdr.sub":"24時間 · 有人対応時間外は西北語薇（シベイ・ユーウェイ）が対応します",
+      "hdr.switchTitle":"コミュニティを切り替え（そのコミュニティ専用ページを開きます）",
+      "hdr.roleTitle":"クリックして身分を切り替え",
+      "hdr.cfgTitle":"このコミュニティのAIサービス項目設定",
+      "hdr.speakTitle":"AI返信の読み上げ切替",
+      "ai.role":"AIコンシェルジュ・音声アシスタント・高齢者にやさしい",
+      "stage.hint":"サービスをタップ、または下に質問を入力",
+      "chat.note":"デモ画面 · サービス項目はFirestoreで設定、返信内容はイメージです",
+      "chat.mic":"音声入力","chat.send":"送信","chat.inputPh":"質問を入力（例：荷物は届きましたか？）",
+      "sb.sub":"AIスマートコンシェルジュ",
+      "sb.hint":"画面のどこかをタップ、または<kbd>「西北語薇」</kbd>と話しかけてください",
+      "sb.wake":"AIコンシェルジュを起動","sb.music":"BGM",
+      "net.offline":"ネットワークに接続されていません",
+      "gate.title":"まず身分をご確認ください",
+      "gate.sub":"このコミュニティ専用のAIコンシェルジュをご利用中です（サービス項目はコミュニティごとに設定）。身分を選択してください：住民は個人向けサービスを利用でき、ビジターは公開情報とビジター向けサービスに限られます。",
+      "gate.commLabel":"お住まいのコミュニティ",
+      "gate.resTag":"住民・要認証","gate.resTitle":"私は住民です",
+      "gate.resDesc":"荷物・支払い・共用施設予約・検針などの<strong>個人向けサービス</strong>を利用できます。",
+      "gate.unitLabel":"部屋番号","gate.unitPh":"例：3F-2",
+      "gate.resDemo":"デモ用：部屋番号を入力するだけで進めます（実際の認証情報は不要）。",
+      "gate.resBtn":"認証して住民として入る",
+      "gate.visTag":"ビジター・認証不要","gate.visTitle":"私はビジターです",
+      "gate.visDesc":"ビジター登録・行き先案内・公開お知らせ・コミュニティ情報を提供します（<strong>個人情報は含みません</strong>）。",
+      "gate.visBtn":"ビジターとして入る","gate.back":"待機画面に戻る",
+      "cfg.title":"AIコンシェルジュ・サービス項目設定",
+      "cfg.subPre":"この設定は次のコミュニティのみに適用されます：","cfg.subPost":"。各コミュニティはそれぞれのURLページから入り、サービス項目は個別に設定されます。",
+      "cfg.apply":"設定を完了",
+      "cfg.public":"公開・住民とビジター可","cfg.resident":"住民専用・要認証","cfg.must":"・必須",
+      "cfg.st.idle":"クラウドに接続中…","cfg.st.live":"クラウド接続済み・設定をリアルタイム同期",
+      "cfg.st.saved":"クラウド（Firestore）に同期しました","cfg.st.readonly":"クラウド読み取り専用・コミュニティ管理者にログインしていません",
+      "cfg.st.locked":"ローカル保存・クラウド同期にはコミュニティ管理者のログインが必要","cfg.st.offline":"オフラインモード・ローカル設定を使用",
+      "msg.noId":"身分未確認","msg.preparing":"ご準備中…",
+      "msg.roleResident":"住民・","msg.roleVisitor":"ビジター・",
+      "greet.resident":"住民身分を確認しました（{comm}）。西北語薇です。荷物・支払い・共用施設予約・検針・管理センターへの連絡、掲示や天気もご案内できます。",
+      "greet.visitor":"ビジターとしてご利用中です（{comm}）。西北語薇です。ビジター登録・行き先案内・公開お知らせ・コミュニティ情報をご案内できます。",
+      "fb.resident":"上記に当てはまらない場合は「担当者につないで」と言っていただければ、取り次ぎとチケット作成を行います。",
+      "fb.visitor":"住民の方は住民身分に切り替えてからお問い合わせください。その他のご質問は管理センターへお取り次ぎします。",
+      "svc.visitor.label":"ビジター登録",
+      "svc.visitor.reply":"かしこまりました。ビジター登録をお手伝いします。ご用意ください：<br>・ビジターの氏名<br>・訪問先の部屋番号<br>・訪問時間<br>完了するとQRコード付きのビジター証が発行され、警備員がスキャンして確認します。",
+      "svc.visitor.action":"ビジター登録へ",
+      "svc.guide.label":"行き先案内",
+      "svc.guide.reply":"訪問先の部屋を教えてください。棟とルートをご案内し、ビジターの注意事項（入退館、禁煙、一時駐車）もお知らせします。",
+      "svc.guide.action":"ビジター案内を見る",
+      "svc.bulletin.label":"お知らせ",
+      "svc.bulletin.reply":"公開お知らせ（3件）：<br>1. <b>【断水のお知らせ】</b>11/30 09:00–17:00 屋上水槽の清掃<br>2. 【総会】12/05 19:30 ラウンジにて<br>3. 【ごみ収集車】水・日 19:40 コミュニティ正門。",
+      "svc.bulletin.action":"すべてのお知らせを見る",
+      "svc.community.label":"コミュニティ情報",
+      "svc.community.reply":"コミュニティのよく使う情報：<br>・ごみ収集車：水・日 19:40 正門<br>・資源回収：日 19:40<br>・管理センター：02-1234-5678（09:00–21:00）",
+      "svc.nearby.label":"周辺情報",
+      "svc.nearby.reply":"近くのお店を探し、現在地で地図検索を開きます。「薬局」など探したいものを教えてください。",
+      "svc.nearby.action":"地図を開く",
+      "svc.weather.label":"天気・時刻",
+      "svc.weather.reply":"現在時刻：午後3:24（水曜日）。<br>今日は曇り、22〜28度、降水確率20%。明日は一時的な雨、傘をお忘れなく。",
+      "svc.sos.label":"緊急通報",
+      "svc.sos.reply":"<b>緊急通報を開始しました</b>：管理センターに通知しました。<br>差し迫った危険がある場合は <b>119</b>（消防・救急）または <b>110</b>（警察）へ。",
+      "svc.sos.action":"見守り救援を開く",
+      "svc.parcel.label":"荷物照会",
+      "svc.parcel.reply":"現在 <b>2件のお荷物</b> をお預かりしています：<br>・宅配便（本日 10:24 到着）<br>・書留（昨日 15:10 到着）<br>受取場所：管理センター1階カウンター 09:00–21:00。",
+      "svc.parcel.action":"荷物照会を開く",
+      "svc.fee.label":"支払い照会",
+      "svc.fee.reply":"今期の費用：<br>・管理費：$1,850（支払済 11/05）<br>・水道：$420（<b>未払い</b> 期限 12/10）<br>・電気：$1,260（未払い 期限 12/10）<br>下のボタンで請求書を開けます。",
+      "svc.fee.action":"支払い通知を開く",
+      "svc.myunit.label":"部屋番号の確認",
+      "svc.myunit.reply":"現在ログイン中の情報：<br>・コミュニティ：{comm}<br>・部屋番号：{unit}<br>・住人：王さん",
+      "svc.facility.label":"共用施設予約",
+      "svc.facility.reply":"予約可能な共用施設：<br>・ジム（08:00–22:00）<br>・KTVラウンジ（10:00–21:00）<br>・会議室（09:00–21:00）<br>どれを予約しますか？入力画面へご案内します。",
+      "svc.facility.action":"共用施設予約へ",
+      "svc.parking.label":"駐車場照会",
+      "svc.parking.reply":"現在 <b>3台分の駐車区画</b> が利用可能です（B1平置き）。駐車場管理を開いて確認・申込をしますか？",
+      "svc.parking.action":"駐車場管理へ",
+      "svc.meter.label":"検針申告",
+      "svc.meter.reply":"検針申告をお手伝いします。電気・水道・ガスのメーターを順に入力してください。送信すると申告記録が即時更新されます。",
+      "svc.meter.action":"検針申告へ",
+      "svc.repair.label":"清掃・修理通報",
+      "svc.repair.reply":"状況を簡単にご説明ください（例：3階のエレベーター扉が詰まる）。写真も添付できます。通報票を作成し受付番号をお知らせします。管理センターが速やかに対応します。",
+      "svc.repair.action":"清掃通報へ",
+      "svc.intercom.label":"管理センターに連絡",
+      "svc.intercom.reply":"管理センターにおつなぎします。現在は非番時間です。応答がない場合は、伝言を残してチケットを作成でき、担当者が勤務開始後に優先して対応します。",
+      "svc.intercom.action":"インターホンを開始",
+      "msg.needId":"対応するサービスをご案内するため、まず身分をご確認ください。",
+      "msg.notOffered":"「{x}」は <b>{comm}</b> では提供されていません。<br>ご希望であれば管理センターへ取り次ぎます。",
+      "msg.residentOnly":"「{x}」は<b>住民専用サービス</b>（個人情報を含む）で、住民認証が必要です。<br>住民の方は認証をお願いします。",
+      "msg.notOfferedSpoken":"このサービスはこのコミュニティでは提供されていません。",
+      "msg.residentSpoken":"このサービスは住民認証が必要です。まず認証してください。",
+      "msg.confirmId":"身分を確認","msg.switchResident":"住民に切り替え","msg.switchResidentVerify":"住民に切り替えて認証",
+      "msg.findHuman":"担当者につなぐ（チケット作成）",
+      "msg.ticket":"チケットを作成しました。管理センターが勤務開始後に優先して返信します。",
+      "msg.demoOpen":"デモ：「{x}」（{p}）を開きます",
+      "msg.speechFail":"音声入力に失敗しました。文字入力をご利用ください。",
+      "msg.speechAsk":"ご質問をどうぞ…",
+      "msg.noSpeech":"このブラウザは音声入力に対応していません。文字入力をご利用ください。",
+      "msg.ttsOn":"AI読み上げをオンにしました","msg.ttsOff":"AI読み上げをオフにしました",
+      "msg.residentOk":"住民身分を確認しました・{comm} {unit}",
+      "msg.visitorMode":"ビジターモード・{comm}・公開情報のみ",
+      "msg.wake":"私は語薇です。ご用件をどうぞ。",
+      "date.fmt":"{m}月{d}日・{wd}",
+      "date.wd.0":"日曜日","date.wd.1":"月曜日","date.wd.2":"火曜日","date.wd.3":"水曜日","date.wd.4":"木曜日","date.wd.5":"金曜日","date.wd.6":"土曜日"
+    },
+    ko: {
+      "hdr.brand":"커뮤니티 <span>AI 서비스</span> 시스템",
+      "hdr.sub":"24시간 · 담당자가 없는 시간에는 시베이위웨이가 응대합니다",
+      "hdr.switchTitle":"커뮤니티 전환(해당 커뮤니티 전용 페이지를 엽니다)",
+      "hdr.roleTitle":"클릭하여 신분 전환",
+      "hdr.cfgTitle":"이 커뮤니티의 AI 서비스 항목 설정",
+      "hdr.speakTitle":"AI 답변 읽어주기 전환",
+      "ai.role":"AI 컨시어지 · 음성 비서 · 어르신 친화",
+      "stage.hint":"서비스 타일을 누르거나 아래에 질문을 입력하세요",
+      "chat.note":"데모 화면 · 서비스 항목은 Firestore에서 설정되며 답변은 예시입니다",
+      "chat.mic":"음성 입력","chat.send":"전송","chat.inputPh":"질문을 입력하세요. 예: 제 택배가 도착했나요?",
+      "sb.sub":"AI 스마트 컨시어지",
+      "sb.hint":"화면 아무 곳이나 누르거나 <kbd>\"시베이위웨이\"</kbd>라고 말해 깨워주세요",
+      "sb.wake":"AI 상담원 깨우기","sb.music":"배경 음악",
+      "net.offline":"네트워크에 연결되어 있지 않습니다",
+      "gate.title":"먼저 신분을 확인해 주세요",
+      "gate.sub":"이 커뮤니티 전용 AI 컨시어지를 사용 중입니다(서비스 항목은 커뮤니티별로 설정됩니다). 신분을 선택하세요: 주민은 개인화 서비스를 이용할 수 있고, 방문객은 공개 정보와 방문객 서비스만 제공됩니다.",
+      "gate.commLabel":"소속 커뮤니티",
+      "gate.resTag":"주민 · 인증 필요","gate.resTitle":"저는 주민입니다",
+      "gate.resDesc":"택배, 납부, 공용시설 예약, 검침 등 <strong>개인화 서비스</strong>를 조회할 수 있습니다.",
+      "gate.unitLabel":"세대 번호","gate.unitPh":"예: 3F-2",
+      "gate.resDemo":"데모용: 세대 번호만 입력하면 통과됩니다(실제 계정 불필요).",
+      "gate.resBtn":"인증 후 주민으로 입장",
+      "gate.visTag":"방문객 · 인증 불필요","gate.visTitle":"저는 방문객입니다",
+      "gate.visDesc":"방문객 등록, 방문 안내, 공개 공지 및 커뮤니티 정보를 제공합니다(<strong>개인정보 미포함</strong>).",
+      "gate.visBtn":"방문객으로 입장","gate.back":"대기 화면으로 돌아가기",
+      "cfg.title":"AI 컨시어지 · 서비스 항목 설정",
+      "cfg.subPre":"이 설정은 다음 커뮤니티에만 적용됩니다:","cfg.subPost":". 각 커뮤니티는 개별 URL 페이지로 접속하며 서비스 항목은 따로 설정됩니다.",
+      "cfg.apply":"설정 완료",
+      "cfg.public":"공개 · 주민·방문객 모두","cfg.resident":"주민 전용 · 인증 필요","cfg.must":" · 필수",
+      "cfg.st.idle":"클라우드 연결 중…","cfg.st.live":"클라우드 연결됨 · 설정 실시간 동기화",
+      "cfg.st.saved":"클라우드(Firestore)에 동기화됨","cfg.st.readonly":"클라우드 읽기 전용 · 커뮤니티 관리자 로그인 안 됨",
+      "cfg.st.locked":"로컬 저장 · 클라우드 동기화는 커뮤니티 관리자 로그인 필요","cfg.st.offline":"오프라인 모드 · 로컬 설정 사용",
+      "msg.noId":"신분 미확인","msg.preparing":"준비 중…",
+      "msg.roleResident":"주민 · ","msg.roleVisitor":"방문객 · ",
+      "greet.resident":"주민 신분이 확인되었습니다({comm}). 저는 시베이위웨이입니다. 택배, 납부, 공용시설 예약, 검침, 관리사무소 연결은 물론 공지와 날씨도 안내해 드립니다.",
+      "greet.visitor":"방문객 신분으로 이용 중입니다({comm}). 저는 시베이위웨이입니다. 방문객 등록, 방문 안내, 공개 공지, 커뮤니티 정보를 도와드릴 수 있습니다.",
+      "fb.resident":"위에 해당하지 않으면 \"상담원 연결\"이라고 말씀해 주세요. 연결하고 티켓을 만들어 드립니다.",
+      "fb.visitor":"주민이시라면 주민 신분으로 전환 후 조회해 주세요. 그 외 문의는 관리사무소로 전달해 드릴 수 있습니다.",
+      "svc.visitor.label":"방문객 등록",
+      "svc.visitor.reply":"네, 방문객 등록을 도와드리겠습니다. 다음을 준비해 주세요:<br>・방문객 이름<br>・방문 세대<br>・방문 시간<br>완료되면 QR 코드가 포함된 방문증이 발급되어 경비원이 스캔해 확인합니다.",
+      "svc.visitor.action":"방문객 등록으로 이동",
+      "svc.guide.label":"방문 안내",
+      "svc.guide.reply":"방문하실 세대를 알려주세요. 동과 경로를 안내하고 방문객 유의사항(출입, 금연, 임시 주차)을 알려드리겠습니다.",
+      "svc.guide.action":"방문객 안내 보기",
+      "svc.bulletin.label":"공지 조회",
+      "svc.bulletin.reply":"공개 공지(3건):<br>1. <b>[단수 안내]</b> 11/30 09:00–17:00 옥상 물탱크 청소<br>2. [입주민 총회] 12/05 19:30 라운지<br>3. [청소차] 수·일 19:40 커뮤니티 정문.",
+      "svc.bulletin.action":"전체 공지 보기",
+      "svc.community.label":"커뮤니티 정보",
+      "svc.community.reply":"커뮤니티 자주 쓰는 정보:<br>・청소차: 수·일 19:40 정문<br>・재활용: 일 19:40<br>・관리사무소: 02-1234-5678 (09:00–21:00)",
+      "svc.nearby.label":"주변 정보",
+      "svc.nearby.reply":"주변 장소를 찾아 현재 위치로 지도 검색을 엽니다. \"약국\"처럼 찾으시는 것을 말씀해 주세요.",
+      "svc.nearby.action":"지도 열기",
+      "svc.weather.label":"날씨·시간",
+      "svc.weather.reply":"현재 시간: 오후 3:24(수요일).<br>오늘은 흐림, 22–28도, 강수 확률 20%; 내일은 소나기, 우산을 챙기세요.",
+      "svc.sos.label":"긴급 구조",
+      "svc.sos.reply":"<b>긴급 통보가 시작되었습니다</b>: 관리사무소에 알렸습니다.<br>즉각적인 위험이 있다면 <b>119</b>(소방·구급) 또는 <b>110</b>(경찰)로 연락하세요.",
+      "svc.sos.action":"돌봄 구조 열기",
+      "svc.parcel.label":"택배 조회",
+      "svc.parcel.reply":"<b>2건의 택배</b>가 보관 중입니다:<br>・택배(오늘 10:24 도착)<br>・등기우편(어제 15:10 도착)<br>수령 장소: 관리사무소 1층 카운터, 09:00–21:00.",
+      "svc.parcel.action":"택배 조회 열기",
+      "svc.fee.label":"납부 조회",
+      "svc.fee.reply":"이번 기간 요금:<br>・관리비: $1,850 (납부 완료, 11/05)<br>・수도: $420 (<b>미납</b>, 기한 12/10)<br>・전기: $1,260 (미납, 기한 12/10)<br>아래 버튼으로 고지서를 여세요.",
+      "svc.fee.action":"납부 고지 열기",
+      "svc.myunit.label":"내 세대",
+      "svc.myunit.reply":"현재 로그인 정보:<br>・커뮤니티: {comm}<br>・세대: {unit}<br>・입주민: 왕 선생님",
+      "svc.facility.label":"공용시설 예약",
+      "svc.facility.reply":"예약 가능한 공용시설:<br>・헬스장(08:00–22:00)<br>・KTV 라운지(10:00–21:00)<br>・회의실(09:00–21:00)<br>어느 것을 원하시나요? 입력 화면으로 안내해 드립니다.",
+      "svc.facility.action":"공용시설 예약으로 이동",
+      "svc.parking.label":"주차면 조회",
+      "svc.parking.reply":"<b>3개의 주차면</b>이 대여 가능합니다(B1 평면). 주차 관리에서 확인하고 신청할까요?",
+      "svc.parking.action":"주차 관리로 이동",
+      "svc.meter.label":"검침 신고",
+      "svc.meter.reply":"검침 신고를 도와드립니다. 전기, 수도, 가스 계량기를 순서대로 입력하세요. 제출하면 신고 기록이 실시간으로 갱신됩니다.",
+      "svc.meter.action":"검침 신고로 이동",
+      "svc.repair.label":"청소·수리 신고",
+      "svc.repair.reply":"상황을 간단히 설명해 주세요(예: 3층 엘리베이터 문이 걸림). 사진을 첨부할 수 있으며, 신고서를 만들어 접수 번호를 알려드립니다. 관리사무소가 신속히 처리합니다.",
+      "svc.repair.action":"청소 신고로 이동",
+      "svc.intercom.label":"관리사무소 연결",
+      "svc.intercom.reply":"관리사무소로 연결해 드립니다. 현재 비번 시간입니다. 응답이 없으면 음성 메시지를 남기고 티켓을 만들어, 근무 시작 후 우선 처리합니다.",
+      "svc.intercom.action":"인터폰 시작",
+      "msg.needId":"적절한 서비스를 제공하기 위해 먼저 신분을 확인해 주세요.",
+      "msg.notOffered":"\"{x}\"는 <b>{comm}</b>에서 제공되지 않습니다.<br>필요하시면 관리사무소로 전달해 드릴 수 있습니다.",
+      "msg.residentOnly":"\"{x}\"는 <b>주민 전용 서비스</b>(개인정보 포함)로 주민 인증이 필요합니다.<br>주민이시면 먼저 인증해 주세요.",
+      "msg.notOfferedSpoken":"이 서비스는 이 커뮤니티에서 제공되지 않습니다.",
+      "msg.residentSpoken":"이 서비스는 주민 인증이 필요합니다. 먼저 인증해 주세요.",
+      "msg.confirmId":"신분 확인","msg.switchResident":"주민으로 전환","msg.switchResidentVerify":"주민 전환 및 인증",
+      "msg.findHuman":"상담원 연결(티켓 생성)",
+      "msg.ticket":"티켓을 만들어 드렸습니다. 관리사무소가 근무 시작 후 우선 답변합니다.",
+      "msg.demoOpen":"데모: \"{x}\"({p})를 엽니다",
+      "msg.speechFail":"음성 입력에 실패했습니다. 문자 입력을 사용하세요.",
+      "msg.speechAsk":"질문을 말씀해 주세요…",
+      "msg.noSpeech":"이 브라우저는 음성 입력을 지원하지 않습니다. 문자 입력을 사용하세요.",
+      "msg.ttsOn":"AI 음성 읽어주기를 켰습니다","msg.ttsOff":"AI 음성 읽어주기를 껐습니다",
+      "msg.residentOk":"주민 신분 확인됨 · {comm} {unit}",
+      "msg.visitorMode":"방문객 모드 · {comm} · 공개 정보만",
+      "msg.wake":"저는 위웨이입니다. 무엇을 도와드릴까요?",
+      "date.fmt":"{wd} · {m}/{d}",
+      "date.wd.0":"일요일","date.wd.1":"월요일","date.wd.2":"화요일","date.wd.3":"수요일","date.wd.4":"목요일","date.wd.5":"금요일","date.wd.6":"토요일"
+    }
+  });
+
+  function T(k, fb){ return (window.I18N && I18N.t) ? I18N.t(k, fb) : (fb != null ? fb : k); }
+  function curLang(){ return (window.I18N && I18N.lang) ? I18N.lang() : "zh"; }
+  function svcLabel(s){ return T("svc." + s.id + ".label", s.label); }
+  function svcReply(s){ return T("svc." + s.id + ".reply", s.reply); }
+  function svcAction(s){ var a = s.action; if(!a) return null; var o = {}; for(var k in a){ o[k] = a[k]; } o.label = T("svc." + s.id + ".action", a.label); return o; }
 
   /* ============ AI 形象（單一角色：西北語薇） ============ */
   var AI = { name:"西北語薇", role:"AI 客服 · 語音助理 · 長者友善" };
@@ -531,6 +861,19 @@
     }
   }
 
+  /* ============ 網路狀態 ============ */
+  function initNetwork(){
+    var icon = $("sbNet"), block = $("netOff");
+    function paint(){
+      var on = (typeof navigator.onLine === "undefined") ? true : navigator.onLine;
+      if(icon) icon.classList.toggle("off", !on);
+      if(block) block.classList.toggle("show", !on);
+    }
+    paint();
+    window.addEventListener("online", paint);
+    window.addEventListener("offline", paint);
+  }
+
   /* ============ 訊息 ============ */
   function addAI(html, actions){
     var row=document.createElement("div"); row.className="row";
@@ -540,10 +883,10 @@
       actions.forEach(function(a){
         var b=document.createElement("button"); b.type="button"; b.textContent=a.label;
         b.addEventListener("click", function(){
-          if(a.ticket){ addNote("已為您建立工單，管理中心上班後會優先回覆您"); }
+          if(a.ticket){ addNote(T("msg.ticket","已為您建立工單，管理中心上班後會優先回覆您")); }
           else if(a.identify){ switchIdentity(); }
-          else if(a.map){ window.open("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent("附近的"+(a.query||"便利商店")),"_blank"); }
-          else { addNote("示範：將開啟「"+String(a.label).replace(/^開啟|^前往|^查看/,"")+"」（"+a.page+"）"); }
+          else if(a.map){ window.open("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent((curLang()!=="zh"?"":("附近的")) + (a.query||(curLang()!=="zh"?"convenience store":"便利商店"))),"_blank"); }
+          else { addNote(fmt(T("msg.demoOpen","示範：將開啟「{x}」（{p}）").replace(/\{x\}/g, String(a.label).replace(/^開啟|^前往|^查看/,"")).replace(/\{p\}/g, String(a.page)))); }
         });
         box.appendChild(b);
       });
@@ -570,7 +913,7 @@
 
   /* ============ 形象 / 身分 UI ============ */
   function renderFace(){
-    nameEl.textContent=AI.name; roleEl.textContent=AI.role;
+    nameEl.textContent=AI.name; roleEl.textContent=T("ai.role", AI.role);
   }
 
   function enabledServices(code, roleNow){
@@ -586,21 +929,22 @@
     tilesEl.innerHTML=""; chipsEl.innerHTML="";
     if(!role) return;
     enabledServices(comm, role).forEach(function(s){
+      var lb=svcLabel(s);
       var b=document.createElement("button"); b.type="button"; b.className="tile";
-      b.innerHTML='<span class="ic">'+s.ic+'</span><span>'+s.label+'</span>';
-      b.addEventListener("click", function(){ handle(s.label, s); });
+      b.innerHTML='<span class="ic">'+s.ic+'</span><span>'+lb+'</span>';
+      b.addEventListener("click", function(){ handle(lb, s); });
       tilesEl.appendChild(b);
 
       var c=document.createElement("button"); c.type="button"; c.className="chip";
-      c.textContent=s.ic+" "+s.label; c.addEventListener("click", function(){ handle(s.label, s); });
+      c.textContent=s.ic+" "+lb; c.addEventListener("click", function(){ handle(lb, s); });
       chipsEl.appendChild(c);
     });
   }
 
   function renderRole(){
-    if(role==="resident"){ roleBadge.className="badge res"; roleText.textContent="住戶 · "+getComm(comm).name+" "+unit; }
-    else if(role==="visitor"){ roleBadge.className="badge vis"; roleText.textContent="訪客 · "+getComm(comm).name; }
-    else { roleBadge.className="badge"; roleText.textContent="未確認身分"; }
+    if(role==="resident"){ roleBadge.className="badge res"; roleText.textContent=T("msg.roleResident","住戶 · ")+getComm(comm).name+" "+unit; }
+    else if(role==="visitor"){ roleBadge.className="badge vis"; roleText.textContent=T("msg.roleVisitor","訪客 · ")+getComm(comm).name; }
+    else { roleBadge.className="badge"; roleText.textContent=T("msg.noId","未確認身分"); }
   }
 
   /* ============ 流程：待機 → 喚醒 → 身分確認 → 對話 ============ */
@@ -609,7 +953,7 @@
 
   function toStandby(){
     phase="standby"; role=null; unit=""; renderRole();
-    greetEl.textContent="正在為您準備…";
+    greetEl.textContent=T("msg.preparing","正在為您準備…");
     showOverlay(standby); hideOverlay(gate); hideOverlay(settings);
     tickClock();
     tryWakeListen();
@@ -623,12 +967,12 @@
   function toChat(){
     phase="chat"; stopWakeListen();
     hideOverlay(standby); hideOverlay(gate); hideOverlay(settings);
-    msgsEl.innerHTML='<div class="note">示範介面 · 服務項目由 Firestore 雲端設定，回覆內容為示意</div>';
+    msgsEl.innerHTML='<div class="note">'+esc(T("chat.note","示範介面 · 服務項目由 Firestore 雲端設定，回覆內容為示意"))+'</div>';
     ensureCfgSub(comm);
     renderServices(); renderRole();
-    var g = fmt(GREET[role]);
+    var g = fmt(T("greet."+role, GREET[role]));
     greetEl.textContent = g;
-    addNote(role==="resident" ? ("已確認住戶身分 · "+getComm(comm).name+" "+unit) : ("訪客模式 · "+getComm(comm).name+" · 僅提供公開資訊"));
+    addNote(role==="resident" ? fmt(T("msg.residentOk","已確認住戶身分 · {comm} {unit}")) : fmt(T("msg.visitorMode","訪客模式 · {comm} · 僅提供公開資訊")));
     setTimeout(function(){ addAI(g); speak(g); }, 320);
   }
 
@@ -636,7 +980,7 @@
     if(phase!=="standby" || waking) return;
     waking = true;
     stopWakeListen();   // 立即停止收音，避免 AI 自己的語音被再次辨識而重複喚醒
-    speak("我是語薇，有什麼能為您服務？");
+    speak(T("msg.wake","我是語薇，有什麼能為您服務？"));
     setTimeout(function(){
       waking = false;
       toGate();
@@ -668,30 +1012,31 @@
     addMe(text);
     showTyping(function(){
       if(!role){
-        addAI("請先確認您的身分，我才能提供對應的服務。", [{label:"確認身分", identify:true}]);
+        addAI(T("msg.needId","請先確認您的身分，我才能提供對應的服務。"), [{label:T("msg.confirmId","確認身分"), identify:true}]);
         return;
       }
       var c=getComm(comm);
       if(s && c.enabled.indexOf(s.id)<0){
-        var m1="「"+s.label+"」目前未在 <b>"+c.name+"</b> 提供。<br>若您需要這項服務，我可以幫您轉交管理中心。";
-        addAI(m1, [{label:"找真人（建立工單）", ticket:true}]);
-        speak("這項服務目前未在本社區提供。");
+        var m1=fmt(T("msg.notOffered","「{x}」目前未在 <b>{comm}</b> 提供。<br>若您需要這項服務，我可以幫您轉交管理中心。").replace(/\{x\}/g, svcLabel(s)));
+        addAI(m1, [{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]);
+        speak(T("msg.notOfferedSpoken","這項服務目前未在本社區提供。"));
         return;
       }
       if(!s){
-        var fb=FALLBACK[role];
-        addAI(fb, role==="visitor" ? [{label:"切換為住戶", identify:true},{label:"找真人（建立工單）", ticket:true}]
-                                    : [{label:"找真人（建立工單）", ticket:true}]);
+        var fb=T("fb."+role, FALLBACK[role]);
+        addAI(fb, role==="visitor" ? [{label:T("msg.switchResident","切換為住戶"), identify:true},{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]
+                                    : [{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]);
         speak(fb); return;
       }
       if(s.scope==="resident" && role!=="resident"){
-        var msg="「"+s.label+"」屬於<b>住戶專屬服務</b>（涉及個人資料），需要先確認住戶身分。<br>若您是住戶，請完成驗證後再為您查詢。";
-        addAI(msg, [{label:"切換為住戶並驗證", identify:true}]);
-        speak("這項服務需要住戶身分，請先完成驗證。");
+        var msg=fmt(T("msg.residentOnly","「{x}」屬於<b>住戶專屬服務</b>（涉及個人資料），需要先確認住戶身分。<br>若您是住戶，請完成驗證後再為您查詢。").replace(/\{x\}/g, svcLabel(s)));
+        addAI(msg, [{label:T("msg.switchResidentVerify","切換為住戶並驗證"), identify:true}]);
+        speak(T("msg.residentSpoken","這項服務需要住戶身分，請先完成驗證。"));
         return;
       }
-      addAI(fmt(s.reply), s.action ? [s.action] : null);
-      speak(fmt(s.reply));
+      var rp=fmt(svcReply(s));
+      addAI(rp, s.action ? [svcAction(s)] : null);
+      speak(rp);
     });
   }
 
@@ -705,7 +1050,8 @@
   function tickClock(){
     var d=new Date(), p=function(n){return (n<10?"0":"")+n;};
     sbClock.textContent=p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
-    sbDate.textContent=(d.getMonth()+1)+" 月 "+d.getDate()+" 日 · "+WD[d.getDay()];
+    var wd=T("date.wd."+d.getDay(), WD[d.getDay()]);
+    sbDate.textContent=T("date.fmt","{m} 月 {d} 日 · {wd}").replace(/\{m\}/g,d.getMonth()+1).replace(/\{d\}/g,d.getDate()).replace(/\{wd\}/g,wd);
   }
   setInterval(function(){ if(phase==="standby") tickClock(); }, 1000);
 
@@ -736,15 +1082,15 @@
     var rec=new SR(); rec.lang="zh-TW";
     var listening=false;
     rec.onend=function(){ listening=false; btnMic.classList.remove("rec"); };
-    rec.onerror=function(){ listening=false; btnMic.classList.remove("rec"); addNote("語音輸入失敗，請改用文字輸入"); };
+    rec.onerror=function(){ listening=false; btnMic.classList.remove("rec"); addNote(T("msg.speechFail","語音輸入失敗，請改用文字輸入")); };
     rec.onresult=function(ev){ var t=ev.results[0][0].transcript; if(t) handle(t,null); };
     btnMic.addEventListener("click", function(){
       if(phase!=="chat"){ return; }
       if(listening){ rec.stop(); return; }
-      try{ rec.start(); listening=true; btnMic.classList.add("rec"); addNote("請說出您的問題…"); }catch(e){}
+      try{ rec.start(); listening=true; btnMic.classList.add("rec"); addNote(T("msg.speechAsk","請說出您的問題…")); }catch(e){}
     });
   }else{
-    btnMic.addEventListener("click", function(){ addNote("此瀏覽器不支援語音輸入，請改用文字輸入"); });
+    btnMic.addEventListener("click", function(){ addNote(T("msg.noSpeech","此瀏覽器不支援語音輸入，請改用文字輸入")); });
   }
 
   /* ============ 本社區服務設定（每頁僅對應一個社區，設定獨立） ============ */
@@ -793,7 +1139,7 @@
     if(sbComm) sbComm.textContent=commDisplayName(c);
     if(gateCommText) gateCommText.textContent=c.name;
     if(cfgCommName) cfgCommName.textContent=c.name;
-    if(cfgTitle) cfgTitle.textContent=c.name+" · AI 客服服務項目設定";
+    if(cfgTitle) cfgTitle.textContent=c.name+" · "+T("cfg.title","AI 客服 · 服務項目設定");
   }
   function renderCfgList(){
     var c=getComm(comm);
@@ -801,8 +1147,9 @@
     CATALOG.forEach(function(s){
       var on=c.enabled.indexOf(s.id)>=0, locked=!!s.locked;
       var row=document.createElement("label"); row.className="cfg-row";
+      var sub = (s.scope==="public" ? T("cfg.public","公開 · 住戶與訪客皆可") : T("cfg.resident","住戶專屬 · 需驗證")) + (locked ? T("cfg.must"," · 必開") : "");
       row.innerHTML='<span class="cfg-ic">'+s.ic+'</span>'+
-        '<span class="cfg-tx"><b>'+s.label+'</b><small>'+(s.scope==="public"?"公開 · 住戶與訪客皆可":"住戶專屬 · 需驗證")+(locked?" · 必開":"" )+'</small></span>'+
+        '<span class="cfg-tx"><b>'+svcLabel(s)+'</b><small>'+sub+'</small></span>'+
         '<span class="sw"><input type="checkbox" '+(on?"checked":"")+(locked?" disabled":"")+'><i></i></span>';
       var cb=row.querySelector("input");
       cb.addEventListener("change", function(){
@@ -847,12 +1194,12 @@
   }
   function setCloudStatus(){
     if(!cfgStatus) return;
-    var txt = "連線雲端中…";
-    if(cloudState==="live")           txt = "已連線雲端 · 服務設定即時同步";
-    else if(cloudState==="saved")     txt = "已同步至雲端（Firestore）";
-    else if(cloudState==="readonly")  txt = "雲端唯讀 · 未登入社區管理身分";
-    else if(cloudState==="locked")    txt = "本機暫存 · 雲端同步需社區管理員登入";
-    else if(cloudState==="offline")   txt = "離線模式 · 使用本機設定";
+    var txt = T("cfg.st.idle","連線雲端中…");
+    if(cloudState==="live")           txt = T("cfg.st.live","已連線雲端 · 服務設定即時同步");
+    else if(cloudState==="saved")     txt = T("cfg.st.saved","已同步至雲端（Firestore）");
+    else if(cloudState==="readonly")  txt = T("cfg.st.readonly","雲端唯讀 · 未登入社區管理身分");
+    else if(cloudState==="locked")    txt = T("cfg.st.locked","本機暫存 · 雲端同步需社區管理員登入");
+    else if(cloudState==="offline")   txt = T("cfg.st.offline","離線模式 · 使用本機設定");
     cfgStatus.className = "cfg-status "+cloudState;
     cfgStatus.innerHTML = '<span class="dot"></span>'+txt;
   }
@@ -982,7 +1329,7 @@
   btnSpeak.addEventListener("click", function(){
     speakOn=!speakOn; btnSpeak.classList.toggle("on", speakOn);
     if(!speakOn && window.speechSynthesis) window.speechSynthesis.cancel();
-    addNote(speakOn ? "已開啟 AI 語音朗讀" : "已關閉 AI 語音朗讀");
+    addNote(speakOn ? T("msg.ttsOn","已開啟 AI 語音朗讀") : T("msg.ttsOff","已關閉 AI 語音朗讀"));
   });
 
   window.addEventListener("resize", scrollDown);
@@ -990,11 +1337,23 @@
   /* ============ 初始化 ============ */
   resolveActiveCommunity();
   buildCommSwitch();
+  if(window.I18N){
+    I18N.init();
+    I18N.mount($("langStandby"));
+    I18N.mount($("langGate"));
+    document.addEventListener("i18n:change", function(){
+      renderFace(); renderRole(); setCommTexts();
+      if(phase==="chat") renderServices();
+      if(settings.classList.contains("show")){ renderCfgList(); setCloudStatus(); }
+      tickClock();
+    });
+  }
   setCommTexts();
   renderFace();
   renderRole();
   toStandby();
   initMusic();
+  initNetwork();
   var sbBg = $("sbBgVideo");
   if (sbBg) { sbBg.muted = true; var sbP = sbBg.play(); if (sbP && sbP.catch) sbP.catch(function(){}); }
   initFirestore();
