@@ -4,7 +4,15 @@
 >
 > **技術堆疊**：`Firebase Auth / Firestore / Storage` + `原生 HTML / CSS / JavaScript` + `Service Worker（PWA 離線快取）` + `WebRTC 對講`
 >
-> **目前版本**：CACHE_VERSION `nwapp-v904`（每次升級需同步三項版本，詳見後方部署 SOP）
+> **目前版本**：CACHE_VERSION `nwapp-v911`（每次升級需同步三項版本，詳見後方部署 SOP）
+
+> **2026-11-30**：後台「文件預覽」的「意見反應 QR」文件，將卡片內 QAi Logo 替換為西北寶寶角色圖 `photo/xibei-baby.png`（替代文字「西北寶寶」），保持既有版面尺寸；Service Worker 預快取新增此圖，確保離線時也可顯示。版本：`admin.html` `js/admin.js?v=468`、`sw.js` CACHE_VERSION `nwapp-v911`。
+
+> **2026-11-30**：修正後台「文件預覽」彈窗社區資訊顯示錯誤（顯示為社區文件 ID 與「預設社區」）。原因為彈窗僅以 `state.communities.find(c => c.id === 社區ID)` 查找，當社區清單尚未載入或查找未命中時，會退回 `{ id: 社區ID, name: "預設社區" }`。修正：`js/admin.js` 新增 `findCommunityRecord()`（同時比對 `id`、`docId`、`username`，大小寫無關），並將 `openAppDownloadModal80()` 改為 `async`，依序以目前社區 ID、登入者社區、網址 `?c=` 查找；仍找不到時直接讀取 `communities` 文件，並以 `username` / `id` 欄位查詢相容舊版以社區代號建檔的資料，結果寫回 `state.communities`。修正後「社區代號」與「社區名稱」正確顯示（例如 `B206` / `新月天地`）。版本：`js/admin.js?v=467`、`sw.js` CACHE_VERSION `nwapp-v910`。
+
+> **2026-11-30**：後台「文件預覽」彈窗的「意見反應 QR」分頁版面改為比照正式列印檔 `QR code意見反應_*.docx` 的樣式：整頁滿版紅色漸層底（上緣 `#FE0000`、下緣暗紅），中央為白色大圓角卡，卡內自上而下為 36pt 紅色標題「西北保全住戶意見反應單」`#EE0000`、20pt 歡迎說明文字、94mm 大 QR Code（內容為 `https://nw-com.github.io/nw-checkin-all-2026/feedback.html?id=社區代號&name=社區名稱`）、16pt `#C00000` 的「社區代號 社區名稱」、約 43mm 公司 Logo（`logo.svg?v=4`）與「西北保全股份有限公司」；卡片下方紅底區以白色文字顯示「台北、新北　服務專線：02-2555-5389」與「桃園　服務專線：03-302-6868」。實作：`js/admin.js` 新增 `buildFeedbackDoc()` 版面建構函式並接上 `docTabs` 的 `feedback` 分頁；分頁切換與列印時於 `.a4-page` 加上 `is-feedback` 變體，排除既有 12px 紅框與淡紅斜紋背景；`css/admin.css` 新增 `.a4-fb*` 樣式。版本：`admin.html` `css/admin.css?v=97`、`js/admin.js?v=466`、`sw.js` CACHE_VERSION `nwapp-v909`。
+
+> **2026-11-30**：後台點擊頁首「生活網」開啟的彈窗由單一 A4 文件改為「**分頁式文件預覽**」。彈窗上方新增分頁列，除既有「APP 下載說明」外，新增「訪客登記 QR」、「意見反應 QR」、「督勤打卡點 QR」等文件分頁，可切換預覽與列印當前分頁。分頁設定集中於 `docTabs` 陣列，日後新增文件只需於陣列加一筆即可（標籤、列印標題、QR 網址、待啟用標記、備註、使用說明步驟）。「訪客登記 QR」自動對應各社區的 `visitor.html?c=社區代號`；「意見反應 QR」導向 `https://nw-com.github.io/nw-checkin-all-2026/feedback.html?id=社區代號&name=社區名稱`；「督勤打卡點 QR」內容為「社區代號_Check」。彈窗外框改以 `.modal-dialog.a4-preview-dialog` 複合選擇器鎖定為 flex 直向排列，避免被後載入的 `pwa.css` `.modal-dialog`（`display:grid`）覆蓋而導致分頁列被壓縮至幾乎看不見。A4 文件版面同步加強品牌紅色元素：頁面底色加入淡紅斜紋與四角紅色漸層，新增左上／右下紅色斜帶、中央淡浮水印，並強化角落圓環、Logo 紅色圓形底、QR 外框紅色描邊與光暈、標題紅色裝飾線。版本：`admin.html` `css/admin.css?v=96`、`js/admin.js?v=465`、`sw.js` CACHE_VERSION `nwapp-v908`。
 
 > **2026-11-30**：後台「報到投票 → 備存」新增紀錄「**複製成新專案**」功能。於每張紀錄卡新增按鈕，按鈕會先確認再**以該紀錄為範本建立一個全新專案**（名稱自動加「（複製）」），沿用相同的名單、議題、選舉、文件與專案設定，但報到（`checkedIn`）與投票（`votes`、選舉唱票 `tally`）紀錄全部清除歸零、統計重新計算，新專案建立後即設為目前專案並自動開啟編輯彈窗，可直接修改名稱與會議時間。典型用途：第一次會議沒開成，用同一份住戶名冊與相同議題重新開一次會議。子集合寫入依筆數（每批最多 400 筆）與資料量（約 5MB）分批送出，避開單次 commit 上限。版本：`js/admin.js` `v=462`、`sw.js` CACHE_VERSION `nwapp-v904`。
 

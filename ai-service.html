@@ -1,0 +1,1004 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>QAi生活網 · 社區AI客服系統（互動示範）</title>
+<style>
+  :root{
+    --red:#c81910; --red-2:#e34336;
+    --bg:#0e1015; --bg-2:#151821; --panel:#1a1e28; --panel-2:#222735;
+    --line:rgba(255,255,255,.10); --line-2:rgba(255,255,255,.16);
+    --ink:#f2f4f8; --ink-2:#a7afbe; --ink-3:#75808f;
+    --ok:#28c76f; --hh:60px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    font-family:"Microsoft JhengHei","Noto Sans TC","PingFang TC",system-ui,"Segoe UI",sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.6; font-size:15px;
+    height:100dvh; display:flex; flex-direction:column; overflow:hidden;
+  }
+  button{font-family:inherit}
+
+  /* ---------- Header ---------- */
+  header{
+    flex:0 0 auto; height:var(--hh); display:flex; align-items:center; gap:10px;
+    padding:0 14px; background:linear-gradient(180deg,#171b24,#12151d);
+    border-bottom:2px solid var(--red); z-index:5;
+  }
+  .brand{display:flex; align-items:center; gap:10px; min-width:0}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(40,199,111,.16);flex:0 0 auto}
+  .brand .tt{font-weight:900; font-size:15px; letter-spacing:.02em; white-space:nowrap}
+  .brand .tt span{color:var(--red-2)}
+  .brand .st{font-size:11px; color:var(--ink-3); white-space:nowrap}
+  .spacer{flex:1 1 auto}
+
+  .badge{display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line-2); background:var(--panel-2);
+    color:var(--ink); border-radius:999px; padding:5px 11px; font-size:12.5px; font-weight:900; cursor:pointer; white-space:nowrap}
+  .badge .d{width:7px;height:7px;border-radius:50%;background:var(--ink-3)}
+  .badge.res{border-color:rgba(40,199,111,.6)} .badge.res .d{background:var(--ok)}
+  .badge.vis{border-color:rgba(255,183,3,.6)} .badge.vis .d{background:#ffb703}
+
+  .comm-switch{height:34px; max-width:180px; min-width:0; border-radius:999px; border:1px solid var(--line-2);
+    background:var(--panel-2); color:var(--ink); font-family:inherit; font-size:12.5px; font-weight:900; padding:0 10px; cursor:pointer}
+  .comm-switch:focus{outline:none; border-color:var(--red)}
+  @media (max-width:640px){ .comm-switch{max-width:118px} }
+
+  .iconbtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);display:grid;place-items:center;cursor:pointer;flex:0 0 auto;transition:.18s}
+  .iconbtn:hover{border-color:var(--red); color:#fff}
+  .iconbtn.on{background:linear-gradient(180deg,var(--red-2),var(--red)); border-color:transparent; color:#fff}
+  .iconbtn svg{width:19px;height:19px}
+
+  /* ---------- Layout ---------- */
+  .app{flex:1 1 auto; min-height:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr}
+  @media (min-width:861px),(orientation:landscape) and (min-width:640px){
+    .app{grid-template-columns:minmax(280px,34%) minmax(0,1fr); grid-template-rows:1fr}
+  }
+  .app > *{min-width:0}
+
+  /* ---------- Stage / AI 樣貌 ---------- */
+  .stage{
+    position:relative; padding:22px 18px; overflow:auto;
+    background:radial-gradient(120% 80% at 50% -10%, rgba(200,25,16,.28), transparent 62%), linear-gradient(180deg,#151923,#12151d);
+    border-bottom:1px solid var(--line);
+    display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px;
+  }
+  @media (min-width:861px),(orientation:landscape) and (min-width:640px){ .stage{border-bottom:0; border-right:1px solid var(--line)} }
+  .nm{font-weight:900; font-size:19px; margin-top:4px}
+  .rl{font-size:12.5px; color:var(--red-2); font-weight:900; letter-spacing:.04em}
+  .greet{font-size:13px; color:var(--ink-2); max-width:34ch; margin:2px 0 2px}
+  .tiles{display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr)); gap:8px; width:100%; max-width:420px; margin-top:8px; min-width:0}
+  @media (max-width:860px) and (orientation:portrait){
+    .tiles{display:flex; flex-wrap:nowrap; overflow-x:auto; justify-content:flex-start; padding-bottom:4px}
+    .tiles::-webkit-scrollbar{height:0}
+    .tile{flex:0 0 auto; min-width:104px}
+  }
+  .tile{border:1px solid var(--line); background:rgba(255,255,255,.04); border-radius:12px; padding:10px 8px; cursor:pointer; color:var(--ink);
+    display:flex; flex-direction:column; align-items:center; gap:5px; font-size:12.4px; font-weight:800; transition:.16s; text-align:center}
+  .tile:hover{background:rgba(200,25,16,.16); border-color:var(--red); transform:translateY(-2px)}
+  .tile .ic{font-size:20px; line-height:1}
+  .stage .hint{font-size:11px; color:var(--ink-3); margin-top:6px}
+
+  /* ---------- Chat ---------- */
+  .chat{display:flex; flex-direction:column; min-height:0; background:linear-gradient(180deg,#101319,#0d0f14)}
+  .msgs{flex:1 1 auto; min-height:0; min-width:0; overflow-y:auto; padding:16px 14px 6px; display:flex; flex-direction:column; gap:12px; scroll-behavior:smooth}
+  .note{align-self:center; font-size:11.5px; color:var(--ink-3); background:rgba(255,255,255,.05); border:1px solid var(--line); padding:4px 12px; border-radius:999px; text-align:center}
+  .row{display:flex; gap:9px; align-items:flex-end; max-width:92%}
+  .row.me{align-self:flex-end; flex-direction:row-reverse}
+  .bub{padding:11px 14px; border-radius:16px; font-size:14.2px; line-height:1.68; overflow-wrap:anywhere;
+    background:var(--panel-2); border:1px solid var(--line); border-bottom-left-radius:6px}
+  .row.me .bub{background:linear-gradient(180deg,var(--red-2),var(--red)); border-color:transparent; border-bottom-left-radius:16px; border-bottom-right-radius:6px; color:#fff}
+  .bub b{color:#ffd7d2}
+  .row.me .bub b{color:#fff}
+  .bub .tm{display:block; font-size:10.5px; color:var(--ink-3); margin-top:6px}
+  .row.me .bub .tm{color:rgba(255,255,255,.7)}
+  .act{margin-top:9px; display:flex; gap:8px; flex-wrap:wrap}
+  .act button{border:1px solid var(--red); background:rgba(200,25,16,.14); color:#ffdad6; font-weight:900; font-size:12.5px; padding:7px 12px; border-radius:999px; cursor:pointer; transition:.16s}
+  .act button:hover{background:var(--red); color:#fff}
+  .typing{display:flex; gap:4px; padding:13px 15px}
+  .typing i{width:7px;height:7px;border-radius:50%;background:var(--ink-3);display:block;animation:bl 1.2s infinite}
+  .typing i:nth-child(2){animation-delay:.16s}.typing i:nth-child(3){animation-delay:.32s}
+  @keyframes bl{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+
+  .chips{flex:0 0 auto; display:flex; gap:8px; overflow-x:auto; padding:8px 14px 0; min-width:0}
+  .chips::-webkit-scrollbar{height:0}
+  .chip{border:1px solid var(--line-2); background:var(--panel-2); color:var(--ink-2); border-radius:999px; padding:6px 12px; font-size:12.5px; font-weight:800; white-space:nowrap; cursor:pointer; transition:.16s}
+  .chip:hover{border-color:var(--red); color:#fff}
+
+  .composer{flex:0 0 auto; display:flex; gap:8px; align-items:flex-end; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:#0d0f14; border-top:1px solid var(--line)}
+  .composer .input{flex:1 1 auto; min-width:0; min-height:44px; max-height:120px; resize:none; border-radius:12px; padding:11px 13px;
+    background:var(--panel-2); border:1px solid var(--line); color:var(--ink); font-size:14.5px; line-height:1.5; outline:none}
+  .composer .input:focus{border-color:var(--red)}
+  .send{width:46px;height:46px;border-radius:50%;border:0;flex:0 0 auto;cursor:pointer;display:grid;place-items:center;color:#fff;
+    background:linear-gradient(180deg,var(--red-2),var(--red)); box-shadow:0 6px 18px rgba(200,25,16,.4)}
+  .send svg{width:20px;height:20px}
+  .mic{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);flex:0 0 auto;cursor:pointer;display:grid;place-items:center}
+  .mic.rec{background:linear-gradient(180deg,var(--red-2),var(--red)); border-color:transparent; color:#fff; animation:recmic 1.1s infinite}
+  @keyframes recmic{0%,100%{box-shadow:0 0 0 0 rgba(200,25,16,.5)}50%{box-shadow:0 0 0 10px rgba(200,25,16,0)}}
+  .mic svg{width:20px;height:20px}
+
+  /* ---------- 全螢幕覆蓋層（待機 / 身分確認 / 設定） ---------- */
+  .overlay{position:fixed; inset:0; z-index:60; display:none; overflow:auto;
+    background:radial-gradient(120% 75% at 50% -5%, rgba(200,25,16,.32), transparent 60%), linear-gradient(180deg,#0f131b,#0a0c11)}
+  .overlay.show{display:block}
+  .ov-inner{min-height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:26px 20px; text-align:center}
+  .ov-inner.top{justify-content:flex-start; padding-top:34px}
+
+  /* 待機（白底） */
+  #standby{background:#fff}
+  #standby .sb-clock{color:#fff}
+  #standby .sb-date{color:#b8c0cc}
+  #standby .sb-comm{color:var(--red-2)}
+  #standby .sb-hint{color:#5b6473}
+  #standby .sb-hint kbd{background:#f1f3f7; border-color:#d8dde6; color:#11161f}
+  #standbyInner{position:relative; overflow:hidden}
+  .sb-bgvideo{position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:left center; z-index:0; pointer-events:none}
+  #standbyInner > *:not(.sb-bgvideo){position:relative; z-index:1}
+  #standbyInner > .sb-veil{position:absolute; inset:0; background:rgba(0,0,0,.5); pointer-events:none}
+  .sb-clock{font-size:40px; font-weight:900; letter-spacing:.04em; line-height:1.1}
+  .sb-date{font-size:30px; color:var(--ink-2); line-height:1.1}
+  .sb-comm{font-size:60px; font-weight:900; color:var(--red-2); letter-spacing:.04em; line-height:1.1}
+  .sb-sub{font-size:60px; font-weight:900; color:#fff; letter-spacing:.04em; line-height:1.1}
+  #standby #sbHead{position:absolute; top:9%; left:60%; transform:none; max-width:70%;
+    display:flex; flex-direction:column; align-items:flex-start; z-index:2}
+  #standby #sbTopLeft{position:absolute; top:2%; left:2%; transform:none; z-index:2;
+    display:flex; flex-direction:column; align-items:flex-start}
+  .sb-hint{font-size:13.5px; color:var(--ink-2); max-width:30ch}
+  .sb-hint kbd{background:var(--panel-2); border:1px solid var(--line-2); border-radius:6px; padding:1px 7px; font-size:12.5px; font-weight:900}
+  .sb-wake{margin-top:4px; border:0; cursor:pointer; color:#fff; font-weight:900; font-size:16px; padding:14px 34px; border-radius:999px;
+    background:linear-gradient(180deg,var(--red-2),var(--red)); box-shadow:0 12px 34px rgba(200,25,16,.45); animation:breathe 2.6s ease-in-out infinite}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+  /* 背景音樂開關（待機左下角） */
+  #standbyInner > .sb-music{position:absolute; bottom:2%; left:2%; z-index:5; width:40px; height:40px; padding:0; border:0;
+    background:transparent; color:#fff; cursor:pointer; display:grid; place-items:center; opacity:.95}
+  #standbyInner > .sb-music svg{width:40px; height:40px; display:block}
+  #standbyInner > .sb-music.off{color:#9aa3b2}
+
+  /* 身分確認 */
+  .gate-title{font-size:22px; font-weight:900}
+  .gate-sub{font-size:13.5px; color:var(--ink-2); max-width:40ch; margin-top:-6px}
+  .gate-comm{width:100%; max-width:720px; display:flex; flex-direction:column; gap:6px; text-align:left}
+  .gate-comm label{font-size:11.5px; color:var(--ink-3); font-weight:900}
+  .comm-fixed{border:1px solid var(--line); background:var(--panel); color:#fff; border-radius:10px; padding:11px 12px; font-size:14px; font-weight:900}
+  .role-grid{display:grid; grid-template-columns:1fr; gap:14px; width:100%; max-width:720px}
+  @media (min-width:760px),(orientation:landscape) and (min-width:640px){ .role-grid{grid-template-columns:1fr 1fr} }
+  .role-card{border:1.5px solid var(--line); border-radius:16px; background:var(--panel); padding:18px 16px; text-align:left; display:flex; flex-direction:column; gap:8px}
+  .role-card .ic{font-size:30px}
+  .role-card h3{margin:0; font-size:17px; font-weight:900}
+  .role-card p{margin:0; font-size:12.8px; color:var(--ink-2)}
+  .role-card .tag{font-size:11.5px; font-weight:900; padding:2px 9px; border-radius:999px; align-self:flex-start}
+  .role-card.res .tag{background:rgba(40,199,111,.16); color:#57e39a}
+  .role-card.vis .tag{background:rgba(255,183,3,.16); color:#ffcf5c}
+  .role-card.res{border-top:4px solid var(--ok)}
+  .role-card.vis{border-top:4px solid #ffb703}
+  .btn-main{margin-top:auto; border:0; cursor:pointer; color:#fff; font-weight:900; font-size:14px; padding:12px 18px; border-radius:12px;
+    background:linear-gradient(180deg,var(--red-2),var(--red)); width:100%}
+  .btn-ghost{margin-top:auto; border:1px solid var(--line-2); cursor:pointer; color:var(--ink); font-weight:900; font-size:14px; padding:12px 18px; border-radius:12px; background:transparent; width:100%}
+  .rform{display:flex; gap:8px; flex-direction:column; margin-top:4px}
+  .rform label{font-size:11.5px; color:var(--ink-3); font-weight:900}
+  .rform input{width:100%; border:1px solid var(--line); background:#141822; color:var(--ink); border-radius:10px; padding:10px 12px; font-size:14px; outline:none}
+  .rform input:focus{border-color:var(--red)}
+  .rform .demo{font-size:11px; color:var(--ink-3)}
+  .gate-back{border:0; background:transparent; color:var(--ink-3); font-size:12.5px; font-weight:900; cursor:pointer; text-decoration:underline}
+
+  /* 社區服務設定（每個社區獨立一頁，僅設定本社區） */
+  .cfg-list{display:grid; grid-template-columns:1fr; gap:8px; width:100%; max-width:760px}
+  @media (min-width:760px){ .cfg-list{grid-template-columns:1fr 1fr} }
+  .cfg-row{display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:12px; padding:10px 12px; background:var(--panel); text-align:left}
+  .cfg-ic{font-size:20px; flex:0 0 auto}
+  .cfg-tx{flex:1 1 auto; min-width:0; display:flex; flex-direction:column}
+  .cfg-tx b{font-size:13.4px}
+  .cfg-tx small{font-size:11px; color:var(--ink-3)}
+  .sw{position:relative; width:44px; height:24px; flex:0 0 auto}
+  .sw input{position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; z-index:2}
+  .sw i{position:absolute; inset:0; border-radius:999px; background:var(--panel-2); border:1px solid var(--line-2); transition:.18s}
+  .sw i::after{content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:.18s}
+  .sw input:checked + i{background:linear-gradient(180deg,var(--red-2),var(--red)); border-color:transparent}
+  .sw input:checked + i::after{transform:translateX(20px)}
+  .sw input:disabled + i{opacity:.5}
+  .cfg-status{display:inline-flex; align-items:center; gap:7px; font-size:12px; font-weight:900; color:var(--ink-2);
+    border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:6px 13px; max-width:100%; text-align:left}
+  .cfg-status .dot{width:8px;height:8px;border-radius:50%;background:var(--ink-3);flex:0 0 auto}
+  .cfg-status.live .dot,.cfg-status.saved .dot{background:var(--ok)}
+  .cfg-status.live{color:#8ff0b6}
+  .cfg-status.readonly .dot,.cfg-status.locked .dot{background:#ffb703}
+  .cfg-status.offline .dot{background:var(--red-2)}
+
+  @media (max-width:400px){
+    .brand .st{display:none}
+  }
+  @media print{ body{height:auto;overflow:visible} .app{display:block} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="dot" aria-hidden="true"></span>
+    <div>
+      <div class="tt" data-i18n-html="hdr.brand">社區<span>AI客服</span>系統</div>
+      <div class="st" data-i18n="hdr.sub">24 小時 · 無真人值班時段由西北語薇為您服務</div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <select class="comm-switch" id="commSwitch" data-i18n-title="hdr.switchTitle" title="切換社區（將開啟該社區專屬網址頁面）" aria-label="切換社區"></select>
+  <button type="button" class="badge" id="roleBadge" data-i18n-title="hdr.roleTitle" title="點擊切換身分">
+    <span class="d"></span><span id="roleText">未確認身分</span>
+  </button>
+  <button type="button" class="iconbtn" id="btnConfig" data-i18n-title="hdr.cfgTitle" title="本社區 AI 服務項目設定" aria-label="本社區 AI 服務項目設定">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M12 15.4a3.4 3.4 0 1 0 0-6.8 3.4 3.4 0 0 0 0 6.8Z" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.4 14H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 5 7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" stroke="currentColor" stroke-width="1.5"/></svg>
+  </button>
+  <button type="button" class="iconbtn on" id="btnSpeak" data-i18n-title="hdr.speakTitle" title="朗讀 AI 回覆開關" aria-label="朗讀 AI 回覆開關">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M4 9v6h4l5 4V5L8 9H4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16.5 8.5a5 5 0 0 1 0 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </button>
+</header>
+
+<div class="app">
+  <section class="stage" aria-label="AI 客服形象與快速服務">
+    <div class="nm" id="aiName">西北語薇</div>
+    <div class="rl" id="aiRole">AI 客服 · 語音助理 · 長者友善</div>
+    <p class="greet" id="aiGreet">正在為您準備…</p>
+    <div class="tiles" id="tiles" aria-label="快速服務"></div>
+    <div class="hint" data-i18n="stage.hint">點選服務磚，或直接在下方輸入問題</div>
+  </section>
+
+  <section class="chat" aria-label="AI 客服對話">
+    <div class="msgs" id="msgs" aria-live="polite">
+      <div class="note" data-i18n="chat.note">示範介面 · 服務項目由 Firestore 雲端設定，回覆內容為示意</div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="composer">
+      <button type="button" class="mic" id="btnMic" data-i18n-title="chat.mic" title="語音輸入" aria-label="語音輸入">
+        <svg viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <textarea class="input" id="input" rows="1" data-i18n-ph="chat.inputPh" placeholder="請輸入您的問題，例如：我的包裹到了嗎？" aria-label="輸入訊息"></textarea>
+      <button type="button" class="send" id="btnSend" data-i18n-title="chat.send" title="送出" aria-label="送出">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 12l16-7-6 7 6 7-16-7Z" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </section>
+</div>
+
+<!-- ============ 待機畫面 ============ -->
+<div class="overlay show" id="standby">
+  <div class="ov-inner" id="standbyInner">
+    <video class="sb-bgvideo" id="sbBgVideo" autoplay muted loop playsinline preload="auto">
+      <source src="aivideo/aiv-001.mp4" type="video/mp4" />
+    </video>
+    <div class="sb-veil" id="sbVeil"></div>
+    <div class="sb-topleft" id="sbTopLeft">
+      <div class="sb-clock" id="sbClock">--:--:--</div>
+      <div class="sb-date" id="sbDate">—</div>
+    </div>
+    <div class="sb-head" id="sbHead">
+      <div class="sb-comm" id="sbComm">—</div>
+      <div class="sb-sub" data-i18n="sb.sub">AI智能管家</div>
+    </div>
+    <div class="sb-hint" data-i18n-html="sb.hint">輕觸畫面任一處，或說 <kbd>「西北語薇」</kbd> 喚醒我</div>
+    <button type="button" class="sb-wake" id="sbWake" data-i18n="sb.wake">喚醒 AI 客服</button>
+    <button type="button" class="sb-music" id="sbMusic" data-i18n-title="sb.music" aria-label="背景音樂" title="背景音樂">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <circle cx="16" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      </svg>
+    </button>
+    <div class="i18n-host" id="langStandby"></div>
+  </div>
+</div>
+
+<!-- ============ 身分確認 ============ -->
+<div class="overlay" id="gate">
+  <div class="ov-inner">
+    <div class="gate-title" data-i18n="gate.title">請先確認您的身分</div>
+    <div class="gate-sub" data-i18n="gate.sub">您正在使用本社區專屬的 AI 客服（服務項目由各社區獨立設定）。請選擇身分：住戶可查個人化服務，訪客僅提供公開資訊與訪客服務。</div>
+    <div class="gate-comm">
+      <label data-i18n="gate.commLabel">您所在的社區</label>
+      <div class="comm-fixed" id="gateCommText">—</div>
+    </div>
+    <div class="role-grid">
+      <div class="role-card res" id="cardResident">
+        <span class="tag" data-i18n="gate.resTag">住戶 · 需驗證</span>
+        <span class="ic">🏠</span>
+        <h3 data-i18n="gate.resTitle">我是住戶</h3>
+        <p data-i18n-html="gate.resDesc">可查詢包裹、繳費、公設預約、抄表等<strong>個人化服務</strong>。</p>
+        <div class="rform">
+          <div><label for="fUnit" data-i18n="gate.unitLabel">戶號</label>
+            <input id="fUnit" type="text" data-i18n-ph="gate.unitPh" placeholder="例：3F-2" />
+          </div>
+          <div class="demo" data-i18n="gate.resDemo">示範用：填寫戶號即可通過（不需真實帳密）。</div>
+        </div>
+        <button type="button" class="btn-main" id="btnResident" data-i18n="gate.resBtn">驗證並以住戶身分進入</button>
+      </div>
+
+      <div class="role-card vis" id="cardVisitor">
+        <span class="tag" data-i18n="gate.visTag">訪客 · 免驗證</span>
+        <span class="ic">🧑💼</span>
+        <h3 data-i18n="gate.visTitle">我是訪客</h3>
+        <p data-i18n-html="gate.visDesc">提供訪客登記、到訪指引、公開公告與社區資訊，<strong>不含個人資料</strong>。</p>
+        <button type="button" class="btn-ghost" id="btnVisitor" data-i18n="gate.visBtn">以訪客身分進入</button>
+      </div>
+    </div>
+    <button type="button" class="gate-back" id="gateBack" data-i18n="gate.back">返回待機畫面</button>
+    <div class="i18n-host" id="langGate"></div>
+  </div>
+</div>
+
+<!-- ============ 本社區服務設定（各社區各自獨立） ============ -->
+<div class="overlay" id="settings">
+  <div class="ov-inner top">
+    <div class="gate-title" id="cfgTitle" data-i18n="cfg.title">AI 客服 · 服務項目設定</div>
+    <div class="gate-sub"><span data-i18n="cfg.subPre">本設定僅套用於</span> <b id="cfgCommName">—</b><span data-i18n="cfg.subPost">。各社區以各自的網址頁面進入，服務項目獨立分開設定。</span></div>
+    <div class="cfg-list" id="cfgList"></div>
+    <div class="cfg-status idle" id="cfgStatus"><span class="dot"></span>連線雲端中…</div>
+    <button type="button" class="btn-main" id="cfgApply" style="max-width:280px" data-i18n="cfg.apply">完成設定</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/i18n.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  /* ============ AI 形象（單一角色：西北語薇） ============ */
+  var AI = { name:"西北語薇", role:"AI 客服 · 語音助理 · 長者友善" };
+
+  /* ============ 服務目錄（平台全部可選服務） ============ */
+  /* scope：public 公開（住戶與訪客皆可）／resident 住戶專屬（涉及個資） */
+  var CATALOG = [
+    { id:"visitor", scope:"public", ic:"👤", label:"訪客登記", words:["訪客","客人","有人來","登記訪客","來訪"],
+      reply:"好的，我來協助訪客登記。請準備：<br>・訪客姓名<br>・拜訪戶別<br>・來訪時間<br>完成後會產生含 QR Code 的訪客證，供警衛掃碼查驗。",
+      action:{ label:"前往訪客登記", page:"visitor.html" } },
+    { id:"guide", scope:"public", ic:"🧭", label:"到訪指引", words:["怎麼走","怎麼去","在哪","帶我去","哪一棟","到訪"],
+      reply:"請告訴我您要拜訪哪一戶，我可以指引前往的棟別與路線，並提醒訪客須知（門禁、禁菸、臨停位置）。",
+      action:{ label:"查看訪客須知", page:"visitor.html" } },
+    { id:"bulletin", scope:"public", ic:"📢", label:"公告查詢", words:["公告","通知","消息","布告","最新消息"],
+      reply:"公開公告（共 3 則）：<br>1. <b>【停水通知】</b>11/30 09:00–17:00 頂樓水塔清洗<br>2. 【區權會】12/05 19:30 於交誼廳召開<br>3. 【垃圾車】本週三、日 19:40 到社區門口。",
+      action:{ label:"查看全部公告", page:"bulletin-community.html" } },
+    { id:"community", scope:"public", ic:"🏢", label:"社區資訊", words:["垃圾車","回收","開放時間","電話","規定","社區規定"],
+      reply:"社區常用資訊：<br>・垃圾車：每週三、日 19:40 到社區門口<br>・資源回收：每週日 19:40<br>・管理中心：02-1234-5678（09:00–21:00）" },
+    { id:"nearby", scope:"public", ic:"🗺", label:"附近資訊", words:["附近","藥局","超商","便利商店","診所","餐廳","銀行","地圖"],
+      reply:"為您查找附近的店家，將以您目前位置開啟地圖搜尋。也可以直接告訴我您要找什麼（例如「藥局」）。",
+      action:{ label:"開啟地圖", map:true, query:"便利商店" } },
+    { id:"weather", scope:"public", ic:"🌤", label:"天氣時間", words:["天氣","下雨","溫度","幾點","日期","星期","今天幾號","時間"],
+      reply:"現在時間：下午 3:24（星期三）。<br>今天天氣多雲，氣溫 22–28 度、降雨機率 20%；明天有短暫陣雨，出門記得帶傘。" },
+    { id:"sos", scope:"public", ic:"🆘", label:"緊急求助", locked:true, words:["求救","救命","sos","救護車","火災","失火","緊急","報警","救我"],
+      reply:"<b>已為您啟動緊急通報</b>：已通知管理中心。<br>若為立即危險，請直接撥打 <b>119</b>（消防／救護）或 <b>110</b>（警察）。",
+      action:{ label:"開啟關懷救援", page:"care.html" } },
+
+    { id:"parcel", scope:"resident", ic:"📦", label:"包裹查詢", words:["包裹","信件","快遞","掛號","郵件","領件","取件","收件","宅配"],
+      reply:"為您查詢到目前有 <b>2 件待領取包裹</b>：<br>・黑貓宅急便（今天 10:24 到貨）<br>・掛號信（昨天 15:10 到貨）<br>領取地點：管理中心一樓櫃檯，開放時間 09:00–21:00。",
+      action:{ label:"開啟包裹查件", page:"parcel.html" } },
+    { id:"fee", scope:"resident", ic:"💰", label:"繳費查詢", words:["繳費","費用","管理費","電費","水費","帳單","多少錢","繳了沒"],
+      reply:"您本期的費用如下：<br>・管理費：$1,850（已繳，11/05）<br>・水費：$420（<b>未繳</b>，期限 12/10）<br>・電費：$1,260（未繳，期限 12/10）<br>可點下方開啟繳費單。",
+      action:{ label:"開啟繳費通知", page:"fee-notice.html" } },
+    { id:"myunit", scope:"resident", ic:"🔑", label:"我的戶號", words:["我的戶號","住戶編號","我是哪一戶","我的社區","我住哪裡"],
+      reply:"您目前登入的資料：<br>・社區：{comm}<br>・戶別：{unit}<br>・住戶：王先生" },
+    { id:"facility", scope:"resident", ic:"🏊", label:"公設預約", words:["公設","預約","健身房","教室","游泳池","設施","交誼廳"],
+      reply:"目前可預約的公共設施：<br>・健身房（08:00–22:00）<br>・KTV 交誼廳（10:00–21:00）<br>・會議室（09:00–21:00）<br>想預約哪一項？我可以直接帶您去填寫。",
+      action:{ label:"前往公設預約", page:"facility.html" } },
+    { id:"parking", scope:"resident", ic:"🚗", label:"車位查詢", words:["車位","停車位","租車位","車格"],
+      reply:"社區目前有 <b>3 個車位可租用</b>（B1 平面車位）。要為您開啟車位管理查看並申請嗎？",
+      action:{ label:"前往車位管理", page:"parking.html" } },
+    { id:"meter", scope:"resident", ic:"🔢", label:"抄表申報", words:["抄表","度數","水錶","電錶","瓦斯","報表數"],
+      reply:"我來協助抄表申報。請依序輸入電錶、水錶、瓦斯錶度數，送出後會即時更新您的申報紀錄。",
+      action:{ label:"前往抄表申報", page:"meter-reading.html" } },
+    { id:"repair", scope:"resident", ic:"🔧", label:"清潔報修", words:["維修","報修","壞了","故障","很髒","打掃","清潔","漏水"],
+      reply:"請簡單描述狀況（例：3 樓電梯門卡住）。可附上照片，我會建立通報單並回覆受理編號，管理中心會盡快處理。",
+      action:{ label:"前往清潔通報", page:"clean-report.html" } },
+    { id:"intercom", scope:"resident", ic:"☎", label:"對講管理中心", words:["對講","對講機","呼叫","管理室","管理中心電話","打電話","聯絡管理中心"],
+      reply:"為您接通管理中心。目前非值班時段，若無人接聽，我可以幫您留下語音留言並建立工單，管理中心上班後會優先回覆。",
+      action:{ label:"發起對講", page:"chatphone.html" } }
+  ];
+  function catalogById(id){ for(var i=0;i<CATALOG.length;i++){ if(CATALOG[i].id===id) return CATALOG[i]; } return null; }
+
+  /* ============ 各社區設定（預設示範資料；連上 Firestore 後以雲端清單與設定為準） ============ */
+  var ALL_SERVICE_IDS = CATALOG.map(function(s){ return s.id; });
+  var DEMO_DEFAULT = {
+    "B206":["visitor","guide","bulletin","community","nearby","weather","sos","parcel","fee","myunit","facility","parking","meter","repair","intercom"],
+    "C310":["visitor","guide","bulletin","community","weather","sos","parcel","fee","myunit","facility","repair","intercom"],
+    "D112":["visitor","guide","bulletin","community","weather","sos","parcel","fee","myunit"],
+    "E540":["visitor","guide","bulletin","weather","sos","parcel","facility","parking","meter","repair"]
+  };
+  var COMMUNITIES = [
+    { code:"B206", name:"B206 新月天地", docId:"B206", enabled:DEMO_DEFAULT.B206.slice() },
+    { code:"C310", name:"C310 幸福莊園", docId:"C310", enabled:DEMO_DEFAULT.C310.slice() },
+    { code:"D112", name:"D112 陽光花園", docId:"D112", enabled:DEMO_DEFAULT.D112.slice() },
+    { code:"E540", name:"E540 河畔新城", docId:"E540", enabled:DEMO_DEFAULT.E540.slice() }
+  ];
+  function findComm(code){ for(var i=0;i<COMMUNITIES.length;i++){ if(COMMUNITIES[i].code===code) return COMMUNITIES[i]; } return null; }
+  function getComm(code){ return findComm(code) || COMMUNITIES[0]; }
+
+  /* ============ 招呼語 ============ */
+  var GREET = {
+    resident:"已確認您的住戶身分（{comm}），我是西北語薇。可以幫您查包裹、繳費、預約公設、抄表、對講管理中心，也能看公告、報天氣。",
+    visitor:"您目前以訪客身分使用（{comm}），我是西北語薇。可以協助訪客登記、到訪指引、公開公告與社區資訊。"
+  };
+  var FALLBACK = {
+    resident:"若以上都不是您要的，也可以直接說「找真人」，我會幫您轉接並建立工單。",
+    visitor:"如果您是住戶，請切換為住戶身分後再查詢；其他問題我可以協助轉交管理中心。"
+  };
+
+  /* ============ 元素 ============ */
+  var $ = function(id){ return document.getElementById(id); };
+  var nameEl=$("aiName"), roleEl=$("aiRole"), greetEl=$("aiGreet"),
+      tilesEl=$("tiles"), msgsEl=$("msgs"), chipsEl=$("chips"), inputEl=$("input"),
+      btnSend=$("btnSend"), btnMic=$("btnMic"), btnSpeak=$("btnSpeak"), btnConfig=$("btnConfig"),
+      roleBadge=$("roleBadge"), roleText=$("roleText"),
+      standby=$("standby"), sbClock=$("sbClock"), sbDate=$("sbDate"),
+      sbWake=$("sbWake"),
+      gate=$("gate"), gateCommText=$("gateCommText"), cardResident=$("cardResident"), fUnit=$("fUnit"),
+      btnResident=$("btnResident"), btnVisitor=$("btnVisitor"), gateBack=$("gateBack"),
+      settings=$("settings"), cfgList=$("cfgList"), cfgApply=$("cfgApply"), cfgStatus=$("cfgStatus"),
+      commSwitch=$("commSwitch"), sbComm=$("sbComm"), cfgTitle=$("cfgTitle"), cfgCommName=$("cfgCommName");
+
+  var comm = "";            // 目前社區（由網址 ?c= 決定，每頁僅服務一個社區）
+  var role = null;          // null | "resident" | "visitor"
+  var unit = "";            // 住戶戶號（僅住戶）
+  var speakOn = true;
+  var phase = "standby";    // standby | gate | chat
+
+  /* ============ 工具 ============ */
+  function now(){ var d=new Date(),p=function(n){return (n<10?"0":"")+n;}; return p(d.getHours())+":"+p(d.getMinutes()); }
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+  function fmt(s){ return String(s).replace(/\{comm\}/g, getComm(comm).name).replace(/\{unit\}/g, unit||"—"); }
+
+  /* ============ 語音朗讀（台灣中文語調） ============ */
+  var TW_VOICE = null;
+  function pickTwVoice(){
+    try{
+      var vs = window.speechSynthesis.getVoices() || [];
+      for(var i=0;i<vs.length;i++){ if(/zh[-_]TW/i.test(vs[i].lang||"")){ TW_VOICE = vs[i]; return; } }
+      var pref = ["Yating","Meijia","HsiaoChen","HsiaoYu","Hanhan","Zhiwei"];
+      for(var p=0;p<pref.length;p++){ for(var k=0;k<vs.length;k++){ if(String(vs[k].name||"").indexOf(pref[p])>=0){ TW_VOICE=vs[k]; return; } } }
+    }catch(e){}
+  }
+  if("speechSynthesis" in window){
+    pickTwVoice();
+    window.speechSynthesis.onvoiceschanged = pickTwVoice;
+  }
+  function speak(text){
+    if(!speakOn || !("speechSynthesis" in window)) return;
+    try{
+      var synth = window.speechSynthesis;
+      var t = String(text||"").replace(/<[^>]+>/g," ").replace(/・/g,"，").replace(/\{comm\}|\{unit\}/g,"");
+      var doSpeak = function(){
+        var u = new SpeechSynthesisUtterance(t);
+        if(!TW_VOICE) pickTwVoice();
+        if(TW_VOICE) u.voice = TW_VOICE;
+        u.lang="zh-TW"; u.rate = 0.96; u.pitch = 1.06;
+        synth.speak(u);
+      };
+      // Chrome 在 cancel() 後立即 speak() 會重複開頭字，故先取消並稍作延遲再朗讀
+      if(synth.speaking || synth.pending){ synth.cancel(); setTimeout(doSpeak, 120); }
+      else { doSpeak(); }
+    }catch(e){}
+  }
+
+  /* ============ 背景音樂（與語音朗讀完全分開，跨頁連貫且不重複播放） ============ */
+  var MUSIC_SRC = "aivideo/aiv-bg.mp3";
+  var MUSIC_ON_KEY = "csp_ai_music_on";
+  var MUSIC_POS_KEY = "csp_ai_music_pos";
+  var bgMusic = null, musicOn = true, musicBtn = null, musicGestureBound = false;
+
+  function paintMusicBtn(){ if(musicBtn) musicBtn.classList.toggle("off", !musicOn); }
+  function playMusic(){ if(!bgMusic) return; var p = bgMusic.play(); if(p && p.catch) p.catch(function(){}); }
+  function pauseMusic(){ if(bgMusic) try{ bgMusic.pause(); }catch(e){} }
+  function persistMusicOn(){ try{ sessionStorage.setItem(MUSIC_ON_KEY, musicOn ? "1" : "0"); }catch(e){} }
+
+  // 瀏覽器會阻擋未互動的自動播放；首次使用者互動時補上播放
+  function bindMusicGesture(){
+    if(musicGestureBound) return;
+    musicGestureBound = true;
+    var start = function(){ if(musicOn && bgMusic && bgMusic.paused) playMusic(); };
+    document.addEventListener("pointerdown", start);
+    document.addEventListener("keydown", start);
+    document.addEventListener("touchstart", start);
+  }
+
+  function initMusic(){
+    if(bgMusic) return;                     // 只初始化一次，避免產生第二個音軌造成重複播放
+    musicBtn = $("sbMusic");
+    try{ var s = sessionStorage.getItem(MUSIC_ON_KEY); musicOn = (s===null) ? true : (s==="1"); }catch(e){ musicOn = true; }
+    bgMusic = document.getElementById("sbMusicAudio");
+    if(!bgMusic){
+      bgMusic = document.createElement("audio");
+      bgMusic.id = "sbMusicAudio";
+      bgMusic.loop = true;
+      bgMusic.preload = "auto";
+      bgMusic.src = MUSIC_SRC;
+      document.body.appendChild(bgMusic);
+    }
+    // 接續上次播放位置（跨頁／重新載入仍連貫）
+    try{ var pos = parseFloat(sessionStorage.getItem(MUSIC_POS_KEY) || "0"); if(pos > 0 && isFinite(pos)) bgMusic.currentTime = pos; }catch(e){}
+    paintMusicBtn();
+    if(musicOn){ playMusic(); bindMusicGesture(); }
+    // 記住播放進度
+    setInterval(function(){ try{ if(bgMusic && !bgMusic.paused) sessionStorage.setItem(MUSIC_POS_KEY, String(bgMusic.currentTime)); }catch(e){} }, 1000);
+    if(musicBtn){
+      musicBtn.addEventListener("click", function(e){
+        e.stopPropagation();
+        musicOn = !musicOn;
+        if(musicOn){ playMusic(); bindMusicGesture(); } else { pauseMusic(); }
+        persistMusicOn();
+        paintMusicBtn();
+      });
+    }
+  }
+
+  /* ============ 訊息 ============ */
+  function addAI(html, actions){
+    var row=document.createElement("div"); row.className="row";
+    row.innerHTML='<div class="bub">'+html+(actions&&actions.length?'<div class="act"></div>':'')+'<span class="tm">'+now()+'</span></div>';
+    if(actions&&actions.length){
+      var box=row.querySelector(".act");
+      actions.forEach(function(a){
+        var b=document.createElement("button"); b.type="button"; b.textContent=a.label;
+        b.addEventListener("click", function(){
+          if(a.ticket){ addNote("已為您建立工單，管理中心上班後會優先回覆您"); }
+          else if(a.identify){ switchIdentity(); }
+          else if(a.map){ window.open("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent("附近的"+(a.query||"便利商店")),"_blank"); }
+          else { addNote("示範：將開啟「"+String(a.label).replace(/^開啟|^前往|^查看/,"")+"」（"+a.page+"）"); }
+        });
+        box.appendChild(b);
+      });
+    }
+    msgsEl.appendChild(row); scrollDown();
+  }
+  function addMe(text){
+    var row=document.createElement("div"); row.className="row me";
+    row.innerHTML='<div class="bub">'+esc(text)+'<span class="tm">'+now()+'</span></div>';
+    msgsEl.appendChild(row); scrollDown();
+  }
+  function addNote(text){
+    var d=document.createElement("div"); d.className="note"; d.textContent=text;
+    msgsEl.appendChild(d); scrollDown();
+  }
+  function scrollDown(){ msgsEl.scrollTop = msgsEl.scrollHeight; }
+
+  function showTyping(cb){
+    var row=document.createElement("div"); row.className="row";
+    row.innerHTML='<div class="bub typing"><i></i><i></i><i></i></div>';
+    msgsEl.appendChild(row); scrollDown();
+    setTimeout(function(){ row.remove(); cb(); }, 560 + Math.random()*420);
+  }
+
+  /* ============ 形象 / 身分 UI ============ */
+  function renderFace(){
+    nameEl.textContent=AI.name; roleEl.textContent=AI.role;
+  }
+
+  function enabledServices(code, roleNow){
+    var c=getComm(code), en=c.enabled;
+    return CATALOG.filter(function(s){
+      if(en.indexOf(s.id)<0) return false;
+      if(s.scope==="resident" && roleNow!=="resident") return false;
+      return true;
+    });
+  }
+
+  function renderServices(){
+    tilesEl.innerHTML=""; chipsEl.innerHTML="";
+    if(!role) return;
+    enabledServices(comm, role).forEach(function(s){
+      var b=document.createElement("button"); b.type="button"; b.className="tile";
+      b.innerHTML='<span class="ic">'+s.ic+'</span><span>'+s.label+'</span>';
+      b.addEventListener("click", function(){ handle(s.label, s); });
+      tilesEl.appendChild(b);
+
+      var c=document.createElement("button"); c.type="button"; c.className="chip";
+      c.textContent=s.ic+" "+s.label; c.addEventListener("click", function(){ handle(s.label, s); });
+      chipsEl.appendChild(c);
+    });
+  }
+
+  function renderRole(){
+    if(role==="resident"){ roleBadge.className="badge res"; roleText.textContent="住戶 · "+getComm(comm).name+" "+unit; }
+    else if(role==="visitor"){ roleBadge.className="badge vis"; roleText.textContent="訪客 · "+getComm(comm).name; }
+    else { roleBadge.className="badge"; roleText.textContent="未確認身分"; }
+  }
+
+  /* ============ 流程：待機 → 喚醒 → 身分確認 → 對話 ============ */
+  function showOverlay(el){ el.classList.add("show"); }
+  function hideOverlay(el){ el.classList.remove("show"); }
+
+  function toStandby(){
+    phase="standby"; role=null; unit=""; renderRole();
+    greetEl.textContent="正在為您準備…";
+    showOverlay(standby); hideOverlay(gate); hideOverlay(settings);
+    tickClock();
+    tryWakeListen();
+  }
+  function toGate(){
+    phase="gate"; stopWakeListen();
+    hideOverlay(standby); hideOverlay(settings); showOverlay(gate);
+    fUnit.value=""; fUnit.style.borderColor="";
+    setCommTexts();
+  }
+  function toChat(){
+    phase="chat"; stopWakeListen();
+    hideOverlay(standby); hideOverlay(gate); hideOverlay(settings);
+    msgsEl.innerHTML='<div class="note">示範介面 · 服務項目由 Firestore 雲端設定，回覆內容為示意</div>';
+    ensureCfgSub(comm);
+    renderServices(); renderRole();
+    var g = fmt(GREET[role]);
+    greetEl.textContent = g;
+    addNote(role==="resident" ? ("已確認住戶身分 · "+getComm(comm).name+" "+unit) : ("訪客模式 · "+getComm(comm).name+" · 僅提供公開資訊"));
+    setTimeout(function(){ addAI(g); speak(g); }, 320);
+  }
+
+  function wake(){
+    if(phase!=="standby" || waking) return;
+    waking = true;
+    stopWakeListen();   // 立即停止收音，避免 AI 自己的語音被再次辨識而重複喚醒
+    speak("我是語薇，有什麼能為您服務？");
+    setTimeout(function(){
+      waking = false;
+      toGate();
+    }, 700);
+  }
+
+  function enterResident(){
+    var u=(fUnit.value||"").trim();
+    if(!u){ fUnit.focus(); fUnit.style.borderColor="#e34336"; return; }
+    fUnit.style.borderColor="";
+    role="resident"; unit=u;
+    toChat();
+  }
+  function enterVisitor(){ role="visitor"; unit=""; toChat(); }
+  function switchIdentity(){ toGate(); }
+
+  /* ============ 對話處理（含社區與身分權限） ============ */
+  function match(text){
+    var t=String(text||"").replace(/[\s,，。、！!？?；;：:]/g,"").toLowerCase();
+    if(!t) return null;
+    var hit=null, hitLen=0;
+    CATALOG.forEach(function(s){ s.words.forEach(function(w){ if(t.indexOf(w)>=0 && w.length>hitLen){ hit=s; hitLen=w.length; } }); });
+    return hit;
+  }
+
+  function handle(text, preset){
+    if(phase!=="chat") return;
+    var s = preset || match(text);
+    addMe(text);
+    showTyping(function(){
+      if(!role){
+        addAI("請先確認您的身分，我才能提供對應的服務。", [{label:"確認身分", identify:true}]);
+        return;
+      }
+      var c=getComm(comm);
+      if(s && c.enabled.indexOf(s.id)<0){
+        var m1="「"+s.label+"」目前未在 <b>"+c.name+"</b> 提供。<br>若您需要這項服務，我可以幫您轉交管理中心。";
+        addAI(m1, [{label:"找真人（建立工單）", ticket:true}]);
+        speak("這項服務目前未在本社區提供。");
+        return;
+      }
+      if(!s){
+        var fb=FALLBACK[role];
+        addAI(fb, role==="visitor" ? [{label:"切換為住戶", identify:true},{label:"找真人（建立工單）", ticket:true}]
+                                    : [{label:"找真人（建立工單）", ticket:true}]);
+        speak(fb); return;
+      }
+      if(s.scope==="resident" && role!=="resident"){
+        var msg="「"+s.label+"」屬於<b>住戶專屬服務</b>（涉及個人資料），需要先確認住戶身分。<br>若您是住戶，請完成驗證後再為您查詢。";
+        addAI(msg, [{label:"切換為住戶並驗證", identify:true}]);
+        speak("這項服務需要住戶身分，請先完成驗證。");
+        return;
+      }
+      addAI(fmt(s.reply), s.action ? [s.action] : null);
+      speak(fmt(s.reply));
+    });
+  }
+
+  function send(){
+    var v=inputEl.value.trim(); if(!v) return;
+    inputEl.value=""; autoGrow(); handle(v,null);
+  }
+
+  /* ============ 待機時鐘 ============ */
+  var WD=["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+  function tickClock(){
+    var d=new Date(), p=function(n){return (n<10?"0":"")+n;};
+    sbClock.textContent=p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+    sbDate.textContent=(d.getMonth()+1)+" 月 "+d.getDate()+" 日 · "+WD[d.getDay()];
+  }
+  setInterval(function(){ if(phase==="standby") tickClock(); }, 1000);
+
+  /* ============ 語音：待機喚醒詞 & 對話輸入 ============ */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var WAKE_WORDS=["西北語薇","西北","語薇","西北語威","語威","你好","打開","開啟"];
+  var wakeRec=null, wakeListening=false, waking=false;
+  function tryWakeListen(){
+    if(!SR || wakeListening) return;
+    try{
+      wakeRec = wakeRec || new SR();
+      wakeRec.lang="zh-TW"; wakeRec.continuous=true; wakeRec.interimResults=true;
+      wakeRec.onresult=function(ev){
+        var t="";
+        for(var i=ev.resultIndex;i<ev.results.length;i++){ t+=ev.results[i][0].transcript; }
+        var n=t.replace(/[\s，,。、！!？?；;：:]/g,"");
+        for(var k=0;k<WAKE_WORDS.length;k++){ if(n.indexOf(WAKE_WORDS[k])>=0){ wake(); return; } }
+      };
+      wakeRec.onend=function(){ wakeListening=false; if(phase==="standby" && !waking) try{ wakeRec.start(); wakeListening=true; }catch(e){} };
+      wakeRec.onerror=function(){ wakeListening=false; };
+      wakeRec.start(); wakeListening=true;
+    }catch(e){ wakeListening=false; }
+  }
+  function stopWakeListen(){ try{ if(wakeRec && wakeListening) wakeRec.stop(); }catch(e){} wakeListening=false; }
+
+  // 對話語音輸入
+  if(SR){
+    var rec=new SR(); rec.lang="zh-TW";
+    var listening=false;
+    rec.onend=function(){ listening=false; btnMic.classList.remove("rec"); };
+    rec.onerror=function(){ listening=false; btnMic.classList.remove("rec"); addNote("語音輸入失敗，請改用文字輸入"); };
+    rec.onresult=function(ev){ var t=ev.results[0][0].transcript; if(t) handle(t,null); };
+    btnMic.addEventListener("click", function(){
+      if(phase!=="chat"){ return; }
+      if(listening){ rec.stop(); return; }
+      try{ rec.start(); listening=true; btnMic.classList.add("rec"); addNote("請說出您的問題…"); }catch(e){}
+    });
+  }else{
+    btnMic.addEventListener("click", function(){ addNote("此瀏覽器不支援語音輸入，請改用文字輸入"); });
+  }
+
+  /* ============ 本社區服務設定（每頁僅對應一個社區，設定獨立） ============ */
+  function urlCommunityKey(){
+    try{ return new URL(location.href).searchParams.get("c"); }
+    catch(e){ var m=String(location.search||"").match(/[?&]c=([^&]+)/); return m?decodeURIComponent(m[1]):null; }
+  }
+  function matchComm(key){
+    if(key==null) return null;
+    var k=String(key).trim().toLowerCase(); if(!k) return null;
+    for(var i=0;i<COMMUNITIES.length;i++){
+      var c=COMMUNITIES[i];
+      if(String(c.code).toLowerCase()===k || String(c.docId||"").toLowerCase()===k) return c;
+    }
+    return null;
+  }
+  function resolveActiveCommunity(){
+    var saved=null; try{ saved=localStorage.getItem("csp_active_community_v1"); }catch(e){}
+    var hit = matchComm(urlCommunityKey()) || matchComm(saved) || COMMUNITIES[0];
+    comm = hit ? hit.code : "";
+    try{ localStorage.setItem("csp_active_community_v1", comm); }catch(e){}
+  }
+  function buildCommSwitch(){
+    if(!commSwitch) return;
+    commSwitch.innerHTML="";
+    COMMUNITIES.forEach(function(c){
+      var o=document.createElement("option"); o.value=c.code; o.textContent=c.name;
+      commSwitch.appendChild(o);
+    });
+    commSwitch.value=comm;
+  }
+  function gotoCommunity(code){
+    if(!code || code===comm) return;
+    try{ var u=new URL(location.href); u.searchParams.set("c", code); location.href=u.toString(); }
+    catch(e){ location.search="?c="+encodeURIComponent(code); }
+  }
+  function commDisplayName(c){
+    var n=String(c.name||"").trim(), code=String(c.code||"").trim();
+    if(code && n.indexOf(code)===0) n=n.slice(code.length);
+    n=n.replace(/^[·\-–—|、\s]+/,"").trim();
+    return n || String(c.name||code||"—");
+  }
+  function setCommTexts(){
+    var c=getComm(comm);
+    if(commSwitch) commSwitch.value=c.code;
+    if(sbComm) sbComm.textContent=commDisplayName(c);
+    if(gateCommText) gateCommText.textContent=c.name;
+    if(cfgCommName) cfgCommName.textContent=c.name;
+    if(cfgTitle) cfgTitle.textContent=c.name+" · AI 客服服務項目設定";
+  }
+  function renderCfgList(){
+    var c=getComm(comm);
+    cfgList.innerHTML="";
+    CATALOG.forEach(function(s){
+      var on=c.enabled.indexOf(s.id)>=0, locked=!!s.locked;
+      var row=document.createElement("label"); row.className="cfg-row";
+      row.innerHTML='<span class="cfg-ic">'+s.ic+'</span>'+
+        '<span class="cfg-tx"><b>'+s.label+'</b><small>'+(s.scope==="public"?"公開 · 住戶與訪客皆可":"住戶專屬 · 需驗證")+(locked?" · 必開":"" )+'</small></span>'+
+        '<span class="sw"><input type="checkbox" '+(on?"checked":"")+(locked?" disabled":"")+'><i></i></span>';
+      var cb=row.querySelector("input");
+      cb.addEventListener("change", function(){
+        var idx=c.enabled.indexOf(s.id);
+        if(cb.checked && idx<0) c.enabled.push(s.id);
+        if(!cb.checked && idx>=0) c.enabled.splice(idx,1);
+        if(phase==="chat" && comm===c.code) renderServices();
+        saveCommunitySettings(c);
+      });
+      cfgList.appendChild(row);
+    });
+  }
+  function openSettings(){
+    if(!findComm(comm)) resolveActiveCommunity();
+    ensureCfgSub(comm);
+    setCommTexts();
+    showOverlay(settings); renderCfgList(); setCloudStatus();
+  }
+  function closeSettings(){ hideOverlay(settings); if(phase==="chat") renderServices(); }
+
+  /* ============ Firestore 雲端同步（跨社區服務設定） ============ */
+  /* 讀取：communities 與 communities/{id}/settings/* 於安全規則中開放公開讀取；
+     寫入：需已登入具社區管理權限的帳號（Firebase Auth 會沿用同網域既有登入狀態）。 */
+  var LOCAL_KEY = "csp_ai_chat_cfg_v1";
+  var FB = { ready:false, db:null, fv:null, auth:null, user:null };
+  var commUnsubs = {};      // code -> onSnapshot 取消函式
+  var cloudState = "idle";  // idle | live | saved | readonly | locked | offline
+
+  function loadLocalCache(){
+    try{
+      var raw = localStorage.getItem(LOCAL_KEY); if(!raw) return;
+      var map = JSON.parse(raw) || {};
+      COMMUNITIES.forEach(function(c){ if(Array.isArray(map[c.code])) c.enabled = map[c.code].slice(); });
+    }catch(e){}
+  }
+  function saveLocalCache(){
+    try{
+      var map = {};
+      COMMUNITIES.forEach(function(c){ map[c.code] = c.enabled.slice(); });
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(map));
+    }catch(e){}
+  }
+  function setCloudStatus(){
+    if(!cfgStatus) return;
+    var txt = "連線雲端中…";
+    if(cloudState==="live")           txt = "已連線雲端 · 服務設定即時同步";
+    else if(cloudState==="saved")     txt = "已同步至雲端（Firestore）";
+    else if(cloudState==="readonly")  txt = "雲端唯讀 · 未登入社區管理身分";
+    else if(cloudState==="locked")    txt = "本機暫存 · 雲端同步需社區管理員登入";
+    else if(cloudState==="offline")   txt = "離線模式 · 使用本機設定";
+    cfgStatus.className = "cfg-status "+cloudState;
+    cfgStatus.innerHTML = '<span class="dot"></span>'+txt;
+  }
+
+  function cfgRef(code){
+    var c = findComm(code) || {};
+    return FB.db.collection("communities").doc(String(c.docId || code)).collection("settings").doc("app_config");
+  }
+
+  function ensureCfgSub(code){
+    if(!FB.ready || !FB.db) return;
+    if(!findComm(code) || commUnsubs[code]) return;
+    try{
+      commUnsubs[code] = cfgRef(code).onSnapshot(function(doc){
+        var v = (doc && doc.exists) ? (doc.data()||{}) : {};
+        var ai = v.aiChat || null;
+        var target = findComm(code); if(!target) return;
+        if(ai && Array.isArray(ai.enabledServiceIds)) target.enabled = ai.enabledServiceIds.slice();
+        if(phase==="chat" && comm===code) renderServices();
+        if(code===comm && settings.classList.contains("show")) renderCfgList();
+      }, function(err){
+        cloudState = (err && err.code==="permission-denied") ? "locked" : "offline";
+        setCloudStatus();
+      });
+    }catch(e){}
+  }
+
+  function saveCommunitySettings(c){
+    saveLocalCache();
+    if(!FB.ready || !FB.db){ cloudState="offline"; setCloudStatus(); return; }
+    try{
+      cfgRef(c.code).set({
+        aiChat: {
+          enabledServiceIds: c.enabled.slice(),
+          updatedAt: FB.fv ? FB.fv.serverTimestamp() : (new Date()).toISOString(),
+          updatedBy: (FB.user && (FB.user.email || FB.user.uid)) || ""
+        }
+      }, { merge:true }).then(function(){
+        cloudState = "saved"; setCloudStatus();
+      }).catch(function(err){
+        cloudState = (err && err.code==="permission-denied") ? "locked" : "offline";
+        setCloudStatus();
+      });
+    }catch(e){ cloudState="offline"; setCloudStatus(); }
+  }
+
+  function watchCommunities(){
+    try{
+      FB.db.collection("communities").onSnapshot(function(snap){
+        var list=[];
+        snap.forEach(function(d){
+          var v=d.data()||{};
+          var code=String(v.username||v.id||d.id||"").trim();
+          if(!code) return;
+          var nm=String(v.name||"").trim();
+          list.push({ code:code, docId:d.id, name:(code+(nm?(" "+nm):"")) });
+        });
+        if(!list.length) return;  // 雲端尚無社區 → 保留示範資料
+        var merged = list.map(function(x){
+          var old = findComm(x.code);
+          var en = old ? old.enabled.slice()
+                       : (DEMO_DEFAULT[String(x.code).toUpperCase()] || ALL_SERVICE_IDS).slice();
+          return { code:x.code, docId:x.docId, name:x.name, enabled:en };
+        });
+        COMMUNITIES.length=0;
+        merged.forEach(function(x){ COMMUNITIES.push(x); });
+        resolveActiveCommunity();
+        buildCommSwitch(); setCommTexts();
+        if(phase==="chat"){ renderServices(); renderRole(); }
+        ensureCfgSub(comm);
+      }, function(err){
+        cloudState = "offline"; setCloudStatus();
+      });
+    }catch(e){ cloudState="offline"; setCloudStatus(); }
+  }
+
+  function initFirestore(){
+    loadLocalCache();
+    try{
+      if(!window.firebase || !window.FIREBASE_CONFIG){ cloudState="offline"; setCloudStatus(); return; }
+      if(!firebase.apps || !firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
+      FB.db = firebase.firestore();
+      try{
+        FB.db.settings({
+          experimentalAutoDetectLongPolling:true,
+          experimentalForceLongPolling:true,
+          useFetchStreams:false,
+          ignoreUndefinedProperties:true
+        });
+      }catch(e){}
+      FB.fv = (firebase.firestore && firebase.firestore.FieldValue) ? firebase.firestore.FieldValue : null;
+      FB.ready = true;
+      cloudState = "live"; setCloudStatus();
+      if(firebase.auth){
+        try{
+          FB.auth = firebase.auth();
+          FB.auth.onAuthStateChanged(function(u){
+            FB.user = u || null;
+            if(!FB.user && cloudState!=="offline"){ cloudState="readonly"; }
+            else if(FB.user && (cloudState==="readonly"||cloudState==="idle")){ cloudState="live"; }
+            setCloudStatus();
+          });
+        }catch(e){ FB.auth = null; }
+      }
+      watchCommunities();
+    }catch(e){ FB.ready=false; cloudState="offline"; setCloudStatus(); }
+  }
+
+  /* ============ 事件 ============ */
+  btnSend.addEventListener("click", send);
+  inputEl.addEventListener("keydown", function(e){ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
+  function autoGrow(){ inputEl.style.height="auto"; inputEl.style.height=Math.min(inputEl.scrollHeight,120)+"px"; }
+  inputEl.addEventListener("input", autoGrow);
+
+  sbWake.addEventListener("click", function(e){ e.stopPropagation(); wake(); });
+  standby.addEventListener("click", function(){ wake(); });
+
+  btnResident.addEventListener("click", function(e){ e.stopPropagation(); enterResident(); });
+  btnVisitor.addEventListener("click", function(e){ e.stopPropagation(); enterVisitor(); });
+  gateBack.addEventListener("click", toStandby);
+
+  roleBadge.addEventListener("click", function(){ if(phase==="chat") switchIdentity(); else if(phase==="gate") toStandby(); });
+  commSwitch.addEventListener("change", function(){ gotoCommunity(commSwitch.value); });
+  btnConfig.addEventListener("click", openSettings);
+  cfgApply.addEventListener("click", closeSettings);
+
+  btnSpeak.addEventListener("click", function(){
+    speakOn=!speakOn; btnSpeak.classList.toggle("on", speakOn);
+    if(!speakOn && window.speechSynthesis) window.speechSynthesis.cancel();
+    addNote(speakOn ? "已開啟 AI 語音朗讀" : "已關閉 AI 語音朗讀");
+  });
+
+  window.addEventListener("resize", scrollDown);
+
+  /* ============ 初始化 ============ */
+  resolveActiveCommunity();
+  buildCommSwitch();
+  setCommTexts();
+  renderFace();
+  renderRole();
+  toStandby();
+  initMusic();
+  var sbBg = $("sbBgVideo");
+  if (sbBg) { sbBg.muted = true; var sbP = sbBg.play(); if (sbP && sbP.catch) sbP.catch(function(){}); }
+  initFirestore();
+})();
+</script>
+</body>
+</html>
