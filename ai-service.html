@@ -136,8 +136,8 @@
   #standbyInner > .sb-veil{position:absolute; inset:0; background:rgba(0,0,0,.5); pointer-events:none}
   .sb-clock{font-size:40px; font-weight:900; letter-spacing:.04em; line-height:1.1}
   .sb-date{font-size:20px; color:var(--ink-2); line-height:1.1}
-  .sb-comm{font-size:60px; font-weight:900; color:var(--red-2); letter-spacing:.04em; line-height:1.1}
-  .sb-sub{font-size:60px; font-weight:900; color:#fff; letter-spacing:.04em; line-height:1.1}
+  .sb-comm{font-size:60px; font-weight:400; color:var(--red-2); letter-spacing:.04em; line-height:1.1}
+  .sb-sub{font-size:60px; font-weight:400; color:#fff; letter-spacing:.04em; line-height:1.1}
   #standby #sbHead{position:absolute; top:2%; right:2%; left:auto; transform:none; max-width:96%;
     display:flex; flex-direction:row; align-items:baseline; justify-content:flex-end; gap:14px; z-index:2}
   #standby #sbTopLeft{position:absolute; top:2%; left:2%; transform:none; z-index:2;
@@ -152,17 +152,36 @@
   /* 待機左下角：網路狀態圖示 + 背景音樂開關 */
   #standbyInner > .sb-netbar{position:absolute; bottom:2%; left:2%; z-index:5; display:flex; align-items:center; gap:8px}
   #standbyInner > .sb-netbar .sb-net,
-  #standbyInner > .sb-netbar .sb-music{width:40px; height:40px; padding:0; border:0; background:transparent; color:#fff;
+  #standbyInner > .sb-netbar .sb-music,
+  #standbyInner > .sb-netbar .sb-vol{width:40px; height:40px; padding:0; border:0; background:transparent; color:#fff;
     display:grid; place-items:center; opacity:.95}
-  #standbyInner > .sb-netbar .sb-music{cursor:pointer}
+  #standbyInner > .sb-netbar .sb-music,
+  #standbyInner > .sb-netbar .sb-vol{cursor:pointer}
   #standbyInner > .sb-netbar svg{width:40px; height:40px; display:block}
   #standbyInner > .sb-netbar .sb-net.off,
   #standbyInner > .sb-netbar .sb-music.off{color:#9aa3b2}
+  /* 音量面板（長按圖示於正上方彈出，上下拖曳調整） */
+  #standbyInner > .sb-netbar .vol-panel{position:absolute; right:0; bottom:calc(100% + 10px); width:40px; display:none;
+    flex-direction:column; align-items:center; gap:8px; padding:12px 0; border-radius:12px;
+    background:rgba(20,24,32,.92); border:1px solid var(--line-2); box-shadow:0 12px 30px rgba(0,0,0,.45)}
+  #standbyInner > .sb-netbar .vol-panel.mus{right:48px}
+  #standbyInner > .sb-netbar .vol-panel.show{display:flex}
+  #standbyInner > .sb-netbar .vol-val{color:#fff; font-weight:900; font-size:16px; line-height:1; min-width:3ch; text-align:center}
+  #standbyInner > .sb-netbar .vol-slot{position:relative; height:120px; width:100%}
+  #standbyInner > .sb-netbar .vol-range{position:absolute; top:50%; left:50%; width:120px; height:6px; margin:0;
+    border-radius:999px; background:#5b6473; transform:translate(-50%,-50%) rotate(-90deg); outline:none; cursor:pointer;
+    -webkit-appearance:none; appearance:none}
+  #standbyInner > .sb-netbar .vol-range::-webkit-slider-thumb{-webkit-appearance:none; width:18px; height:18px; border-radius:50%;
+    background:linear-gradient(180deg,var(--red-2),var(--red)); cursor:pointer}
   /* 無網路提示：畫面中央九分之一區塊 */
   #standbyInner > .net-off{position:absolute; left:33.3333%; top:33.3333%; width:33.3334%; height:33.3334%; z-index:4;
-    display:none; place-items:center; text-align:center; background:#d7dbe2; color:#4b535f;
-    font-weight:900; font-size:20px; letter-spacing:.04em}
-  #standbyInner > .net-off.show{display:grid}
+    display:none; align-items:center; justify-content:center; gap:14px; text-align:center; background:#d7dbe2; color:#4b535f;
+    font-weight:900; font-size:50px; letter-spacing:.04em; opacity:.5}
+  #standbyInner > .net-off.show{display:flex}
+  #standbyInner > .net-off svg{width:40px; height:40px; flex:0 0 auto}
+  /* 無網路時：全頁互動封鎖（恢復連線後才可操作） */
+  .net-blocker{position:fixed; inset:0; z-index:9999; display:none; background:transparent; cursor:not-allowed}
+  .net-blocker.show{display:block}
   /* 語言切換鈕容器：不佔位、不建立定位，讓 .i18n-switch 以 #standbyInner 為基準 */
   #standbyInner > .i18n-host{position:static; z-index:auto}
 
@@ -302,8 +321,32 @@
           <circle cx="16" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
         </svg>
       </button>
+      <button type="button" class="sb-vol" id="sbVol" aria-label="語音音量" title="語音音量（長按調整）">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9.2h3.4L12 5.6v12.8L7.4 14.8H4z" fill="currentColor"/>
+          <path d="M15.4 8.9a4.6 4.6 0 0 1 0 6.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M18.1 6.4a8 8 0 0 1 0 11.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div class="vol-panel" id="volPanel">
+        <div class="vol-val" id="volVal">100</div>
+        <div class="vol-slot">
+          <input type="range" class="vol-range" id="volRange" min="0" max="100" step="1" value="100" aria-label="語音音量">
+        </div>
+      </div>
+      <div class="vol-panel mus" id="musPanel">
+        <div class="vol-val" id="musVal">20</div>
+        <div class="vol-slot">
+          <input type="range" class="vol-range" id="musRange" min="0" max="100" step="1" value="20" aria-label="音樂音量">
+        </div>
+      </div>
     </div>
-    <div class="net-off" id="netOff" data-i18n="net.offline">目前無網路</div>
+    <div class="net-off" id="netOff">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+      <span data-i18n="net.offline">目前無網路</span>
+    </div>
     <div class="i18n-host" id="langStandby"></div>
   </div>
 </div>
@@ -355,6 +398,9 @@
     <button type="button" class="btn-main" id="cfgApply" style="max-width:280px" data-i18n="cfg.apply">完成設定</button>
   </div>
 </div>
+
+<!-- 無網路時的互動封鎖層（恢復連線後自動移除） -->
+<div class="net-blocker" id="netBlocker" aria-hidden="true"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
@@ -802,6 +848,7 @@
         if(!TW_VOICE) pickTwVoice();
         if(TW_VOICE) u.voice = TW_VOICE;
         u.lang="zh-TW"; u.rate = 0.96; u.pitch = 1.06;
+        u.volume = (typeof voiceVol === "number") ? voiceVol : 1;
         synth.speak(u);
       };
       // Chrome 在 cancel() 後立即 speak() 會重複開頭字，故先取消並稍作延遲再朗讀
@@ -853,6 +900,7 @@
     if(musicBtn){
       musicBtn.addEventListener("click", function(e){
         e.stopPropagation();
+        if(volLongPress){ volLongPress = false; return; }   // 長按僅調整音樂音量，不切換開關
         musicOn = !musicOn;
         if(musicOn){ playMusic(); bindMusicGesture(); } else { pauseMusic(); }
         persistMusicOn();
@@ -863,15 +911,68 @@
 
   /* ============ 網路狀態 ============ */
   function initNetwork(){
-    var icon = $("sbNet"), block = $("netOff");
+    var icon = $("sbNet"), block = $("netOff"), blocker = $("netBlocker");
     function paint(){
       var on = (typeof navigator.onLine === "undefined") ? true : navigator.onLine;
       if(icon) icon.classList.toggle("off", !on);
       if(block) block.classList.toggle("show", !on);
+      if(blocker) blocker.classList.toggle("show", !on);   // 無網路時封鎖全頁互動
     }
     paint();
     window.addEventListener("online", paint);
     window.addEventListener("offline", paint);
+  }
+
+  /* ============ 語音／音樂音量（長按圖示，於正上方拖曳調整） ============ */
+  var VOL_KEY = "csp_ai_voice_vol";
+  var MUSIC_VOL_KEY = "csp_ai_music_vol";
+  var voiceVol = 1, musicVol = 0.2, volLongPress = false;
+
+  function readVol(key, def){
+    try{ var v = parseFloat(localStorage.getItem(key)); if(isFinite(v) && v>=0 && v<=1) return v; }catch(e){}
+    return (typeof def === "number") ? def : 1;
+  }
+  function writeVol(key, v){ try{ localStorage.setItem(key, String(v)); }catch(e){} }
+  function eachVolPanel(fn){
+    var ps = document.querySelectorAll("#sbNetbar .vol-panel");
+    for(var i=0;i<ps.length;i++) fn(ps[i]);
+  }
+
+  // 綁定「圖示按鈕 + 上方音量面板」：長按 0.42s 彈出面板，上下拖曳調整並顯示數字
+  function bindVolPanel(btn, panel, range, val, getVol, setVol){
+    if(!btn || !panel || !range) return;
+    var paint = function(pct){ range.value = String(pct); if(val) val.textContent = String(pct); setVol(pct/100); };
+    paint(Math.round(getVol()*100));
+    var timer = null;
+    btn.addEventListener("pointerdown", function(){
+      volLongPress = false;
+      clearTimeout(timer);
+      timer = setTimeout(function(){ volLongPress = true; eachVolPanel(function(p){ p.classList.remove("show"); }); panel.classList.add("show"); }, 420);
+    });
+    var cancel = function(){ clearTimeout(timer); };
+    btn.addEventListener("pointerup", cancel);
+    btn.addEventListener("pointercancel", cancel);
+    btn.addEventListener("pointerleave", cancel);
+    btn.addEventListener("click", function(e){ e.stopPropagation(); });   // 避免觸發待機「輕觸喚醒」
+    panel.addEventListener("click", function(e){ e.stopPropagation(); });
+    range.addEventListener("input", function(){ paint(parseInt(range.value, 10) || 0); });
+  }
+
+  function initVoice(){
+    voiceVol = readVol(VOL_KEY, 1);
+    musicVol = readVol(MUSIC_VOL_KEY, 0.2);
+    bindVolPanel($("sbVol"), $("volPanel"), $("volRange"), $("volVal"),
+      function(){ return voiceVol; },
+      function(v){ voiceVol = v; writeVol(VOL_KEY, v); });
+    bindVolPanel($("sbMusic"), $("musPanel"), $("musRange"), $("musVal"),
+      function(){ return musicVol; },
+      function(v){ musicVol = v; writeVol(MUSIC_VOL_KEY, v); if(bgMusic){ try{ bgMusic.volume = v; }catch(e){} } });
+    document.addEventListener("pointerdown", function(e){
+      var t = e.target, inside = false;
+      var els = document.querySelectorAll("#sbNetbar .vol-panel, #sbNetbar .sb-vol, #sbNetbar .sb-music");
+      for(var i=0;i<els.length;i++){ if(els[i].contains(t)){ inside = true; break; } }
+      if(!inside) eachVolPanel(function(p){ p.classList.remove("show"); });
+    }, true);
   }
 
   /* ============ 訊息 ============ */
@@ -1136,7 +1237,8 @@
   function setCommTexts(){
     var c=getComm(comm);
     if(commSwitch) commSwitch.value=c.code;
-    if(sbComm) sbComm.textContent=commDisplayName(c);
+    // 網址未帶入「?c=社區代號」時，待機畫面顯示公司名「西北保全」
+    if(sbComm) sbComm.textContent = urlCommunityKey() ? commDisplayName(c) : "西北保全";
     if(gateCommText) gateCommText.textContent=c.name;
     if(cfgCommName) cfgCommName.textContent=c.name;
     if(cfgTitle) cfgTitle.textContent=c.name+" · "+T("cfg.title","AI 客服 · 服務項目設定");
@@ -1354,6 +1456,7 @@
   toStandby();
   initMusic();
   initNetwork();
+  initVoice();
   var sbBg = $("sbBgVideo");
   if (sbBg) { sbBg.muted = true; var sbP = sbBg.play(); if (sbP && sbP.catch) sbP.catch(function(){}); }
   initFirestore();
