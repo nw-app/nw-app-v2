@@ -236,6 +236,7 @@
     currentUserRole: "",
     currentUserCommunity: "",
     currentUserCommunityIds: [],
+    currentUserPermissions: null,
   };
 
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -834,12 +835,20 @@
         return true;
       }
     };
+    const canView = (moduleId) => {
+      try {
+        return canViewPermissionPage(moduleId);
+      } catch {
+        return true;
+      }
+    };
     for (const id of (order.length ? order : fallbackOrder)) {
       const key = String(id || "").trim();
       if (!key || used.has(key)) continue;
       const m = map.get(key);
       if (!m) continue;
       if (!isEnabled(key)) continue;
+      if (!canView(key)) continue;
       used.add(key);
       out.push(m);
     }
@@ -847,6 +856,7 @@
       const key = String(m.id);
       if (used.has(key)) continue;
       if (!isEnabled(key)) continue;
+      if (!canView(key)) continue;
       used.add(key);
       out.push(m);
     }
@@ -983,6 +993,294 @@
 
   function isCurrentCommunityRole() {
     return currentRoleText() === "community";
+  }
+
+  /* ── 社區後台個別權限（分頁 / 子分頁）應用層 ───────────────────────────
+     權限來源：users/{uid}.permissions，由系統後台設定。
+     結構：{ pages: { [pageId]: { view, edit, tabs: { [tabId]: { view, edit } } } } }
+     - 系統管理員（admin）一律全開。
+     - 帳號若無 permissions 設定，為兼容舊帳號一律開放。
+     - 依賴規則：不能查看就不能編輯。 */
+
+  const COMMUNITY_ADMIN_TAB_LABELS = {
+    parcel: { pending: "待領取", received: "已領取" },
+    visitor: { pending: "待審訪客", approved: "核准訪客", inside: "入內訪客", history: "歷史訪客" },
+    residents: { pending: "待審帳號", list: "住戶造冊", points: "住戶點數", chatphone: "對講機" },
+    facility: { all: "全部預約", recent: "近期預約", checkedIn: "已報到", expired: "已逾期" },
+    bulletin: { community: "社區園地", finance: "財務報表", meeting: "會議紀錄", repair: "修繕報告" },
+    parking: { fees: "收費管理", bookings: "已預約項目", history: "歷史預約", listings: "車位管理" },
+    activity: { video: "影片", photo: "相片" },
+    "live-meeting": { live: "直播", history: "歷史影片" },
+    "meter-reading": { pending: "待處理", create: "手動登記", import: "匯入/匯出", stats: "統計分析" },
+    finance: {
+      overview: "總覽", income: "收入明細", expense: "支出明細", bank: "銀行明細",
+      fees: "管理費", report: "報表匯出", incomeCats: "收入名單", expenseCats: "支出名單", settings: "設定",
+    },
+    care: { sos: "住戶SOS", "72h": "72小時", reminder: "提醒" },
+  };
+
+  const PERMISSION_MUTATION_ACTIONS = new Set([
+    "edit", "delete", "upload", "checkin", "approve", "reject",
+    "create", "add", "remove", "update", "save", "publish", "import", "export",
+  ]);
+  const PERMISSION_MUTATION_KEYWORDS = [
+    "新增", "建立", "編輯", "修改", "刪除", "移除", "上傳", "匯入", "匯出",
+    "送出", "儲存", "派工", "審核", "核准", "退回", "領取", "簽收", "報到",
+    "通知", "停用", "啟用", "發布",
+  ];
+
+  function stripWs(value) {
+    return String(value == null ? "" : value).replace(/\s+/g, "").trim();
+  }
+
+  function currentCommunityPermissions() {
+    const p = state.currentUserPermissions;
+    return (p && typeof p === "object") ? p : null;
+  }
+
+  function permissionPageEntry(pageId) {
+    const perms = currentCommunityPermissions();
+    const pid = String(pageId || "").trim();
+    if (!perms || !perms.pages || typeof perms.pages !== "object") return null;
+    const entry = perms.pages[pid];
+    return (entry && typeof entry === "object") ? entry : null;
+  }
+
+  function canViewPermissionPage(pageId) {
+    if (isCurrentSystemAdmin()) return true;
+    const pid = String(pageId || "").trim();
+    /* 總覽為後台入口，一律保留，避免無頁面可進入。 */
+    if (!pid || pid === "community-dashboard") return true;
+    const entry = permissionPageEntry(pid);
+    if (!entry) return true;
+    return entry.view !== false;
+  }
+
+  function canEditPermissionPage(pageId) {
+    if (isCurrentSystemAdmin()) return true;
+    const entry = permissionPageEntry(String(pageId || "").trim());
+    if (!entry) return true;
+    if (entry.view === false) return false;
+    return entry.edit === true;
+  }
+
+  function canViewPermissionTab(pageId, tabId) {
+    if (isCurrentSystemAdmin()) return true;
+    const entry = permissionPageEntry(String(pageId || "").trim());
+    if (!entry) return true;
+    if (entry.view === false) return false;
+    const tabs = (entry.tabs && typeof entry.tabs === "object") ? entry.tabs : null;
+    const t = tabs ? tabs[String(tabId || "").trim()] : null;
+    if (!t || typeof t !== "object") return true;
+    return t.view !== false;
+  }
+
+  function canEditPermissionTab(pageId, tabId) {
+    if (isCurrentSystemAdmin()) return true;
+    const entry = permissionPageEntry(String(pageId || "").trim());
+    if (!entry) return true;
+    if (entry.view === false) return false;
+    const tabs = (entry.tabs && typeof entry.tabs === "object") ? entry.tabs : null;
+    const t = tabs ? tabs[String(tabId || "").trim()] : null;
+    if (!t || typeof t !== "object") return entry.edit === true;
+    if (t.view === false) return false;
+    return t.edit === true;
+  }
+
+  function currentModuleIdFromHash() {
+    const raw = String(location.hash || "").replace(/^#/, "").trim();
+    const parts = raw.split("/");
+    if (parts[0] !== "community") return "community-dashboard";
+    return String(parts[1] || "community-dashboard").trim() || "community-dashboard";
+  }
+
+  function resolveActivePermissionTab(moduleId, labelMap) {
+    if (!subnavEl) return "";
+    const btns = Array.from(subnavEl.querySelectorAll("button"));
+    const active = btns.find((b) => b.classList.contains("btn-primary")) || null;
+    if (!active) return "";
+    const text = stripWs(active.textContent);
+    let found = "";
+    Object.keys(labelMap).forEach((tid) => {
+      if (found || !text) return;
+      const lb = stripWs(labelMap[tid]);
+      if (lb && text.includes(lb)) found = tid;
+    });
+    return found;
+  }
+
+  function currentViewEditable(moduleId) {
+    /* 總覽為後台入口，不套用唯讀限制。 */
+    if (!moduleId || moduleId === "community-dashboard") return true;
+    const labelMap = COMMUNITY_ADMIN_TAB_LABELS[moduleId];
+    if (labelMap) {
+      const activeTab = resolveActivePermissionTab(moduleId, labelMap);
+      if (activeTab) return canEditPermissionTab(moduleId, activeTab);
+    }
+    return canEditPermissionPage(moduleId);
+  }
+
+  function setPermissionLocked(el, locked) {
+    if (!el) return;
+    if (locked) {
+      if (!el.hasAttribute("data-perm-lock")) {
+        el.setAttribute("data-perm-lock", "1");
+        el.setAttribute("data-perm-prev-hidden", el.hidden ? "1" : "0");
+        el.setAttribute("data-perm-prev-disabled", el.disabled ? "1" : "0");
+      }
+      el.hidden = true;
+      el.disabled = true;
+    } else if (el.hasAttribute("data-perm-lock")) {
+      el.hidden = el.getAttribute("data-perm-prev-hidden") === "1";
+      el.disabled = el.getAttribute("data-perm-prev-disabled") === "1";
+      el.removeAttribute("data-perm-lock");
+      el.removeAttribute("data-perm-prev-hidden");
+      el.removeAttribute("data-perm-prev-disabled");
+    }
+  }
+
+  function applySubnavPermissionGate(moduleId) {
+    if (!subnavEl) return;
+    const labelMap = COMMUNITY_ADMIN_TAB_LABELS[moduleId];
+    if (!labelMap) return;
+    const tabIds = Object.keys(labelMap);
+    if (!tabIds.length) return;
+    Array.from(subnavEl.querySelectorAll("button")).forEach((btn) => {
+      /* 「設定」按鈕由 admin 控制，不隨分頁權限隱藏。 */
+      if (btn.id && /Settings$/i.test(btn.id)) return;
+      const text = stripWs(btn.textContent);
+      if (!text) return;
+      let matched = "";
+      tabIds.forEach((tid) => {
+        if (matched) return;
+        const lb = stripWs(labelMap[tid]);
+        if (lb && text.includes(lb)) matched = tid;
+      });
+      if (!matched) return;
+      const ok = canViewPermissionTab(moduleId, matched);
+      setPermissionLocked(btn, !ok);
+      if (ok) btn.removeAttribute("aria-hidden");
+      else btn.setAttribute("aria-hidden", "true");
+    });
+  }
+
+  function permissionBannerHost() {
+    return (contentEl && contentEl.parentElement) ? contentEl.parentElement : contentEl;
+  }
+
+  function removeReadonlyBanner() {
+    const host = permissionBannerHost();
+    if (host) {
+      const banner = host.querySelector("[data-perm-readonly-banner]");
+      if (banner) banner.remove();
+    }
+    if (contentEl) contentEl.classList.remove("perm-readonly");
+  }
+
+  function updateReadonlyBanner(editable) {
+    const host = permissionBannerHost();
+    if (!host) return;
+    const existing = host.querySelector("[data-perm-readonly-banner]");
+    if (editable) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing) return;
+    const banner = document.createElement("div");
+    banner.setAttribute("data-perm-readonly-banner", "1");
+    banner.style.cssText = "margin:0 0 12px;padding:10px 14px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-weight:800;font-size:13px;display:flex;align-items:center;gap:8px;";
+    banner.innerHTML = '<span aria-hidden="true">&#128274;</span><span>唯讀模式：您在此頁面僅能檢視，無編輯權限。</span>';
+    if (contentEl) host.insertBefore(banner, contentEl);
+    else host.appendChild(banner);
+  }
+
+  function applyContentEditGate(moduleId) {
+    if (!contentEl) return;
+    const editable = currentViewEditable(moduleId);
+    contentEl.classList.toggle("perm-readonly", !editable);
+    Array.from(contentEl.querySelectorAll("[data-action]")).forEach((el) => {
+      const action = String(el.getAttribute("data-action") || "").trim().toLowerCase();
+      if (!PERMISSION_MUTATION_ACTIONS.has(action)) return;
+      setPermissionLocked(el, !editable);
+    });
+    updateReadonlyBanner(editable);
+  }
+
+  let permissionGateScheduled = false;
+  let permissionGateRunning = false;
+
+  function applyPermissionGate() {
+    if (permissionGateRunning) return;
+    permissionGateRunning = true;
+    try {
+      if (isCurrentSystemAdmin()) {
+        removeReadonlyBanner();
+        [subnavEl, contentEl].forEach((host) => {
+          if (!host) return;
+          Array.from(host.querySelectorAll("[data-perm-lock]")).forEach((el) => setPermissionLocked(el, false));
+        });
+        return;
+      }
+      const moduleId = currentModuleIdFromHash();
+      applySubnavPermissionGate(moduleId);
+      applyContentEditGate(moduleId);
+    } finally {
+      permissionGateRunning = false;
+    }
+  }
+
+  function schedulePermissionGate() {
+    if (permissionGateScheduled) return;
+    permissionGateScheduled = true;
+    const run = () => {
+      permissionGateScheduled = false;
+      applyPermissionGate();
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+    else setTimeout(run, 0);
+  }
+
+  function isPermissionNavControl(el) {
+    if (!el || !el.closest) return false;
+    if (el.closest("[data-back]") || el.closest("[data-nav]") || el.closest("[data-manual]")) return true;
+    const navAttrs = ["data-cv-page", "data-cv-tab", "data-bulletin-page", "data-live-page", "data-activity-tab"];
+    return navAttrs.some((a) => !!el.closest(`[${a}]`));
+  }
+
+  function isPermissionMutationControl(el) {
+    if (!el) return false;
+    const action = String((el.getAttribute && el.getAttribute("data-action")) || "").trim().toLowerCase();
+    if (action && PERMISSION_MUTATION_ACTIONS.has(action)) return true;
+    const text = stripWs(el.textContent);
+    if (!text) return false;
+    return PERMISSION_MUTATION_KEYWORDS.some((k) => text === k || text.startsWith(k));
+  }
+
+  function onPermissionContentClickCapture(e) {
+    if (isCurrentSystemAdmin()) return;
+    const moduleId = currentModuleIdFromHash();
+    if (currentViewEditable(moduleId)) return;
+    const target = (e.target && e.target.closest)
+      ? e.target.closest("button, a, [role='button'], input, select, textarea, [data-action]")
+      : null;
+    if (!target) return;
+    if (subnavEl && subnavEl.contains(target)) return;
+    if (target.closest("a[href]")) return;
+    if (isPermissionNavControl(target)) return;
+    if (!isPermissionMutationControl(target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof toast === "function") toast("您沒有編輯權限");
+  }
+
+  function setupPermissionObserver() {
+    try {
+      const obs = new MutationObserver(() => schedulePermissionGate());
+      if (subnavEl) obs.observe(subnavEl, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "disabled"] });
+      if (contentEl) obs.observe(contentEl, { childList: true, subtree: true });
+      document.addEventListener("click", onPermissionContentClickCapture, true);
+    } catch {}
+    schedulePermissionGate();
   }
 
   function getResidentsSubnavCommunityTabs() {
@@ -30776,6 +31074,11 @@
       renderDashboard();
       return;
     }
+    if (!canViewPermissionPage(moduleId)) {
+      toast("您沒有檢視此頁面的權限");
+      renderDashboard();
+      return;
+    }
     if (moduleId === "residents") {
       renderResidentsModule();
       return;
@@ -31961,6 +32264,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     bindSignOut();
     bindTitleClick();
+    setupPermissionObserver();
   });
 
   auth.onAuthStateChanged(async (user) => {
@@ -31975,6 +32279,7 @@
       state.currentUserRole = "";
       state.currentUserCommunity = "";
       state.currentUserCommunityIds = [];
+      state.currentUserPermissions = null;
       redirectToIndex();
       return;
     }
@@ -31982,6 +32287,7 @@
     let role = String(sessionStorage.getItem("csp_role") || "").trim().toLowerCase();
     let userCommunity = "";
     let userCommunityIds = [];
+    let userPermissions = null;
     try {
       const udoc = await db.collection("users").doc(String(user.uid)).get();
       const udata = udoc && udoc.exists ? (udoc.data() || {}) : {};
@@ -31989,6 +32295,7 @@
       userCommunityIds = Array.isArray(udata.communityIds)
         ? udata.communityIds.map((x) => String(x || "").trim()).filter(Boolean)
         : [];
+      userPermissions = (udata.permissions && typeof udata.permissions === "object") ? udata.permissions : null;
       const r = String(udata.role || "").trim();
       const inferred =
         (r === "admin" || r === "系統管理員" || r === "系統管理者" || r === "系統") ? "admin" :
@@ -32016,6 +32323,7 @@
     state.currentUserRole = role || "";
     state.currentUserCommunity = userCommunity;
     state.currentUserCommunityIds = userCommunityIds;
+    state.currentUserPermissions = userPermissions;
 
     refreshLoginInfo(user);
     ensureUrlCommunityKey(user).then(() => refreshLoginInfo(user)).catch(() => {});
@@ -32027,11 +32335,13 @@
     handleIntercomDeepLinkFromUrl().catch(() => {});
     if (!handleHashRoute()) renderDashboard();
     updateFooterActiveNav();
+    schedulePermissionGate();
   });
 
   window.addEventListener("hashchange", () => {
     if (!handleHashRoute()) renderDashboard();
     updateFooterActiveNav();
+    schedulePermissionGate();
   });
 
   document.addEventListener("DOMContentLoaded", () => {
