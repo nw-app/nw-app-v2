@@ -292,20 +292,32 @@
     COMMUNITY_ADMIN_PERMISSION_CATALOG.forEach((page) => {
       const pid = String(page.id || "");
       const pageOn = !validSet || validSet.has(pid);
-      const srcP = pages[pid] || {};
+      const srcExists = !!pages[pid] && typeof pages[pid] === "object";
+      const srcP = srcExists ? pages[pid] : {};
       const defP = fallback.pages[pid] || {};
+      // 已儲存的布林值優先；缺少時才用類別預設，且不可用預設覆蓋使用者的取消勾選。
+      let pageView = pageOn && (typeof srcP.view === "boolean" ? srcP.view : true);
+      let pageEdit = pageOn && (typeof srcP.edit === "boolean" ? srcP.edit : Boolean(defP.edit));
+      // 依賴關係：不能查看就不能編輯；可編輯必須能查看。
+      if (!pageView) pageEdit = false;
+      if (pageEdit) pageView = true;
       const pageObj = {
-        view: pageOn && srcP.view !== false,
-        edit: pageOn && Boolean(srcP.edit || defP.edit),
+        view: pageView,
+        edit: pageEdit,
         tabs: {},
       };
       page.tabs.forEach((tab) => {
-        const srcT = (srcP.tabs && srcP.tabs[tab.id]) ? srcP.tabs[tab.id] : {};
+        const srcT = (srcP.tabs && typeof srcP.tabs === "object" && typeof srcP.tabs[tab.id] === "object") ? srcP.tabs[tab.id] : null;
         const defT = (defP.tabs && defP.tabs[tab.id]) ? defP.tabs[tab.id] : {};
-        pageObj.tabs[tab.id] = {
-          view: pageOn && srcT.view !== false,
-          edit: pageOn && Boolean(srcT.edit || defT.edit),
-        };
+        let tView = pageOn && (srcT && typeof srcT.view === "boolean" ? srcT.view : true);
+        let tEdit = pageOn && (srcT && typeof srcT.edit === "boolean" ? srcT.edit : Boolean(defT.edit));
+        if (!tView) tEdit = false;
+        if (tEdit) tView = true;
+        if (!pageView) {
+          tView = false;
+          tEdit = false;
+        }
+        pageObj.tabs[tab.id] = { view: tView, edit: tEdit };
       });
       out.pages[pid] = pageObj;
     });
