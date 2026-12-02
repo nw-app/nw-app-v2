@@ -1186,6 +1186,7 @@ input:focus, select:focus, textarea:focus {
   background: rgba(211, 47, 47, 0.06);
 }
 .icon-btn.danger:hover { background: rgba(211, 47, 47, 0.1); }
+.icon-btn .ai-ic { font-size: 13px; font-weight: 900; letter-spacing: 0.5px; line-height: 1; }
 .switch-label {
   font-size: 12px;
   color: var(--muted);
@@ -1334,6 +1335,23 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 10px 22px rgba(17, 24, 39, 0.06);
 }
 .unit-tab-panel[hidden] { display: none; }
+
+/* AI 客服頁面設定：滿版（100%）彈跳視窗 */
+.modal.modal-full { padding: 0; }
+.modal.modal-full .modal-dialog {
+  width: 100vw;
+  height: 100vh;
+  max-width: 100vw;
+  max-height: 100vh;
+  border-radius: 0;
+  border: 0;
+}
+
+/* AI 設定：廣告影片來源清單 */
+.ai-ads-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.ai-ads-row { display: flex; align-items: center; gap: 8px; }
+.ai-ads-row .ai-ads-input { flex: 1; min-width: 0; }
+.ai-ads-row .ai-ads-del { flex: 0 0 auto; width: 34px; height: 34px; font-size: 20px; line-height: 1; }
 .sidebar, .main { display: none; }
 
 /* 功能分頁：電視頻道設定 */

@@ -127,21 +127,27 @@
 
   /* 待機（白底） */
   #standby{background:#fff}
-  #standby .sb-clock{color:#fff}
-  #standby .sb-date{color:#b8c0cc}
-  #standby .sb-comm{color:var(--red-2)}
+  #sbHud .sb-clock{color:#fff}
+  #sbHud .sb-date{color:#b8c0cc}
+  #sbHud .sb-comm{color:var(--red-2)}
   #standbyInner{position:relative; overflow:hidden}
   .sb-bgvideo{position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:left center; z-index:0; pointer-events:none}
   #standbyInner > *:not(.sb-bgvideo){position:relative; z-index:1}
   #standbyInner > .sb-veil{position:absolute; inset:0; background:rgba(0,0,0,.5); pointer-events:none}
   .sb-clock{font-size:40px; font-weight:900; letter-spacing:.04em; line-height:1.1}
   .sb-date{font-size:20px; color:var(--ink-2); line-height:1.1}
-  .sb-comm{font-size:60px; font-weight:400; color:var(--red-2); letter-spacing:.04em; line-height:1.1}
-  .sb-sub{font-size:60px; font-weight:400; color:#fff; letter-spacing:.04em; line-height:1.1}
-  #standby #sbHead{position:absolute; top:2%; right:2%; left:auto; transform:none; max-width:96%;
-    display:flex; flex-direction:row; align-items:baseline; justify-content:flex-end; gap:14px; z-index:2}
-  #standby #sbTopLeft{position:absolute; top:2%; left:2%; transform:none; z-index:2;
+  .sb-comm{font-size:40px; font-weight:400; color:var(--red-2); letter-spacing:.04em; line-height:1.1}
+  .sb-sub{font-size:40px; font-weight:400; color:#fff; letter-spacing:.04em; line-height:1.1}
+  /* 共用 HUD 層：待機與喚醒畫面皆顯示，位置一致 */
+  .sb-hud{position:fixed; inset:0; z-index:70; display:none; pointer-events:none}
+  .sb-hud.show{display:block}
+  /* 社區名稱區塊：位於左下角「語音音量」圖示右側 */
+  .sb-hud .sb-head{position:absolute; left:calc(2% + 150px); right:auto; bottom:2%; top:auto; transform:none; max-width:70%;
+    display:flex; flex-direction:row; align-items:baseline; justify-content:flex-start; gap:14px; z-index:2}
+  .sb-hud .sb-topleft{position:absolute; top:2%; left:2%; transform:none; z-index:2;
     display:flex; flex-direction:column; align-items:flex-start}
+  /* 喚醒畫面：時間改深灰（配合淺色背景）；右上／右下圖示維持與待機相同的顏色 */
+  #gate.show ~ #sbHud .sb-clock{color:#333}
   /* 喚醒鈕：置於語言鈕列左側，與語言鈕同高（40px）、同圓角（10px） */
   #standbyInner > .sb-wake{position:absolute; right:calc(2% + 192px); bottom:2%; z-index:30;
     height:40px; margin:0; padding:0 20px; border:0; border-radius:10px; cursor:pointer; color:#fff; font-weight:900; font-size:14px;
@@ -150,28 +156,28 @@
     animation:breathe 2.6s ease-in-out infinite}
   @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
   /* 待機左下角：網路狀態圖示 + 背景音樂開關 */
-  #standbyInner > .sb-netbar{position:absolute; bottom:2%; left:2%; z-index:5; display:flex; align-items:center; gap:8px}
-  #standbyInner > .sb-netbar .sb-net,
-  #standbyInner > .sb-netbar .sb-music,
-  #standbyInner > .sb-netbar .sb-vol{width:40px; height:40px; padding:0; border:0; background:transparent; color:#fff;
+  #sbHud .sb-netbar{position:absolute; bottom:2%; left:2%; z-index:5; display:flex; align-items:center; gap:8px; pointer-events:auto}
+  #sbHud .sb-netbar .sb-net,
+  #sbHud .sb-netbar .sb-music,
+  #sbHud .sb-netbar .sb-vol{width:40px; height:40px; padding:0; border:0; background:transparent; color:#fff;
     display:grid; place-items:center; opacity:.95}
-  #standbyInner > .sb-netbar .sb-music,
-  #standbyInner > .sb-netbar .sb-vol{cursor:pointer}
-  #standbyInner > .sb-netbar svg{width:40px; height:40px; display:block}
-  #standbyInner > .sb-netbar .sb-net.off,
-  #standbyInner > .sb-netbar .sb-music.off{color:#9aa3b2}
+  #sbHud .sb-netbar .sb-music,
+  #sbHud .sb-netbar .sb-vol{cursor:pointer}
+  #sbHud .sb-netbar svg{width:40px; height:40px; display:block}
+  #sbHud .sb-netbar .sb-net.off,
+  #sbHud .sb-netbar .sb-music.off{color:#9aa3b2}
   /* 音量面板（長按圖示於正上方彈出，上下拖曳調整） */
-  #standbyInner > .sb-netbar .vol-panel{position:absolute; right:0; bottom:calc(100% + 10px); width:40px; display:none;
+  #sbHud .sb-netbar .vol-panel{position:absolute; right:0; bottom:calc(100% + 10px); width:40px; display:none;
     flex-direction:column; align-items:center; gap:8px; padding:12px 0; border-radius:12px;
     background:rgba(20,24,32,.92); border:1px solid var(--line-2); box-shadow:0 12px 30px rgba(0,0,0,.45)}
-  #standbyInner > .sb-netbar .vol-panel.mus{right:48px}
-  #standbyInner > .sb-netbar .vol-panel.show{display:flex}
-  #standbyInner > .sb-netbar .vol-val{color:#fff; font-weight:900; font-size:16px; line-height:1; min-width:3ch; text-align:center}
-  #standbyInner > .sb-netbar .vol-slot{position:relative; height:120px; width:100%}
-  #standbyInner > .sb-netbar .vol-range{position:absolute; top:50%; left:50%; width:120px; height:6px; margin:0;
+  #sbHud .sb-netbar .vol-panel.mus{right:48px}
+  #sbHud .sb-netbar .vol-panel.show{display:flex}
+  #sbHud .sb-netbar .vol-val{color:#fff; font-weight:900; font-size:16px; line-height:1; min-width:3ch; text-align:center}
+  #sbHud .sb-netbar .vol-slot{position:relative; height:120px; width:100%}
+  #sbHud .sb-netbar .vol-range{position:absolute; top:50%; left:50%; width:120px; height:6px; margin:0;
     border-radius:999px; background:#5b6473; transform:translate(-50%,-50%) rotate(-90deg); outline:none; cursor:pointer;
     -webkit-appearance:none; appearance:none}
-  #standbyInner > .sb-netbar .vol-range::-webkit-slider-thumb{-webkit-appearance:none; width:18px; height:18px; border-radius:50%;
+  #sbHud .sb-netbar .vol-range::-webkit-slider-thumb{-webkit-appearance:none; width:18px; height:18px; border-radius:50%;
     background:linear-gradient(180deg,var(--red-2),var(--red)); cursor:pointer}
   /* 無網路提示：畫面中央九分之一區塊 */
   #standbyInner > .net-off{position:absolute; left:33.3333%; top:33.3333%; width:33.3334%; height:33.3334%; z-index:4;
@@ -179,6 +185,15 @@
     font-weight:900; font-size:50px; letter-spacing:.04em; opacity:.5}
   #standbyInner > .net-off.show{display:flex}
   #standbyInner > .net-off svg{width:40px; height:40px; flex:0 0 auto}
+  /* 右側：YouTube 廣告播放區塊（橫屏 16:9） */
+  #standbyInner > .sb-ad{position:absolute; right:2%; top:50%; transform:translateY(-50%);
+    width:48vw; max-width:78vh; aspect-ratio:16/9; z-index:6; overflow:hidden; border-radius:14px;
+    background:#000; border:1px solid rgba(255,255,255,.08); box-shadow:0 14px 40px rgba(0,0,0,.45)}
+  #standbyInner > .sb-ad[hidden]{display:none}
+  #standbyInner > .sb-ad .sb-ad-player,
+  #standbyInner > .sb-ad iframe{width:100%; height:100%; border:0; display:block; pointer-events:none}
+  /* 透明遮罩：攔截所有點擊，廣告僅供觀賞、不可操作 */
+  #standbyInner > .sb-ad .sb-ad-mask{position:absolute; inset:0; z-index:2; cursor:default}
   /* 無網路時：全頁互動封鎖（恢復連線後才可操作） */
   .net-blocker{position:fixed; inset:0; z-index:9999; display:none; background:transparent; cursor:not-allowed}
   .net-blocker.show{display:block}
@@ -186,6 +201,30 @@
   #standbyInner > .i18n-host{position:static; z-index:auto}
 
   /* 身分確認 */
+  #gate{background:#fff}
+  #gateInner{position:relative; overflow:hidden}
+  #gateInner > *:not(.sb-bgvideo){position:relative; z-index:1}
+  /* 上層介紹影片：播完淡出，露出下層持續循環影片（無縫、不閃黑） */
+  #gateInner > #gateBgVideo{transition:opacity .35s ease}
+  /* 喚醒畫面底部列：返回按鈕 + 語系切換（固定於畫面右下角，與待機畫面相同位置） */
+  #gateInner > .gate-bottom{position:fixed; right:2%; bottom:2%; z-index:30; display:flex; align-items:center; gap:10px}
+  #gateInner > .gate-bottom .i18n-host{position:static; z-index:auto}
+  #gateInner > .gate-bottom .i18n-switch{position:static; right:auto; bottom:auto}
+  /* 喚醒畫面底部全寬黑色橫條（50% 透明、高 80px、靠下對齊），位於底部各元件下方一層 */
+  #gateInner > .gate-bottombar{position:fixed; left:0; right:0; bottom:0; height:80px;
+    background:rgba(0,0,0,.5); z-index:1; pointer-events:none}
+  /* 喚醒畫面：訪客／住戶飛入按鈕（aiv-002 播放第 1 秒起，自瀏覽器右側外飛入） */
+  #gateInner > .gate-roles{position:fixed; right:2%; top:50%; transform:translateY(-50%); z-index:20;
+    display:flex; flex-direction:column; gap:56px; pointer-events:none}
+  #gateInner > .gate-roles .gate-role-btn{width:400px; height:160px; border:0; border-radius:18px;
+    font-family:inherit; font-size:60px; font-weight:900; color:#fff; letter-spacing:.08em; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; pointer-events:auto;
+    box-shadow:0 18px 44px rgba(0,0,0,.45); -webkit-tap-highlight-color:transparent;
+    opacity:0; transform:translateX(calc(100% + 40px));
+    transition:transform .75s cubic-bezier(.22,.85,.25,1), opacity .5s ease}
+  #gateInner > .gate-roles .gate-role-btn.vis{background:linear-gradient(180deg,#ffc53d,#ffb703)}
+  #gateInner > .gate-roles .gate-role-btn.res{background:linear-gradient(180deg,#e34336,#c81910)}
+  #gateInner > .gate-roles.show .gate-role-btn{opacity:1; transform:translateX(0)}
   .gate-title{font-size:22px; font-weight:900}
   .gate-sub{font-size:13.5px; color:var(--ink-2); max-width:40ch; margin-top:-6px}
   .gate-comm{width:100%; max-width:720px; display:flex; flex-direction:column; gap:6px; text-align:left}
@@ -210,7 +249,10 @@
   .rform input{width:100%; border:1px solid var(--line); background:#141822; color:var(--ink); border-radius:10px; padding:10px 12px; font-size:14px; outline:none}
   .rform input:focus{border-color:var(--red)}
   .rform .demo{font-size:11px; color:var(--ink-3)}
-  .gate-back{border:0; background:transparent; color:var(--ink-3); font-size:12.5px; font-weight:900; cursor:pointer; text-decoration:underline}
+  .gate-back{border:0; background:#b3b9c5; color:#fff; height:40px; padding:0 14px;
+    border-radius:10px; font-size:13px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; white-space:nowrap;
+    opacity:.92; -webkit-tap-highlight-color:transparent; transition:.16s}
+  .gate-back:hover{background:#a6adba; opacity:1}
 
   /* 社區服務設定（每個社區獨立一頁，僅設定本社區） */
   .cfg-list{display:grid; grid-template-columns:1fr; gap:8px; width:100%; max-width:760px}
@@ -297,55 +339,16 @@
       <source src="aivideo/aiv-001.mp4" type="video/mp4" />
     </video>
     <div class="sb-veil" id="sbVeil"></div>
-    <div class="sb-topleft" id="sbTopLeft">
-      <div class="sb-clock" id="sbClock">--:--:--</div>
-      <div class="sb-date" id="sbDate">—</div>
-    </div>
-    <div class="sb-head" id="sbHead">
-      <div class="sb-comm" id="sbComm">—</div>
-      <div class="sb-sub" data-i18n="sb.sub">AI智能管家</div>
-    </div>
     <button type="button" class="sb-wake" id="sbWake" data-i18n="sb.wake">喚醒 AI 客服</button>
-    <div class="sb-netbar" id="sbNetbar">
-      <div class="sb-net" id="sbNet" role="img" aria-label="網路狀態">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4.4 11.9a10.8 10.8 0 0 1 15.2 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M8.1 15.5a5.7 5.7 0 0 1 7.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          <circle cx="12" cy="19.1" r="1.7" fill="currentColor"/>
-        </svg>
-      </div>
-      <button type="button" class="sb-music" id="sbMusic" data-i18n-title="sb.music" aria-label="背景音樂" title="背景音樂">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
-          <circle cx="16" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
-        </svg>
-      </button>
-      <button type="button" class="sb-vol" id="sbVol" aria-label="語音音量" title="語音音量（長按調整）">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 9.2h3.4L12 5.6v12.8L7.4 14.8H4z" fill="currentColor"/>
-          <path d="M15.4 8.9a4.6 4.6 0 0 1 0 6.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M18.1 6.4a8 8 0 0 1 0 11.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-        </svg>
-      </button>
-      <div class="vol-panel" id="volPanel">
-        <div class="vol-val" id="volVal">100</div>
-        <div class="vol-slot">
-          <input type="range" class="vol-range" id="volRange" min="0" max="100" step="1" value="100" aria-label="語音音量">
-        </div>
-      </div>
-      <div class="vol-panel mus" id="musPanel">
-        <div class="vol-val" id="musVal">20</div>
-        <div class="vol-slot">
-          <input type="range" class="vol-range" id="musRange" min="0" max="100" step="1" value="20" aria-label="音樂音量">
-        </div>
-      </div>
-    </div>
     <div class="net-off" id="netOff">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
       </svg>
       <span data-i18n="net.offline">目前無網路</span>
+    </div>
+    <div class="sb-ad" id="sbAd" hidden>
+      <div class="sb-ad-player" id="sbAdPlayer"></div>
+      <div class="sb-ad-mask" id="sbAdMask" aria-hidden="true"></div>
     </div>
     <div class="i18n-host" id="langStandby"></div>
   </div>
@@ -353,38 +356,18 @@
 
 <!-- ============ 身分確認 ============ -->
 <div class="overlay" id="gate">
-  <div class="ov-inner">
-    <div class="gate-title" data-i18n="gate.title">請先確認您的身分</div>
-    <div class="gate-sub" data-i18n="gate.sub">您正在使用本社區專屬的 AI 客服（服務項目由各社區獨立設定）。請選擇身分：住戶可查個人化服務，訪客僅提供公開資訊與訪客服務。</div>
-    <div class="gate-comm">
-      <label data-i18n="gate.commLabel">您所在的社區</label>
-      <div class="comm-fixed" id="gateCommText">—</div>
+  <div class="ov-inner" id="gateInner">
+    <video class="sb-bgvideo" id="gateBgVideoLoop" muted loop playsinline preload="auto" src="aivideo/aiv-001.mp4"></video>
+    <video class="sb-bgvideo" id="gateBgVideo" muted playsinline preload="auto" src="aivideo/aiv-002.mp4"></video>
+    <div class="gate-bottombar" id="gateBottomBar"></div>
+    <div class="gate-roles" id="gateRoles">
+      <button type="button" class="gate-role-btn vis" id="btnVisitor" data-i18n="gate.visitor">訪客</button>
+      <button type="button" class="gate-role-btn res" id="btnResident" data-i18n="gate.resident">住戶</button>
     </div>
-    <div class="role-grid">
-      <div class="role-card res" id="cardResident">
-        <span class="tag" data-i18n="gate.resTag">住戶 · 需驗證</span>
-        <span class="ic">🏠</span>
-        <h3 data-i18n="gate.resTitle">我是住戶</h3>
-        <p data-i18n-html="gate.resDesc">可查詢包裹、繳費、公設預約、抄表等<strong>個人化服務</strong>。</p>
-        <div class="rform">
-          <div><label for="fUnit" data-i18n="gate.unitLabel">戶號</label>
-            <input id="fUnit" type="text" data-i18n-ph="gate.unitPh" placeholder="例：3F-2" />
-          </div>
-          <div class="demo" data-i18n="gate.resDemo">示範用：填寫戶號即可通過（不需真實帳密）。</div>
-        </div>
-        <button type="button" class="btn-main" id="btnResident" data-i18n="gate.resBtn">驗證並以住戶身分進入</button>
-      </div>
-
-      <div class="role-card vis" id="cardVisitor">
-        <span class="tag" data-i18n="gate.visTag">訪客 · 免驗證</span>
-        <span class="ic">🧑💼</span>
-        <h3 data-i18n="gate.visTitle">我是訪客</h3>
-        <p data-i18n-html="gate.visDesc">提供訪客登記、到訪指引、公開公告與社區資訊，<strong>不含個人資料</strong>。</p>
-        <button type="button" class="btn-ghost" id="btnVisitor" data-i18n="gate.visBtn">以訪客身分進入</button>
-      </div>
+    <div class="gate-bottom" id="gateBottom">
+      <button type="button" class="gate-back" id="gateBack" data-i18n="gate.back">返回待機畫面</button>
+      <div class="i18n-host" id="langGate"></div>
     </div>
-    <button type="button" class="gate-back" id="gateBack" data-i18n="gate.back">返回待機畫面</button>
-    <div class="i18n-host" id="langGate"></div>
   </div>
 </div>
 
@@ -396,6 +379,53 @@
     <div class="cfg-list" id="cfgList"></div>
     <div class="cfg-status idle" id="cfgStatus"><span class="dot"></span>連線雲端中…</div>
     <button type="button" class="btn-main" id="cfgApply" style="max-width:280px" data-i18n="cfg.apply">完成設定</button>
+  </div>
+</div>
+
+<!-- ============ 共用 HUD：待機與喚醒畫面皆顯示（時鐘／日期、社區名稱、網路與音量列） ============ -->
+<div class="sb-hud show" id="sbHud">
+  <div class="sb-topleft" id="sbTopLeft">
+    <div class="sb-clock" id="sbClock">--:--:--</div>
+    <div class="sb-date" id="sbDate">—</div>
+  </div>
+  <div class="sb-head" id="sbHead">
+    <div class="sb-comm" id="sbComm">—</div>
+    <div class="sb-sub" data-i18n="sb.sub">AI智能管家</div>
+  </div>
+  <div class="sb-netbar" id="sbNetbar">
+    <div class="sb-net" id="sbNet" role="img" aria-label="網路狀態">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4.4 11.9a10.8 10.8 0 0 1 15.2 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M8.1 15.5a5.7 5.7 0 0 1 7.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="12" cy="19.1" r="1.7" fill="currentColor"/>
+      </svg>
+    </div>
+    <button type="button" class="sb-music" id="sbMusic" data-i18n-title="sb.music" aria-label="背景音樂" title="背景音樂">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <circle cx="16" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      </svg>
+    </button>
+    <button type="button" class="sb-vol" id="sbVol" aria-label="語音音量" title="語音音量（長按調整）">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9.2h3.4L12 5.6v12.8L7.4 14.8H4z" fill="currentColor"/>
+        <path d="M15.4 8.9a4.6 4.6 0 0 1 0 6.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M18.1 6.4a8 8 0 0 1 0 11.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <div class="vol-panel" id="volPanel">
+      <div class="vol-val" id="volVal">100</div>
+      <div class="vol-slot">
+        <input type="range" class="vol-range" id="volRange" min="0" max="100" step="1" value="100" aria-label="語音音量">
+      </div>
+    </div>
+    <div class="vol-panel mus" id="musPanel">
+      <div class="vol-val" id="musVal">20</div>
+      <div class="vol-slot">
+        <input type="range" class="vol-range" id="musRange" min="0" max="100" step="1" value="20" aria-label="音樂音量">
+      </div>
+    </div>
   </div>
 </div>
 
@@ -439,6 +469,7 @@
       "gate.visTag":"Visitor · No verification","gate.visTitle":"I am a visitor",
       "gate.visDesc":"Visitor registration, directions, public notices and community information, <strong>without personal data</strong>.",
       "gate.visBtn":"Enter as visitor","gate.back":"Back to standby",
+      "gate.visitor":"Visitor","gate.resident":"Resident",
       "cfg.title":"AI Concierge · Service settings",
       "cfg.subPre":"This setting applies only to","cfg.subPost":". Each community is accessed via its own URL, and service items are configured separately.",
       "cfg.apply":"Done",
@@ -539,6 +570,7 @@
       "gate.visTag":"ビジター・認証不要","gate.visTitle":"私はビジターです",
       "gate.visDesc":"ビジター登録・行き先案内・公開お知らせ・コミュニティ情報を提供します（<strong>個人情報は含みません</strong>）。",
       "gate.visBtn":"ビジターとして入る","gate.back":"待機画面に戻る",
+      "gate.visitor":"ビジター","gate.resident":"住民",
       "cfg.title":"AIコンシェルジュ・サービス項目設定",
       "cfg.subPre":"この設定は次のコミュニティのみに適用されます：","cfg.subPost":"。各コミュニティはそれぞれのURLページから入り、サービス項目は個別に設定されます。",
       "cfg.apply":"設定を完了",
@@ -639,6 +671,7 @@
       "gate.visTag":"방문객 · 인증 불필요","gate.visTitle":"저는 방문객입니다",
       "gate.visDesc":"방문객 등록, 방문 안내, 공개 공지 및 커뮤니티 정보를 제공합니다(<strong>개인정보 미포함</strong>).",
       "gate.visBtn":"방문객으로 입장","gate.back":"대기 화면으로 돌아가기",
+      "gate.visitor":"방문객","gate.resident":"주민",
       "cfg.title":"AI 컨시어지 · 서비스 항목 설정",
       "cfg.subPre":"이 설정은 다음 커뮤니티에만 적용됩니다:","cfg.subPost":". 각 커뮤니티는 개별 URL 페이지로 접속하며 서비스 항목은 따로 설정됩니다.",
       "cfg.apply":"설정 완료",
@@ -863,8 +896,13 @@
   var MUSIC_POS_KEY = "csp_ai_music_pos";
   var bgMusic = null, musicOn = true, musicBtn = null, musicGestureBound = false;
 
-  function paintMusicBtn(){ if(musicBtn) musicBtn.classList.toggle("off", !musicOn); }
-  function playMusic(){ if(!bgMusic) return; var p = bgMusic.play(); if(p && p.catch) p.catch(function(){}); }
+  function paintMusicBtn(){
+    if(!musicBtn) return;
+    // 僅在「待機且有廣告」時，按鈕代表 iframe 靜音狀態；其餘階段（喚醒／聊天）代表背景音樂開關
+    if(adsActive() && phase === "standby"){ musicBtn.classList.toggle("off", !!adsMuted); return; }
+    musicBtn.classList.toggle("off", !musicOn);
+  }
+  function playMusic(){ if((adsActive() && phase==="standby") || !bgMusic) return; var p = bgMusic.play(); if(p && p.catch) p.catch(function(){}); }
   function pauseMusic(){ if(bgMusic) try{ bgMusic.pause(); }catch(e){} }
   function persistMusicOn(){ try{ sessionStorage.setItem(MUSIC_ON_KEY, musicOn ? "1" : "0"); }catch(e){} }
 
@@ -872,7 +910,10 @@
   function bindMusicGesture(){
     if(musicGestureBound) return;
     musicGestureBound = true;
-    var start = function(){ if(musicOn && bgMusic && bgMusic.paused) playMusic(); };
+    var start = function(){
+      if(adsActive()){ applyAdsVolume(); return; }   // 有廣告 → 讓 iframe 出聲，不播背景音樂
+      if(musicOn && bgMusic && bgMusic.paused) playMusic();
+    };
     document.addEventListener("pointerdown", start);
     document.addEventListener("keydown", start);
     document.addEventListener("touchstart", start);
@@ -894,13 +935,20 @@
     // 接續上次播放位置（跨頁／重新載入仍連貫）
     try{ var pos = parseFloat(sessionStorage.getItem(MUSIC_POS_KEY) || "0"); if(pos > 0 && isFinite(pos)) bgMusic.currentTime = pos; }catch(e){}
     paintMusicBtn();
-    if(musicOn){ playMusic(); bindMusicGesture(); }
+    if(musicOn) playMusic();
+    bindMusicGesture();
     // 記住播放進度
     setInterval(function(){ try{ if(bgMusic && !bgMusic.paused) sessionStorage.setItem(MUSIC_POS_KEY, String(bgMusic.currentTime)); }catch(e){} }, 1000);
     if(musicBtn){
       musicBtn.addEventListener("click", function(e){
         e.stopPropagation();
-        if(volLongPress){ volLongPress = false; return; }   // 長按僅調整音樂音量，不切換開關
+        if(volLongPress){ volLongPress = false; return; }   // 長按僅調整音量，不切換開關
+        if(adsActive() && phase === "standby"){              // 待機且有廣告時，按鈕改為控制 iframe 靜音
+          adsMuted = !adsMuted;
+          applyAdsVolume();
+          paintMusicBtn();
+          return;
+        }
         musicOn = !musicOn;
         if(musicOn){ playMusic(); bindMusicGesture(); } else { pauseMusic(); }
         persistMusicOn();
@@ -966,7 +1014,7 @@
       function(v){ voiceVol = v; writeVol(VOL_KEY, v); });
     bindVolPanel($("sbMusic"), $("musPanel"), $("musRange"), $("musVal"),
       function(){ return musicVol; },
-      function(v){ musicVol = v; writeVol(MUSIC_VOL_KEY, v); if(bgMusic){ try{ bgMusic.volume = v; }catch(e){} } });
+      function(v){ musicVol = v; writeVol(MUSIC_VOL_KEY, v); if(bgMusic){ try{ bgMusic.volume = v; }catch(e){} } applyAdsVolume(); });
     document.addEventListener("pointerdown", function(e){
       var t = e.target, inside = false;
       var els = document.querySelectorAll("#sbNetbar .vol-panel, #sbNetbar .sb-vol, #sbNetbar .sb-music");
@@ -1052,22 +1100,77 @@
   function showOverlay(el){ el.classList.add("show"); }
   function hideOverlay(el){ el.classList.remove("show"); }
 
+  /* 身分確認頁背景影片：下層 aiv-001.mp4 持續循環，上層 aiv-002.mp4 播 1 次後淡出露出下層（雙緩衝，不閃黑） */
+  var gateBgVideo = null, gateBgVideoLoop = null;
+
+  function showGateRoles(){ var el = $("gateRoles"); if(el) el.classList.add("show"); }
+  function hideGateRoles(){ var el = $("gateRoles"); if(el) el.classList.remove("show"); }
+
+  function initGateVideo(){
+    gateBgVideo = $("gateBgVideo");
+    gateBgVideoLoop = $("gateBgVideoLoop");
+    if(!gateBgVideo) return;
+    gateBgVideo.addEventListener("ended", function(){
+      // 介紹影片播完：淡出上層，直接露出下層已持續播放的 aiv-001，中間無黑幕
+      gateBgVideo.style.opacity = "0";
+    });
+    // aiv-002 播放到第 1 秒 → 訪客／住戶按鈕自瀏覽器右側外飛入
+    gateBgVideo.addEventListener("timeupdate", function(){
+      if(gateBgVideo.currentTime >= 1) showGateRoles();
+    });
+  }
+  function playGateVideo(){
+    // 下層：aiv-001 先開始循環播放，作為無縫背景
+    if(gateBgVideoLoop){
+      gateBgVideoLoop.loop = true;
+      try{ gateBgVideoLoop.currentTime = 0; }catch(e){}
+      var p2 = gateBgVideoLoop.play(); if(p2 && p2.catch) p2.catch(function(){});
+    }
+    // 上層：aiv-002 介紹影片播 1 次；進場瞬間顯示（不做淡入，避免與下層疊影產生閃動）
+    if(gateBgVideo){
+      gateBgVideo.loop = false;
+      try{ gateBgVideo.currentTime = 0; }catch(e){}
+      gateBgVideo.style.transition = "none";
+      gateBgVideo.style.opacity = "1";
+      void gateBgVideo.offsetWidth;        // 強制重排，使 opacity 立即生效
+      gateBgVideo.style.transition = "";   // 還原 CSS 的淡出轉場（僅切換時使用）
+      var p = gateBgVideo.play(); if(p && p.catch) p.catch(function(){});
+    }
+  }
+  function pauseGateVideo(){
+    if(gateBgVideo) try{ gateBgVideo.pause(); }catch(e){}
+    if(gateBgVideoLoop) try{ gateBgVideoLoop.pause(); }catch(e){}
+  }
+
+  function showHud(){ var h=$("sbHud"); if(h) h.classList.add("show"); }
+  function hideHud(){ var h=$("sbHud"); if(h) h.classList.remove("show"); }
   function toStandby(){
     phase="standby"; role=null; unit=""; renderRole();
     greetEl.textContent=T("msg.preparing","正在為您準備…");
     showOverlay(standby); hideOverlay(gate); hideOverlay(settings);
+    showHud();
+    pauseGateVideo();
     tickClock();
     tryWakeListen();
+    syncStandbyMedia();   // 回到待機 → 恢復廣告影片、停止背景音樂
   }
-  function toGate(){
+  function toGate(withVoice){
     phase="gate"; stopWakeListen();
+    hideGateRoles();   // 先重置飛入按鈕（於覆蓋層顯示前，避免重入時殘留）
     hideOverlay(standby); hideOverlay(settings); showOverlay(gate);
-    fUnit.value=""; fUnit.style.borderColor="";
-    setCommTexts();
+    showHud();
+    if(fUnit){ fUnit.value=""; fUnit.style.borderColor=""; }
+    setCommTexts(); tickClock();
+    playGateVideo();
+    if(withVoice) speak(T("msg.wake","我是語薇，有什麼能為您服務？"));   // 與 aiv-002.mp4 同時開始播放
+    syncStandbyMedia();   // 進入喚醒畫面 → 停止廣告影片、播放背景音樂
   }
   function toChat(){
     phase="chat"; stopWakeListen();
     hideOverlay(standby); hideOverlay(gate); hideOverlay(settings);
+    hideHud();
+    pauseGateVideo();
+    syncStandbyMedia();   // 進入聊天畫面 → 停止廣告影片、播放背景音樂
     msgsEl.innerHTML='<div class="note">'+esc(T("chat.note","示範介面 · 服務項目由 Firestore 雲端設定，回覆內容為示意"))+'</div>';
     ensureCfgSub(comm);
     renderServices(); renderRole();
@@ -1081,18 +1184,20 @@
     if(phase!=="standby" || waking) return;
     waking = true;
     stopWakeListen();   // 立即停止收音，避免 AI 自己的語音被再次辨識而重複喚醒
-    speak(T("msg.wake","我是語薇，有什麼能為您服務？"));
-    setTimeout(function(){
-      waking = false;
-      toGate();
-    }, 700);
+    toGate(true);       // 進入喚醒畫面：語音與 gate 影片同時開始播放
+    waking = false;
   }
 
   function enterResident(){
-    var u=(fUnit.value||"").trim();
-    if(!u){ fUnit.focus(); fUnit.style.borderColor="#e34336"; return; }
-    fUnit.style.borderColor="";
-    role="resident"; unit=u;
+    if(fUnit){
+      var u=(fUnit.value||"").trim();
+      if(!u){ fUnit.focus(); fUnit.style.borderColor="#e34336"; return; }
+      fUnit.style.borderColor="";
+      unit=u;
+    } else {
+      unit="";   // 目前無戶號輸入框，直接以住戶身分進入
+    }
+    role="resident";
     toChat();
   }
   function enterVisitor(){ role="visitor"; unit=""; toChat(); }
@@ -1154,7 +1259,7 @@
     var wd=T("date.wd."+d.getDay(), WD[d.getDay()]);
     sbDate.textContent=T("date.fmt","{m} 月 {d} 日 · {wd}").replace(/\{m\}/g,d.getMonth()+1).replace(/\{d\}/g,d.getDate()).replace(/\{wd\}/g,wd);
   }
-  setInterval(function(){ if(phase==="standby") tickClock(); }, 1000);
+  setInterval(function(){ if(phase==="standby" || phase==="gate") tickClock(); }, 1000);
 
   /* ============ 語音：待機喚醒詞 & 對話輸入 ============ */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1208,11 +1313,16 @@
     }
     return null;
   }
+  var commPending = false;  // 網址帶有社區代號但雲端清單尚未比對到時，先不顯示名稱（避免先閃出錯誤社區名）
   function resolveActiveCommunity(){
     var saved=null; try{ saved=localStorage.getItem("csp_active_community_v1"); }catch(e){}
-    var hit = matchComm(urlCommunityKey()) || matchComm(saved) || COMMUNITIES[0];
+    var urlKey = urlCommunityKey();
+    var urlHit = matchComm(urlKey);
+    var hit = urlHit || matchComm(saved) || COMMUNITIES[0];
     comm = hit ? hit.code : "";
-    try{ localStorage.setItem("csp_active_community_v1", comm); }catch(e){}
+    // 有帶 ?c= 但清單中尚未比對到（例如雲端社區尚未載入）→ 標記待解析
+    commPending = !!(urlKey && !urlHit && window.firebase && window.FIREBASE_CONFIG);
+    if(!commPending){ try{ localStorage.setItem("csp_active_community_v1", comm); }catch(e){} }
   }
   function buildCommSwitch(){
     if(!commSwitch) return;
@@ -1237,6 +1347,14 @@
   function setCommTexts(){
     var c=getComm(comm);
     if(commSwitch) commSwitch.value=c.code;
+    // 待解析（雲端社區清單尚未載入）時先留空，避免先顯示錯誤社區名再跳正
+    if(commPending){
+      if(sbComm) sbComm.textContent="";
+      if(gateCommText) gateCommText.textContent="";
+      if(cfgCommName) cfgCommName.textContent="";
+      if(cfgTitle) cfgTitle.textContent="";
+      return;
+    }
     // 網址未帶入「?c=社區代號」時，待機畫面顯示公司名「西北保全」
     if(sbComm) sbComm.textContent = urlCommunityKey() ? commDisplayName(c) : "西北保全";
     if(gateCommText) gateCommText.textContent=c.name;
@@ -1279,6 +1397,131 @@
   var FB = { ready:false, db:null, fv:null, auth:null, user:null };
   var commUnsubs = {};      // code -> onSnapshot 取消函式
   var cloudState = "idle";  // idle | live | saved | readonly | locked | offline
+  var adsCfg = { enabled:false, rotate:true, videos:[] };  // 廣告區塊設定（來自 aiPage.ads）
+  var adsIndex = 0, adsMuted = false;
+  var ytPlayer = null, ytApiState = "idle", ytCbs = [];
+
+  // 廣告遮罩：攔截所有點擊事件，確保廣告僅供觀賞、不可操作（也不會觸發輕觸喚醒）
+  (function bindAdMask(){
+    var mk = document.getElementById("sbAdMask");
+    if(!mk) return;
+    var stop = function(e){ e.stopPropagation(); };
+    mk.addEventListener("pointerdown", stop);
+    mk.addEventListener("touchstart", stop);
+    mk.addEventListener("click", stop);
+  })();
+
+  // 從各種 YouTube 連結格式解析影片 ID（亦接受直接輸入 11 碼 ID）
+  function ytId(url){
+    if(!url) return "";
+    var s = String(url).trim();
+    if(/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+    var m = s.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    if(m) return m[1];
+    var q = s.match(/[?&]v=([A-Za-z0-9_-]{11})/);
+    return q ? q[1] : "";
+  }
+  // 動態載入 YouTube IFrame Player API
+  function ensureYtApi(cb){
+    if(window.YT && window.YT.Player){ cb(); return; }
+    ytCbs.push(cb);
+    if(ytApiState === "idle"){
+      ytApiState = "loading";
+      window.onYouTubeIframeAPIReady = function(){
+        ytApiState = "ready";
+        var list = ytCbs.slice(); ytCbs.length = 0;
+        list.forEach(function(f){ try{ f(); }catch(e){} });
+      };
+      var s = document.createElement("script");
+      s.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(s);
+    }
+  }
+  // 影片播完 → 自動續播（單一影片重複播放；多部影片輪播，最後一支播完回到第一支）
+  function onAdEnded(){
+    if(!adsCfg.enabled || !adsCfg.videos.length) return;
+    if(adsCfg.videos.length > 1 && adsCfg.rotate){
+      adsIndex = (adsIndex + 1) % adsCfg.videos.length;
+    }
+    if(ytPlayer && ytPlayer.loadVideoById) ytPlayer.loadVideoById(adsCfg.videos[adsIndex]);
+  }
+  // 建立播放器（或載入目前影片）
+  function buildAdPlayer(){
+    var id = adsCfg.videos[adsIndex] || "";
+    if(!id) return;
+    ensureYtApi(function(){
+      if(!(window.YT && window.YT.Player)) return;
+      if(ytPlayer && ytPlayer.loadVideoById){ ytPlayer.loadVideoById(id); return; }
+      ytPlayer = new YT.Player("sbAdPlayer", {
+        videoId: id,
+        playerVars: { autoplay:1, mute:1, controls:0, disablekb:1, modestbranding:1, iv_load_policy:3, rel:0, playsinline:1 },
+        events: {
+          onReady: function(e){ try{ if(phase==="standby") e.target.playVideo(); }catch(err){} applyAdsVolume(); },
+          onStateChange: function(e){
+            if(e.data === window.YT.PlayerState.ENDED) onAdEnded();
+          }
+        }
+      });
+    });
+  }
+  // 是否有廣告正在輪播（有廣告時以 iframe 聲音為主，暫停背景音樂）
+  function adsActive(){ return !!(adsCfg.enabled && adsCfg.videos.length); }
+  // 以「音樂音量」控制 YouTube iframe 的音量（並依靜音狀態開關）
+  function applyAdsVolume(){
+    if(!ytPlayer || !ytPlayer.setVolume) return;
+    try{
+      ytPlayer.setVolume(Math.round(musicVol * 100));
+      if(adsMuted) ytPlayer.mute(); else ytPlayer.unMute();
+    }catch(e){}
+  }
+  function renderAds(){
+    var box = document.getElementById("sbAd");
+    if(!box) return;
+    if(!adsCfg.enabled || !adsCfg.videos.length){
+      box.hidden = true;
+      if(ytPlayer && ytPlayer.stopVideo){ try{ ytPlayer.stopVideo(); }catch(e){} }
+      syncStandbyMedia();
+      return;
+    }
+    box.hidden = false;
+    adsIndex = 0;
+    adsMuted = false;
+    buildAdPlayer();
+    applyAdsVolume();                           // 套用音樂音量至 iframe
+    syncStandbyMedia();
+  }
+  // 依目前階段切換媒體：待機且有廣告 → 播 iframe、停背景音樂；
+  // 其他階段（喚醒/聊天）→ 停 iframe、播放原本 aiv-bg.mp3 背景音樂
+  function syncStandbyMedia(){
+    if(phase === "standby"){
+      if(adsActive()){
+        if(ytPlayer && ytPlayer.playVideo){ try{ ytPlayer.playVideo(); }catch(e){} }
+        pauseMusic();
+      } else if(musicOn){
+        playMusic();
+      }
+    } else {
+      if(ytPlayer && ytPlayer.pauseVideo){ try{ ytPlayer.pauseVideo(); }catch(e){} }
+      if(musicOn) playMusic();
+    }
+    paintMusicBtn();
+  }
+  // 套用該社區的待機畫面設定（黑色遮罩透明度，0~100%）
+  function applyVeilConfig(aiPage){
+    var sb = (aiPage && aiPage.standby && typeof aiPage.standby === "object") ? aiPage.standby : {};
+    var v = parseInt(sb.veil, 10);
+    if(!isFinite(v)) v = 50;
+    v = Math.max(0, Math.min(100, v));
+    var el = document.getElementById("sbVeil");
+    if(el) el.style.background = "rgba(0,0,0," + (v / 100) + ")";
+  }
+  function applyAdsConfig(aiPage){
+    var ads = (aiPage && aiPage.ads && typeof aiPage.ads === "object") ? aiPage.ads : {};
+    adsCfg.enabled = ads.enabled !== false;
+    adsCfg.rotate = ads.rotate !== false;
+    adsCfg.videos = Array.isArray(ads.videos) ? ads.videos.map(ytId).filter(Boolean) : [];
+    renderAds();
+  }
 
   function loadLocalCache(){
     try{
@@ -1320,6 +1563,7 @@
         var ai = v.aiChat || null;
         var target = findComm(code); if(!target) return;
         if(ai && Array.isArray(ai.enabledServiceIds)) target.enabled = ai.enabledServiceIds.slice();
+        if(code===comm){ applyVeilConfig(v.aiPage); applyAdsConfig(v.aiPage); }   // 套用該社區的待機畫面與廣告設定
         if(phase==="chat" && comm===code) renderServices();
         if(code===comm && settings.classList.contains("show")) renderCfgList();
       }, function(err){
@@ -1359,7 +1603,10 @@
           var nm=String(v.name||"").trim();
           list.push({ code:code, docId:d.id, name:(code+(nm?(" "+nm):"")) });
         });
-        if(!list.length) return;  // 雲端尚無社區 → 保留示範資料
+        if(!list.length){  // 雲端尚無社區 → 保留示範資料，並解除待解析以顯示備援名稱
+          if(commPending){ commPending=false; setCommTexts(); }
+          return;
+        }
         var merged = list.map(function(x){
           var old = findComm(x.code);
           var en = old ? old.enabled.slice()
@@ -1374,6 +1621,7 @@
         ensureCfgSub(comm);
       }, function(err){
         cloudState = "offline"; setCloudStatus();
+        if(commPending){ commPending=false; setCommTexts(); }
       });
     }catch(e){ cloudState="offline"; setCloudStatus(); }
   }
@@ -1419,8 +1667,8 @@
   sbWake.addEventListener("click", function(e){ e.stopPropagation(); wake(); });
   standby.addEventListener("click", function(){ wake(); });
 
-  btnResident.addEventListener("click", function(e){ e.stopPropagation(); enterResident(); });
-  btnVisitor.addEventListener("click", function(e){ e.stopPropagation(); enterVisitor(); });
+  if(btnResident) btnResident.addEventListener("click", function(e){ e.stopPropagation(); enterResident(); });
+  if(btnVisitor) btnVisitor.addEventListener("click", function(e){ e.stopPropagation(); enterVisitor(); });
   gateBack.addEventListener("click", toStandby);
 
   roleBadge.addEventListener("click", function(){ if(phase==="chat") switchIdentity(); else if(phase==="gate") toStandby(); });
@@ -1451,12 +1699,15 @@
     });
   }
   setCommTexts();
+  // 安全機制：若雲端社區清單遲遲未回（網路阻塞等），逾時後顯示備援名稱，避免一直空白
+  setTimeout(function(){ if(commPending){ commPending=false; setCommTexts(); } }, 4000);
   renderFace();
   renderRole();
   toStandby();
   initMusic();
   initNetwork();
   initVoice();
+  initGateVideo();
   var sbBg = $("sbBgVideo");
   if (sbBg) { sbBg.muted = true; var sbP = sbBg.play(); if (sbP && sbP.catch) sbP.catch(function(){}); }
   initFirestore();

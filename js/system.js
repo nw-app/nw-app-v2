@@ -2771,6 +2771,14 @@
     const unitCloseBtn = document.getElementById("btnCloseUnitModal");
     const unitCancelBtn = document.getElementById("btnCancelUnitModal");
     const unitBackdrop = unitModal ? unitModal.querySelector("[data-modal-close]") : null;
+    const aiModal = document.getElementById("aiConfigModal");
+    const aiForm = document.getElementById("aiConfigForm");
+    const aiStatus = document.getElementById("aiConfigStatus");
+    const aiTitleTextEl = document.getElementById("aiConfigTitleText");
+    const aiCommEl = document.getElementById("aiConfigComm");
+    const aiCloseBtn = document.getElementById("btnCloseAiConfigModal");
+    const aiCancelBtn = document.getElementById("btnCancelAiConfig");
+    const aiBackdrop = aiModal ? aiModal.querySelector("[data-modal-close]") : null;
 
     const btnExport = document.getElementById("btnExportUnits");
     const btnImport = document.getElementById("btnImportUnits");
@@ -2786,6 +2794,9 @@
     let unitActiveTab = "units";
     let unitConfigCache = null;
     let unitDrag = null;
+    let aiCommunityId = "";
+    let aiActiveTab = "standby";
+    let detachAiKeydown = () => {};
     const isCommunityManagePage = String(state.currentPage || "community") === "community";
 
     if (addBtn) {
@@ -3281,6 +3292,9 @@
                     <path d="M9 9V7a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
                   </svg>
                 </button>
+                <button class="icon-btn" type="button" data-ai-community="${c.id}" aria-label="AI 客服頁面設定" title="AI 客服頁面設定">
+                  <span class="ai-ic">AI</span>
+                </button>
                 <button class="icon-btn" type="button" data-units-community="${c.id}" aria-label="設定" title="設定">
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.7"/>
@@ -3344,6 +3358,16 @@
           if (!id || !c) return;
           setActiveCommunityId(id);
           openUnitModal(c);
+        });
+      });
+
+      cList.querySelectorAll("[data-ai-community]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-ai-community");
+          const c = (state.communities || []).find((x) => x && String(x.id || "") === String(id || ""));
+          if (!id || !c) return;
+          setActiveCommunityId(id);
+          openAiConfigModal(c);
         });
       });
 
@@ -4539,6 +4563,221 @@
         }
       });
     }
+
+    const clearAiStatus = () => {
+      if (!aiStatus) return;
+      aiStatus.hidden = true;
+      aiStatus.textContent = "";
+      aiStatus.classList.remove("error");
+    };
+
+    const showAiError = (msg) => {
+      if (!aiStatus) return;
+      aiStatus.hidden = false;
+      aiStatus.textContent = String(msg || "");
+      aiStatus.classList.add("error");
+    };
+
+    const setActiveAiConfigTab = (tabId) => {
+      const validTabs = ["standby", "lang", "ads"];
+      const next = validTabs.includes(tabId) ? tabId : "standby";
+      aiActiveTab = next;
+      if (!aiModal) return;
+      aiModal.querySelectorAll("[data-ai-tab]").forEach((b) => {
+        b.setAttribute("aria-selected", String(b.getAttribute("data-ai-tab") || "") === next ? "true" : "false");
+      });
+      aiModal.querySelectorAll("[data-ai-panel]").forEach((p) => {
+        p.hidden = String(p.getAttribute("data-ai-panel") || "") !== next;
+      });
+      const titles = { standby: "待機畫面設定", lang: "語系設定", ads: "廣告設定" };
+      if (aiTitleTextEl) aiTitleTextEl.textContent = titles[next] || "待機畫面設定";
+    };
+
+    const addAiAdsRow = (value) => {
+      const list = document.getElementById("aiAdsList");
+      if (!list) return;
+      const row = document.createElement("div");
+      row.className = "ai-ads-row";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "ai-ads-input";
+      input.placeholder = "https://www.youtube.com/watch?v=...";
+      input.value = value == null ? "" : String(value);
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "icon-btn danger ai-ads-del";
+      del.setAttribute("aria-label", "刪除");
+      del.title = "刪除";
+      del.textContent = "×";
+      row.appendChild(input);
+      row.appendChild(del);
+      list.appendChild(row);
+    };
+
+    const renderAiAdsList = (videos) => {
+      const list = document.getElementById("aiAdsList");
+      if (!list) return;
+      list.innerHTML = "";
+      const arr = Array.isArray(videos) && videos.length ? videos : [""];
+      arr.forEach((v) => addAiAdsRow(v));
+    };
+
+    const renderAiConfigFields = (cfg) => {
+      const ai = cfg && cfg.aiPage && typeof cfg.aiPage === "object" ? cfg.aiPage : {};
+      const sb = ai.standby && typeof ai.standby === "object" ? ai.standby : {};
+      const i18nCfg = ai.i18n && typeof ai.i18n === "object" ? ai.i18n : {};
+      const ads = ai.ads && typeof ai.ads === "object" ? ai.ads : {};
+      const setVal = (elId, v) => {
+        const el = document.getElementById(elId);
+        if (el) el.value = v == null ? "" : String(v);
+      };
+      setVal("ai_standby_comm", sb.comm || "");
+      setVal("ai_standby_sub", sb.sub || "");
+      setVal("ai_standby_video", sb.video || "");
+      setVal("ai_standby_veil", sb.veil == null ? "" : sb.veil);
+      setVal("ai_standby_wake", sb.wake || "");
+      setVal("ai_standby_music", sb.music || "");
+      const defSel = document.getElementById("ai_lang_default");
+      if (defSel) defSel.value = String(i18nCfg.default || "zh");
+      const enabled = Array.isArray(i18nCfg.enabled) && i18nCfg.enabled.length ? i18nCfg.enabled : ["zh", "en", "jp", "kr"];
+      const adsEnabledEl = document.getElementById("ai_ads_enabled");
+      if (adsEnabledEl) adsEnabledEl.checked = ads.enabled !== false;
+      const adsRotateEl = document.getElementById("ai_ads_rotate");
+      if (adsRotateEl) adsRotateEl.checked = ads.rotate !== false;
+      renderAiAdsList(ads.videos);
+      if (aiModal) {
+        aiModal.querySelectorAll("[data-ai-lang]").forEach((input) => {
+          input.checked = enabled.includes(String(input.getAttribute("data-ai-lang") || ""));
+        });
+      }
+    };
+
+    const closeAiConfigModal = () => {
+      if (!aiModal) return;
+      aiModal.hidden = true;
+      detachAiKeydown();
+      detachAiKeydown = () => {};
+      aiCommunityId = "";
+      setActiveAiConfigTab("standby");
+      clearAiStatus();
+    };
+
+    const openAiConfigModal = (community) => {
+      if (!aiModal) return;
+      aiCommunityId = String(community?.id || "");
+      if (aiCommEl) aiCommEl.textContent = String(community?.name || aiCommunityId || "—");
+      aiModal.hidden = false;
+      setActiveAiConfigTab("standby");
+      clearAiStatus();
+      renderAiConfigFields({});
+      const cid = String(aiCommunityId || "");
+      if (cid) {
+        loadUnitConfig(cid).then((cfg) => {
+          if (String(aiCommunityId || "") !== cid) return;
+          renderAiConfigFields(cfg || {});
+        }).catch(() => {});
+      }
+      const onKeydown = (e) => {
+        if (e.key === "Escape") closeAiConfigModal();
+      };
+      document.addEventListener("keydown", onKeydown);
+      detachAiKeydown = () => document.removeEventListener("keydown", onKeydown);
+    };
+
+    if (aiModal && !aiModal._boundTabs) {
+      aiModal._boundTabs = true;
+      aiModal.addEventListener("click", (e) => {
+        const t = e.target && e.target.closest ? e.target.closest("[data-ai-tab]") : null;
+        if (!t) return;
+        e.preventDefault();
+        setActiveAiConfigTab(String(t.getAttribute("data-ai-tab") || "standby"));
+      });
+    }
+    if (aiCancelBtn) aiCancelBtn.addEventListener("click", closeAiConfigModal);
+    if (aiCloseBtn) aiCloseBtn.addEventListener("click", closeAiConfigModal);
+    if (aiBackdrop) aiBackdrop.addEventListener("click", closeAiConfigModal);
+
+    const aiAdsListEl = document.getElementById("aiAdsList");
+    const btnAiAdsAdd = document.getElementById("btnAiAdsAdd");
+    if (btnAiAdsAdd) btnAiAdsAdd.addEventListener("click", () => addAiAdsRow(""));
+    if (aiAdsListEl && !aiAdsListEl._boundDel) {
+      aiAdsListEl._boundDel = true;
+      aiAdsListEl.addEventListener("click", (e) => {
+        const del = e.target && e.target.closest ? e.target.closest(".ai-ads-del") : null;
+        if (!del) return;
+        e.preventDefault();
+        const row = del.closest(".ai-ads-row");
+        if (row) row.remove();
+      });
+    }
+
+    if (aiForm && !aiForm._boundSubmit) {
+      aiForm._boundSubmit = true;
+      aiForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = String(aiCommunityId || "");
+        if (!id) {
+          closeAiConfigModal();
+          return;
+        }
+        const val = (elId) => {
+          const el = document.getElementById(elId);
+          return el ? String(el.value || "").trim() : "";
+        };
+        const veilRaw = val("ai_standby_veil");
+        const veil = veilRaw === "" ? 50 : Math.max(0, Math.min(100, parseInt(veilRaw, 10) || 0));
+        const enabledLangs = aiModal
+          ? Array.from(aiModal.querySelectorAll("[data-ai-lang]"))
+              .filter((x) => x && x.checked)
+              .map((x) => String(x.getAttribute("data-ai-lang") || ""))
+          : [];
+        if (enabledLangs.length === 0) {
+          showAiError("請至少勾選一種語系。");
+          return;
+        }
+        const adsEnabledEl = document.getElementById("ai_ads_enabled");
+        const adsRotateEl = document.getElementById("ai_ads_rotate");
+        const adsVideos = aiAdsListEl
+          ? Array.from(aiAdsListEl.querySelectorAll(".ai-ads-input"))
+              .map((x) => String(x.value || "").trim())
+              .filter(Boolean)
+          : [];
+        const aiPage = {
+          standby: {
+            comm: val("ai_standby_comm"),
+            sub: val("ai_standby_sub"),
+            video: val("ai_standby_video"),
+            veil,
+            wake: val("ai_standby_wake"),
+            music: val("ai_standby_music"),
+          },
+          i18n: {
+            default: val("ai_lang_default") || "zh",
+            enabled: enabledLangs,
+          },
+          ads: {
+            enabled: !!(adsEnabledEl && adsEnabledEl.checked),
+            rotate: !!(adsRotateEl && adsRotateEl.checked),
+            videos: adsVideos,
+          },
+        };
+        setBusy(true);
+        try {
+          await configDocRef(id).set(
+            { aiPage, updatedAt: FieldValue.serverTimestamp() },
+            { merge: true }
+          );
+          closeAiConfigModal();
+        } catch (err) {
+          console.error("aiConfigModal save error:", err);
+          const code = String(err && err.code ? err.code : "");
+          showAiError(code.includes("permission-denied") ? "沒有權限執行此操作。" : "儲存失敗，請稍後再試。");
+        } finally {
+          setBusy(false);
+        }
+      });
+    }
+
     if (imageUploader && imageInput) {
       const openPicker = () => imageInput.click();
       imageUploader.addEventListener("click", openPicker);

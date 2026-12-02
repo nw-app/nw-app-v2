@@ -545,6 +545,96 @@
                 </form>
               </div>
             </div>
+
+            <div class="modal modal-full" id="aiConfigModal" hidden>
+              <div class="modal-backdrop" data-modal-close="1"></div>
+              <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="aiConfigTitle">
+                <div class="modal-hd">
+                  <div class="unit-tabs" role="tablist" aria-label="AI 客服頁面設定">
+                    <button class="unit-tab-btn" type="button" data-ai-tab="standby" role="tab" aria-selected="true">待機</button>
+                    <button class="unit-tab-btn" type="button" data-ai-tab="lang" role="tab" aria-selected="false">語系</button>
+                    <button class="unit-tab-btn" type="button" data-ai-tab="ads" role="tab" aria-selected="false">廣告</button>
+                  </div>
+                  <button class="modal-close" type="button" id="btnCloseAiConfigModal" aria-label="關閉">×</button>
+                </div>
+                <form id="aiConfigForm">
+                  <div class="modal-body">
+                    <div class="unit-modal-header-info">
+                      <h3 class="modal-title" id="aiConfigTitle"><span id="aiConfigTitleText">待機畫面設定</span></h3>
+                      <div class="muted">設定社區：<b id="aiConfigComm">—</b></div>
+                    </div>
+
+                    <div class="unit-tab-panel" data-ai-panel="standby" role="tabpanel">
+                      <div class="field">
+                        <label for="ai_standby_comm">社區名稱顯示</label>
+                        <input id="ai_standby_comm" type="text" placeholder="留空則顯示社區名稱" />
+                      </div>
+                      <div class="field">
+                        <label for="ai_standby_sub">副標題</label>
+                        <input id="ai_standby_sub" type="text" placeholder="AI智能管家" />
+                      </div>
+                      <div class="field">
+                        <label for="ai_standby_video">待機背景影片</label>
+                        <input id="ai_standby_video" type="text" placeholder="aivideo/aiv-001.mp4" />
+                      </div>
+                      <div class="field">
+                        <label for="ai_standby_veil">遮罩透明度 (%)</label>
+                        <input id="ai_standby_veil" type="number" min="0" max="100" step="1" placeholder="50" />
+                      </div>
+                      <div class="field">
+                        <label for="ai_standby_wake">喚醒按鈕文字</label>
+                        <input id="ai_standby_wake" type="text" placeholder="喚醒 AI 客服" />
+                      </div>
+                      <div class="field">
+                        <label for="ai_standby_music">背景音樂</label>
+                        <input id="ai_standby_music" type="text" placeholder="aivideo/aiv-bg.mp3" />
+                      </div>
+                    </div>
+
+                    <div class="unit-tab-panel" data-ai-panel="lang" role="tabpanel" hidden>
+                      <div class="field">
+                        <label for="ai_lang_default">預設語系</label>
+                        <select id="ai_lang_default">
+                          <option value="zh">中文</option>
+                          <option value="en">English</option>
+                          <option value="jp">日本語</option>
+                          <option value="kr">한국어</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label>啟用語系</label>
+                        <div class="check-grid">
+                          <label class="check"><input type="checkbox" data-ai-lang="zh" checked />中文</label>
+                          <label class="check"><input type="checkbox" data-ai-lang="en" checked />English</label>
+                          <label class="check"><input type="checkbox" data-ai-lang="jp" checked />日本語</label>
+                          <label class="check"><input type="checkbox" data-ai-lang="kr" checked />한국어</label>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="unit-tab-panel" data-ai-panel="ads" role="tabpanel" hidden>
+                      <div class="field">
+                        <label class="check"><input type="checkbox" id="ai_ads_enabled" checked />顯示 YouTube 廣告播放區塊（右側置中）</label>
+                      </div>
+                      <div class="field">
+                        <label class="check"><input type="checkbox" id="ai_ads_rotate" checked />自動輪播（影片播完自動接下一支）</label>
+                      </div>
+                      <div class="field">
+                        <label>影片來源（YouTube 連結）</label>
+                        <div class="ai-ads-list" id="aiAdsList"></div>
+                        <button class="btn" type="button" id="btnAiAdsAdd">＋ 新增影片</button>
+                      </div>
+                    </div>
+
+                    <div class="status" id="aiConfigStatus" hidden></div>
+                  </div>
+                  <div class="modal-ft">
+                    <button class="btn" type="button" id="btnCancelAiConfig">取消</button>
+                    <button class="btn btn-primary" type="submit" id="btnSubmitAiConfig">儲存</button>
+                  </div>
+                </form>
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -556,7 +646,7 @@
     <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
     <script src="js/firebase-config.js"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="js/system.js?v=61"></script>
+    <script src="js/system.js?v=64"></script>
     <script src="js/pwa.js?v=16"></script>
 
     <div class="modal" id="profileModal" hidden>
