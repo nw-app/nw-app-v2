@@ -216,7 +216,7 @@
   /* 喚醒畫面：訪客／住戶飛入按鈕（aiv-002 播放第 1 秒起，自瀏覽器右側外飛入） */
   #gateInner > .gate-roles{position:fixed; right:2%; top:50%; transform:translateY(-50%); z-index:20;
     display:flex; flex-direction:column; gap:56px; pointer-events:none}
-  #gateInner > .gate-roles .gate-role-btn{width:400px; height:160px; border:0; border-radius:18px;
+  #gateInner > .gate-roles .gate-role-btn{width:520px; height:160px; border:0; border-radius:18px;
     font-family:inherit; font-size:60px; font-weight:900; color:#fff; letter-spacing:.08em; cursor:pointer;
     display:flex; align-items:center; justify-content:center; pointer-events:auto;
     box-shadow:0 18px 44px rgba(0,0,0,.45); -webkit-tap-highlight-color:transparent;
@@ -225,6 +225,30 @@
   #gateInner > .gate-roles .gate-role-btn.vis{background:linear-gradient(180deg,#ffc53d,#ffb703)}
   #gateInner > .gate-roles .gate-role-btn.res{background:linear-gradient(180deg,#e34336,#c81910)}
   #gateInner > .gate-roles.show .gate-role-btn{opacity:1; transform:translateX(0)}
+  /* 喚醒畫面：AI 對話方塊（選定身分後，由瀏覽器右上方外垂直飛入，靠上對齊右側） */
+  #gateInner > .gate-chat-wrap{position:fixed; right:2%; top:2%; width:min(520px,94vw); z-index:25;
+    display:flex; flex-direction:column; gap:14px;
+    opacity:0; transform:translateY(calc(-100% - 4vh)); pointer-events:none;
+    transition:transform .9s cubic-bezier(.22,.85,.25,1), opacity .55s ease}
+  #gateInner > .gate-chat-wrap.show{opacity:1; transform:translateY(0); pointer-events:auto}
+  #gateInner > .gate-chat-wrap > .gate-chat{position:relative; width:100%; height:min(600px,92vw);
+    display:flex; flex-direction:column; overflow:hidden; border-radius:18px; border:1px solid var(--line-2);
+    background:linear-gradient(180deg,#101319,#0d0f14); box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  #gateInner > .gate-chat-wrap .gc-head{flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:12px 16px;
+    background:linear-gradient(180deg,#1a1e28,#141822); border-bottom:1px solid var(--line)}
+  #gateInner > .gate-chat-wrap .gc-name{font-weight:900; font-size:22px; color:var(--red-2)}
+  #gateInner > .gate-chat-wrap .gc-role{font-size:22px; color:#fff; font-weight:900; letter-spacing:.04em; margin-left:auto; text-align:right}
+  /* 離開按鈕：與對話方塊同寬、紅底白字 */
+  #gateInner > .gate-chat-wrap > .gate-leave{width:100%; height:78px; border:0; border-radius:18px;
+    background:linear-gradient(180deg,#e34336,#c81910); color:#fff; font-family:inherit; font-size:40px;
+    font-weight:900; letter-spacing:.1em; cursor:pointer; box-shadow:0 18px 44px rgba(0,0,0,.45);
+    -webkit-tap-highlight-color:transparent; transition:filter .16s}
+  #gateInner > .gate-chat-wrap > .gate-leave:hover{filter:brightness(1.06)}
+  /* 喚醒畫面 AI 對話方塊：訊息、選項、輸入框字體皆為 18px */
+  #gateInner > .gate-chat-wrap .msgs,
+  #gateInner > .gate-chat-wrap .bub,
+  #gateInner > .gate-chat-wrap .chip,
+  #gateInner > .gate-chat-wrap .composer .input{font-size:18px}
   .gate-title{font-size:22px; font-weight:900}
   .gate-sub{font-size:13.5px; color:var(--ink-2); max-width:40ch; margin-top:-6px}
   .gate-comm{width:100%; max-width:720px; display:flex; flex-direction:column; gap:6px; text-align:left}
@@ -368,6 +392,24 @@
       <button type="button" class="gate-back" id="gateBack" data-i18n="gate.back">返回待機畫面</button>
       <div class="i18n-host" id="langGate"></div>
     </div>
+    <div class="gate-chat-wrap" id="gateChatWrap">
+    <div class="gate-chat" id="gateChat">
+      <div class="gc-head">
+        <span class="gc-name" id="gcName">西北語薇</span>
+        <span class="gc-role" id="gcRole"></span>
+      </div>
+      <div class="msgs" id="gcMsgs" aria-live="polite"></div>
+      <div class="chips" id="gcChips"></div>
+      <div class="composer">
+        <textarea class="input" id="gcInput" rows="1" data-i18n-ph="chat.inputPh" placeholder="請輸入您的問題，例如：我的包裹到了嗎？" aria-label="輸入訊息"></textarea>
+        <button type="button" class="send" id="gcSend" data-i18n-title="chat.send" title="送出" aria-label="送出">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 12l16-7-6 7 6 7-16-7Z" fill="currentColor"/></svg>
+        </button>
+      </div>
+      <div id="gcTiles" hidden></div>
+    </div>
+      <button type="button" class="gate-leave" id="gateLeave" data-i18n="gate.leave">離開</button>
+    </div>
   </div>
 </div>
 
@@ -469,7 +511,7 @@
       "gate.visTag":"Visitor · No verification","gate.visTitle":"I am a visitor",
       "gate.visDesc":"Visitor registration, directions, public notices and community information, <strong>without personal data</strong>.",
       "gate.visBtn":"Enter as visitor","gate.back":"Back to standby",
-      "gate.visitor":"Visitor","gate.resident":"Resident",
+      "gate.visitor":"Visitor","gate.resident":"Resident","gate.leave":"Leave",
       "cfg.title":"AI Concierge · Service settings",
       "cfg.subPre":"This setting applies only to","cfg.subPost":". Each community is accessed via its own URL, and service items are configured separately.",
       "cfg.apply":"Done",
@@ -570,7 +612,7 @@
       "gate.visTag":"ビジター・認証不要","gate.visTitle":"私はビジターです",
       "gate.visDesc":"ビジター登録・行き先案内・公開お知らせ・コミュニティ情報を提供します（<strong>個人情報は含みません</strong>）。",
       "gate.visBtn":"ビジターとして入る","gate.back":"待機画面に戻る",
-      "gate.visitor":"ビジター","gate.resident":"住民",
+      "gate.visitor":"ビジター","gate.resident":"住民","gate.leave":"退出",
       "cfg.title":"AIコンシェルジュ・サービス項目設定",
       "cfg.subPre":"この設定は次のコミュニティのみに適用されます：","cfg.subPost":"。各コミュニティはそれぞれのURLページから入り、サービス項目は個別に設定されます。",
       "cfg.apply":"設定を完了",
@@ -671,7 +713,7 @@
       "gate.visTag":"방문객 · 인증 불필요","gate.visTitle":"저는 방문객입니다",
       "gate.visDesc":"방문객 등록, 방문 안내, 공개 공지 및 커뮤니티 정보를 제공합니다(<strong>개인정보 미포함</strong>).",
       "gate.visBtn":"방문객으로 입장","gate.back":"대기 화면으로 돌아가기",
-      "gate.visitor":"방문객","gate.resident":"주민",
+      "gate.visitor":"방문객","gate.resident":"주민","gate.leave":"나가기",
       "cfg.title":"AI 컨시어지 · 서비스 항목 설정",
       "cfg.subPre":"이 설정은 다음 커뮤니티에만 적용됩니다:","cfg.subPost":". 각 커뮤니티는 개별 URL 페이지로 접속하며 서비스 항목은 따로 설정됩니다.",
       "cfg.apply":"설정 완료",
@@ -851,6 +893,8 @@
   var unit = "";            // 住戶戶號（僅住戶）
   var speakOn = true;
   var phase = "standby";    // standby | gate | chat
+  var chatSilent = false;   // 喚醒畫面 AI 對話方塊階段：暫不播放任何語音提示音
+  var roleSelecting = false;
 
   /* ============ 工具 ============ */
   function now(){ var d=new Date(),p=function(n){return (n<10?"0":"")+n;}; return p(d.getHours())+":"+p(d.getMinutes()); }
@@ -872,6 +916,7 @@
     window.speechSynthesis.onvoiceschanged = pickTwVoice;
   }
   function speak(text){
+    if(chatSilent) return;   // 喚醒畫面 AI 對話方塊階段：暫不播放任何語音提示音
     if(!speakOn || !("speechSynthesis" in window)) return;
     try{
       var synth = window.speechSynthesis;
@@ -1053,6 +1098,28 @@
   }
   function scrollDown(){ msgsEl.scrollTop = msgsEl.scrollHeight; }
 
+  /* 選項列（chips）：支援滑鼠拖曳左右滑動；觸控由原生 overflow 捲動處理 */
+  function enableDragScroll(el){
+    if(!el) return;
+    var down=false, startX=0, startLeft=0, moved=false;
+    el.style.cursor="grab"; el.style.userSelect="none";
+    el.addEventListener("pointerdown", function(e){
+      if(e.pointerType==="touch") return;   // 觸控交由原生捲動
+      down=true; moved=false; startX=e.clientX; startLeft=el.scrollLeft; el.style.cursor="grabbing";
+    });
+    el.addEventListener("pointermove", function(e){
+      if(!down) return;
+      var dx=e.clientX-startX;
+      if(Math.abs(dx)>4){ moved=true; try{ el.setPointerCapture(e.pointerId); }catch(err){} }
+      el.scrollLeft=startLeft-dx;
+    });
+    function end(e){ if(!down) return; down=false; el.style.cursor="grab"; try{ el.releasePointerCapture(e.pointerId); }catch(err){} }
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+    // 拖曳後抑制誤觸：避免放開時觸發 chip 的點擊
+    el.addEventListener("click", function(e){ if(moved){ e.stopPropagation(); e.preventDefault(); moved=false; } }, true);
+  }
+
   function showTyping(cb){
     var row=document.createElement("div"); row.className="row";
     row.innerHTML='<div class="bub typing"><i></i><i></i><i></i></div>';
@@ -1106,6 +1173,21 @@
   function showGateRoles(){ var el = $("gateRoles"); if(el) el.classList.add("show"); }
   function hideGateRoles(){ var el = $("gateRoles"); if(el) el.classList.remove("show"); }
 
+  /* 喚醒畫面 AI 對話方塊：將共用對話元素改指向浮動面板，離開時還原 */
+  var _chatRefs = null;
+  function bindGateChat(){
+    if(!_chatRefs){ _chatRefs = { msgsEl:msgsEl, chipsEl:chipsEl, inputEl:inputEl, btnSend:btnSend, btnMic:btnMic, tilesEl:tilesEl }; }
+    msgsEl=$("gcMsgs"); chipsEl=$("gcChips"); inputEl=$("gcInput");
+    btnSend=$("gcSend"); btnMic=$("gcMic"); tilesEl=$("gcTiles");
+  }
+  function unbindGateChat(){
+    if(!_chatRefs) return;
+    msgsEl=_chatRefs.msgsEl; chipsEl=_chatRefs.chipsEl; inputEl=_chatRefs.inputEl;
+    btnSend=_chatRefs.btnSend; btnMic=_chatRefs.btnMic; tilesEl=_chatRefs.tilesEl;
+  }
+  function showGateChat(){ var el=$("gateChatWrap"); if(el) el.classList.add("show"); }
+  function hideGateChat(){ var el=$("gateChatWrap"); if(el) el.classList.remove("show"); }
+
   function initGateVideo(){
     gateBgVideo = $("gateBgVideo");
     gateBgVideoLoop = $("gateBgVideoLoop");
@@ -1115,8 +1197,9 @@
       gateBgVideo.style.opacity = "0";
     });
     // aiv-002 播放到第 1 秒 → 訪客／住戶按鈕自瀏覽器右側外飛入
+    // 僅在身分確認階段且尚未選定身分時觸發，避免選定後按鈕又被重新叫回（飛出後不飛回）
     gateBgVideo.addEventListener("timeupdate", function(){
-      if(gateBgVideo.currentTime >= 1) showGateRoles();
+      if(phase==="gate" && !roleSelecting && gateBgVideo.currentTime >= 1) showGateRoles();
     });
   }
   function playGateVideo(){
@@ -1146,6 +1229,7 @@
   function hideHud(){ var h=$("sbHud"); if(h) h.classList.remove("show"); }
   function toStandby(){
     phase="standby"; role=null; unit=""; renderRole();
+    hideGateChat(); unbindGateChat(); chatSilent=false; roleSelecting=false;   // 重置喚醒畫面對話方塊
     greetEl.textContent=T("msg.preparing","正在為您準備…");
     showOverlay(standby); hideOverlay(gate); hideOverlay(settings);
     showHud();
@@ -1157,6 +1241,7 @@
   function toGate(withVoice){
     phase="gate"; stopWakeListen();
     hideGateRoles();   // 先重置飛入按鈕（於覆蓋層顯示前，避免重入時殘留）
+    hideGateChat(); unbindGateChat(); chatSilent=false; roleSelecting=false;   // 重置喚醒畫面對話方塊
     hideOverlay(standby); hideOverlay(settings); showOverlay(gate);
     showHud();
     if(fUnit){ fUnit.value=""; fUnit.style.borderColor=""; }
@@ -1167,6 +1252,7 @@
   }
   function toChat(){
     phase="chat"; stopWakeListen();
+    chatSilent=false; unbindGateChat();
     hideOverlay(standby); hideOverlay(gate); hideOverlay(settings);
     hideHud();
     pauseGateVideo();
@@ -1178,6 +1264,37 @@
     greetEl.textContent = g;
     addNote(role==="resident" ? fmt(T("msg.residentOk","已確認住戶身分 · {comm} {unit}")) : fmt(T("msg.visitorMode","訪客模式 · {comm} · 僅提供公開資訊")));
     setTimeout(function(){ addAI(g); speak(g); }, 320);
+  }
+
+  /* 選定身分：訪客／住戶按鈕先往右側飛出，稍候 AI 對話方塊再由瀏覽器右上外垂直飛入右側 */
+  function selectRole(){
+    if(roleSelecting) return;
+    roleSelecting = true;
+    stopWakeListen();
+    hideGateRoles();    // 兩顆按鈕先往右側飛出
+    hideGateChat();     // 先收起對話方塊，待按鈕飛出後再飛入
+    setTimeout(function(){ roleSelecting=false; toGateChat(); }, 820);   // 等按鈕飛出後，對話方塊才飛入
+  }
+
+  /* 在喚醒畫面上顯示 AI 對話方塊（完整聊天面板：訊息列表 + 輸入框 + 送出）；此階段不播放語音 */
+  function toGateChat(){
+    phase="chat"; stopWakeListen();
+    chatSilent = true;                 // 需求：暫不播放任何語音提示音
+    bindGateChat();                    // 對話元素改指向浮動面板
+    showHud();
+    syncStandbyMedia();
+    msgsEl.innerHTML='';               // 正式頁面：不顯示示範／模式提示
+    ensureCfgSub(comm);
+    renderServices(); renderRole();
+    var nm=$("gcName"); if(nm) nm.textContent=AI.name;
+    var rl=$("gcRole");
+    if(rl) rl.textContent = (role==="resident")
+      ? (T("msg.roleResident","住戶 · ")+getComm(comm).name+(unit?(" "+unit):""))
+      : T("gate.visitor","訪客");   // 訪客：僅顯示「訪客」
+    var g = fmt(T("greet."+role, GREET[role]));
+    greetEl.textContent = g;
+    addAI(g);                          // 顯示 AI 招呼語（無語音）
+    showGateChat();                    // 對話方塊由瀏覽器右上方外垂直飛入、停靠右側
   }
 
   function wake(){
@@ -1198,9 +1315,9 @@
       unit="";   // 目前無戶號輸入框，直接以住戶身分進入
     }
     role="resident";
-    toChat();
+    selectRole();
   }
-  function enterVisitor(){ role="visitor"; unit=""; toChat(); }
+  function enterVisitor(){ role="visitor"; unit=""; selectRole(); }
   function switchIdentity(){ toGate(); }
 
   /* ============ 對話處理（含社區與身分權限） ============ */
@@ -1456,7 +1573,7 @@
         videoId: id,
         playerVars: { autoplay:1, mute:1, controls:0, disablekb:1, modestbranding:1, iv_load_policy:3, rel:0, playsinline:1 },
         events: {
-          onReady: function(e){ try{ if(phase==="standby") e.target.playVideo(); }catch(err){} applyAdsVolume(); },
+          onReady: function(e){ try{ if(phase==="standby") e.target.playVideo(); else e.target.pauseVideo(); }catch(err){} applyAdsVolume(); },
           onStateChange: function(e){
             if(e.data === window.YT.PlayerState.ENDED) onAdEnded();
           }
@@ -1466,12 +1583,12 @@
   }
   // 是否有廣告正在輪播（有廣告時以 iframe 聲音為主，暫停背景音樂）
   function adsActive(){ return !!(adsCfg.enabled && adsCfg.videos.length); }
-  // 以「音樂音量」控制 YouTube iframe 的音量（並依靜音狀態開關）
+  // 以「音樂音量」控制 YouTube iframe 的音量（僅待機頁面可出聲，其餘階段一律靜音）
   function applyAdsVolume(){
     if(!ytPlayer || !ytPlayer.setVolume) return;
     try{
       ytPlayer.setVolume(Math.round(musicVol * 100));
-      if(adsMuted) ytPlayer.mute(); else ytPlayer.unMute();
+      if(phase !== "standby" || adsMuted) ytPlayer.mute(); else ytPlayer.unMute();
     }catch(e){}
   }
   function renderAds(){
@@ -1490,18 +1607,21 @@
     applyAdsVolume();                           // 套用音樂音量至 iframe
     syncStandbyMedia();
   }
-  // 依目前階段切換媒體：待機且有廣告 → 播 iframe、停背景音樂；
-  // 其他階段（喚醒/聊天）→ 停 iframe、播放原本 aiv-bg.mp3 背景音樂
+  // 依目前階段切換媒體：待機且有廣告 → 播 iframe（循環、有聲）、停背景音樂；
+  // 喚醒/聊天 → 廣告影片暫停且完全無聲，只播放 aiv-bg.mp3 背景音樂
   function syncStandbyMedia(){
     if(phase === "standby"){
       if(adsActive()){
+        applyAdsVolume();   // 待機頁面：依 adsMuted 決定 iframe 是否出聲
         if(ytPlayer && ytPlayer.playVideo){ try{ ytPlayer.playVideo(); }catch(e){} }
         pauseMusic();
       } else if(musicOn){
         playMusic();
       }
     } else {
+      // 喚醒／聊天頁面：廣告影片必須暫停且靜音，只播放背景音樂
       if(ytPlayer && ytPlayer.pauseVideo){ try{ ytPlayer.pauseVideo(); }catch(e){} }
+      if(ytPlayer && ytPlayer.mute){ try{ ytPlayer.mute(); }catch(e){} }
       if(musicOn) playMusic();
     }
     paintMusicBtn();
@@ -1664,12 +1784,27 @@
   function autoGrow(){ inputEl.style.height="auto"; inputEl.style.height=Math.min(inputEl.scrollHeight,120)+"px"; }
   inputEl.addEventListener("input", autoGrow);
 
+  /* 喚醒畫面 AI 對話方塊：面板輸入框與送出鈕（共用同一套對話邏輯） */
+  var gcSendEl=$("gcSend"), gcInputEl=$("gcInput");
+  if(gcSendEl) gcSendEl.addEventListener("click", send);
+  if(gcInputEl){
+    gcInputEl.addEventListener("keydown", function(e){ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); send(); } });
+    gcInputEl.addEventListener("input", function(){ gcInputEl.style.height="auto"; gcInputEl.style.height=Math.min(gcInputEl.scrollHeight,120)+"px"; });
+  }
+
+  /* 選項列：滑鼠拖曳／觸控左右滑動 */
+  enableDragScroll($("gcChips")); enableDragScroll($("chips"));
+
   sbWake.addEventListener("click", function(e){ e.stopPropagation(); wake(); });
   standby.addEventListener("click", function(){ wake(); });
 
   if(btnResident) btnResident.addEventListener("click", function(e){ e.stopPropagation(); enterResident(); });
   if(btnVisitor) btnVisitor.addEventListener("click", function(e){ e.stopPropagation(); enterVisitor(); });
   gateBack.addEventListener("click", toStandby);
+
+  /* 喚醒畫面對話方塊：離開按鈕 → 返回喚醒後畫面，從 aiv-002.mp4 重新開始（語音與影片同時播出） */
+  var gateLeaveEl=$("gateLeave");
+  if(gateLeaveEl) gateLeaveEl.addEventListener("click", function(e){ e.stopPropagation(); toGate(true); });
 
   roleBadge.addEventListener("click", function(){ if(phase==="chat") switchIdentity(); else if(phase==="gate") toStandby(); });
   commSwitch.addEventListener("change", function(){ gotoCommunity(commSwitch.value); });
