@@ -554,6 +554,8 @@
                     <button class="unit-tab-btn" type="button" data-ai-tab="standby" role="tab" aria-selected="true">待機</button>
                     <button class="unit-tab-btn" type="button" data-ai-tab="lang" role="tab" aria-selected="false">語系</button>
                     <button class="unit-tab-btn" type="button" data-ai-tab="ads" role="tab" aria-selected="false">廣告</button>
+                    <button class="unit-tab-btn" type="button" data-ai-tab="guest" role="tab" aria-selected="false">訪客</button>
+                    <button class="unit-tab-btn" type="button" data-ai-tab="resident" role="tab" aria-selected="false">住戶</button>
                   </div>
                   <button class="modal-close" type="button" id="btnCloseAiConfigModal" aria-label="關閉">×</button>
                 </div>
@@ -589,6 +591,11 @@
                         <label for="ai_standby_music">背景音樂</label>
                         <input id="ai_standby_music" type="text" placeholder="aivideo/aiv-bg.mp3" />
                       </div>
+                      <div class="field">
+                        <label for="ai_standby_idle">閒置自動登出（秒，預設 30）</label>
+                        <input id="ai_standby_idle" type="number" min="0" step="1" placeholder="30" />
+                        <p class="muted">住戶或訪客登入後，若於設定秒數內沒有任何操作，將自動登出並回到待機畫面。填 0 表示不自動登出。</p>
+                      </div>
                     </div>
 
                     <div class="unit-tab-panel" data-ai-panel="lang" role="tabpanel" hidden>
@@ -623,6 +630,22 @@
                         <label>影片來源（YouTube 連結）</label>
                         <div class="ai-ads-list" id="aiAdsList"></div>
                         <button class="btn" type="button" id="btnAiAdsAdd">＋ 新增影片</button>
+                      </div>
+                    </div>
+
+                    <div class="unit-tab-panel" data-ai-panel="guest" role="tabpanel" hidden>
+                      <div class="field">
+                        <label>訪客九宮格按鈕</label>
+                        <p class="muted">設定訪客在 AI 對話中按「按鈕」展開的九宮格內容。拖曳卡片可調整排序，「顯示」開關控制是否出現。</p>
+                        <div id="aiGridGuestList" class="button-settings-list"></div>
+                      </div>
+                    </div>
+
+                    <div class="unit-tab-panel" data-ai-panel="resident" role="tabpanel" hidden>
+                      <div class="field">
+                        <label>住戶九宮格按鈕</label>
+                        <p class="muted">設定住戶在 AI 對話中按「按鈕」展開的九宮格內容。拖曳卡片可調整排序，「顯示」開關控制是否出現。</p>
+                        <div id="aiGridResidentList" class="button-settings-list"></div>
                       </div>
                     </div>
 

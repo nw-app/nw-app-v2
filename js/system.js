@@ -710,6 +710,41 @@
     { name: "清潔記錄", icon: "photo/k08.png", url: "#", openExternal: false },
   ];
 
+  // AI 九宮格白色簡易圖形（以 "i:" 開頭的 token 對應內嵌 SVG，於設定預覽與 ai-service.html 一致呈現）
+  const AI_GRID_SVG_ICONS = {
+    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5.4 19.4c.7-3.1 3.3-4.9 6.6-4.9s5.9 1.8 6.6 4.9"/></svg>',
+    car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.4v-2.5l1.7-4A2 2 0 0 1 7.6 7.6h8.8a2 2 0 0 1 1.9 1.3l1.7 4v2.5"/><path d="M4 15.4h16"/><circle cx="7.7" cy="16.3" r="1.3"/><circle cx="16.3" cy="16.3" r="1.3"/></svg>',
+    bus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="12.5" rx="2.4"/><path d="M5 10.4h14"/><path d="M8.6 16.5v1.7M15.4 16.5v1.7"/><circle cx="8.7" cy="13.2" r=".9"/><circle cx="15.3" cy="13.2" r=".9"/></svg>',
+    weather: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.3M12 19.1v2.3M2.6 12h2.3M19.1 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 16.4h12.4a6.2 6.2 0 0 0-12.4 0z"/><path d="M12 10.2V8.9"/><circle cx="12" cy="7.3" r="1.3"/><path d="M4.4 18.9h15.2"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 5.6 5.7v5.2c0 4.2 2.7 7.3 6.4 8.5 3.7-1.2 6.4-4.3 6.4-8.5V5.7z"/><path d="M9.5 11.8l1.8 1.8 3.3-3.5"/></svg>',
+    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.3 4.6 7v10L12 20.7 19.4 17V7z"/><path d="M4.6 7 12 10.7 19.4 7"/><path d="M12 10.7v10"/></svg>',
+    megaphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.6h3l7.4-3.2v11.2L7 14.4H4z"/><path d="M17.4 9.4a4.6 4.6 0 0 1 0 5.2"/></svg>',
+    building: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h2M13 8h2M9 11.5h2M13 11.5h2"/><path d="M10 20v-3h4v3"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.8s-7-4.4-7-9.3A3.8 3.8 0 0 1 12 7.7a3.8 3.8 0 0 1 7 2.8c0 4.9-7 9.3-7 9.3z"/></svg>',
+  };
+
+  // AI 客服「訪客 / 住戶」九宮格按鈕預設（action 對應 ai-service.html 的服務 id，留空則無對應服務）
+  const defaultAiGridGuest = [
+    { title: "訪客登記", icon: "i:user", enabled: true, action: "visitor" },
+    { title: "車位查詢", icon: "i:car", enabled: true, action: "parking" },
+    { title: "交通資訊", icon: "i:bus", enabled: true, action: "" },
+    { title: "天氣時間", icon: "i:weather", enabled: true, action: "weather" },
+    { title: "生活服務", icon: "i:bell", enabled: true, action: "" },
+    { title: "值班人員", icon: "i:shield", enabled: true, action: "" },
+  ];
+  const defaultAiGridResident = [
+    { title: "包裹郵件", icon: "i:box", enabled: true, action: "parcel" },
+    { title: "車位查詢", icon: "i:car", enabled: true, action: "parking" },
+    { title: "交通資訊", icon: "i:bus", enabled: true, action: "" },
+    { title: "天氣時間", icon: "i:weather", enabled: true, action: "weather" },
+    { title: "生活服務", icon: "i:bell", enabled: true, action: "" },
+    { title: "社區公告", icon: "i:megaphone", enabled: true, action: "bulletin" },
+    { title: "設施預約", icon: "i:building", enabled: true, action: "facility" },
+    { title: "關懷救護", icon: "i:heart", enabled: true, action: "sos" },
+    { title: "值班人員", icon: "i:shield", enabled: true, action: "" },
+  ];
+
   function defaultConfig() {
     const toButton = (x) => ({ enabled: true, url: x.defaultUrl });
     return {
@@ -4591,7 +4626,7 @@
     };
 
     const setActiveAiConfigTab = (tabId) => {
-      const validTabs = ["standby", "lang", "ads"];
+      const validTabs = ["standby", "lang", "ads", "guest", "resident"];
       const next = validTabs.includes(tabId) ? tabId : "standby";
       aiActiveTab = next;
       if (!aiModal) return;
@@ -4601,7 +4636,7 @@
       aiModal.querySelectorAll("[data-ai-panel]").forEach((p) => {
         p.hidden = String(p.getAttribute("data-ai-panel") || "") !== next;
       });
-      const titles = { standby: "待機畫面設定", lang: "語系設定", ads: "廣告設定" };
+      const titles = { standby: "待機畫面設定", lang: "語系設定", ads: "廣告設定", guest: "訪客九宮格設定", resident: "住戶九宮格設定" };
       if (aiTitleTextEl) aiTitleTextEl.textContent = titles[next] || "待機畫面設定";
     };
 
@@ -4634,6 +4669,193 @@
       arr.forEach((v) => addAiAdsRow(v));
     };
 
+    const isAiGridImageIcon = (v) => {
+      const s = String(v || "").trim();
+      if (!s) return false;
+      if (/^(data:|https?:|blob:)/i.test(s)) return true;
+      return /\.(png|jpe?g|gif|webp|svg|bmp)(\?.*)?$/i.test(s);
+    };
+
+    const aiGridPreviewHtml = (icon) => {
+      const s = String(icon || "").trim();
+      if (/^i:/.test(s)) {
+        const svg = AI_GRID_SVG_ICONS[s.slice(2)];
+        if (svg) return `<span class="ai-grid-svg">${svg}</span>`;
+      }
+      if (isAiGridImageIcon(s)) return `<img src="${escapeHtml(s)}" alt="" />`;
+      return `<span style="font-size:28px;line-height:1">${escapeHtml(s || "圖")}</span>`;
+    };
+
+    const normalizeAiGridItem = (saved, def) => {
+      const d = def && typeof def === "object" ? def : {};
+      const s = saved && typeof saved === "object" ? saved : {};
+      const title = s.title != null && String(s.title).trim() !== "" ? String(s.title) : (d.title || "");
+      const icon = s.icon != null && String(s.icon).trim() !== "" ? String(s.icon) : (d.icon || "");
+      return {
+        title,
+        icon,
+        enabled: typeof s.enabled === "boolean" ? s.enabled : (d.enabled !== false),
+        action: typeof s.action === "string" ? s.action : (d.action || ""),
+      };
+    };
+
+    const mergeAiGrid = (savedArr, defaults) => {
+      const saved = Array.isArray(savedArr) ? savedArr : [];
+      const n = Math.max(saved.length, defaults.length);
+      const out = [];
+      for (let i = 0; i < n; i++) out.push(normalizeAiGridItem(saved[i], defaults[i]));
+      return out;
+    };
+
+    const readAiGridFromDom = (containerId) => {
+      const container = document.getElementById(containerId);
+      if (!container) return [];
+      return Array.from(container.querySelectorAll("[data-ai-grid-slot]")).map((slot) => {
+        const idx = slot.getAttribute("data-ai-grid-slot");
+        const title = (container.querySelector(`[data-ai-grid-title="${idx}"]`)?.value || "").trim();
+        const enabled = !!container.querySelector(`[data-ai-grid-enabled="${idx}"]`)?.checked;
+        const iconInput = (container.querySelector(`[data-ai-grid-icon="${idx}"]`)?.value || "").trim();
+        const preview = document.getElementById(`${containerId}_preview_${idx}`);
+        const slotData = (preview && preview._slotData) || "";
+        const baseIcon = slot.getAttribute("data-base-icon") || "";
+        return {
+          title,
+          icon: slotData || iconInput || baseIcon,
+          enabled,
+          action: slot.getAttribute("data-ai-grid-action") || "",
+        };
+      });
+    };
+
+    const renderAiGridSettings = (containerId, defaults, initialItems) => {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+
+      const paint = (items) => {
+        let html = "";
+        items.forEach((it, i) => {
+          const isImg = isAiGridImageIcon(it.icon);
+          html += `
+            <div class="button-slot" data-ai-grid-slot="${i}" data-ai-grid-action="${escapeHtml(it.action || "")}" data-base-icon="${escapeHtml(it.icon || "")}" draggable="true">
+              <div class="btn-slot-preview" id="${containerId}_preview_${i}">${aiGridPreviewHtml(it.icon)}</div>
+              <div class="btn-slot-inputs">
+                <div class="btn-slot-row">
+                  <label>標題</label>
+                  <input type="text" value="${escapeHtml(it.title || "")}" data-ai-grid-title="${i}" placeholder="按鈕標題" />
+                </div>
+                <div class="btn-slot-row">
+                  <label>顯示</label>
+                  <label class="switch-inline">
+                    <input type="checkbox" data-ai-grid-enabled="${i}" ${it.enabled ? "checked" : ""} />
+                    <span class="switch-track"></span>
+                    <span class="switch-text">開啟顯示</span>
+                  </label>
+                </div>
+                <div class="btn-slot-actions">
+                  <input type="text" value="${escapeHtml(isImg ? (it.icon || "") : "")}" placeholder="圖片網址（可留空用表情符號）" data-ai-grid-icon="${i}" />
+                  <button class="btn btn-sm" type="button" data-ai-grid-upload="${i}">上傳</button>
+                  <input type="file" accept="image/*" hidden data-ai-grid-file="${i}" />
+                  <button class="btn btn-sm danger" type="button" data-ai-grid-clear="${i}">清除</button>
+                </div>
+              </div>
+            </div>`;
+        });
+        container.innerHTML = html;
+
+        container.querySelectorAll("[data-ai-grid-upload]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = btn.getAttribute("data-ai-grid-upload");
+            const fileInput = container.querySelector(`[data-ai-grid-file="${idx}"]`);
+            if (fileInput) fileInput.click();
+          });
+        });
+
+        container.querySelectorAll("[data-ai-grid-file]").forEach((input) => {
+          input.addEventListener("change", async () => {
+            const idx = input.getAttribute("data-ai-grid-file");
+            const file = input.files && input.files[0];
+            if (!file) return;
+            try {
+              const dataUrl = await fileToCompressedDataUrl(file);
+              const preview = document.getElementById(`${containerId}_preview_${idx}`);
+              if (preview) {
+                preview.innerHTML = `<img src="${dataUrl}" alt="" />`;
+                preview._slotData = dataUrl;
+              }
+              const iconInput = container.querySelector(`[data-ai-grid-icon="${idx}"]`);
+              if (iconInput) iconInput.value = "";
+            } catch (err) {
+              console.error(err);
+            }
+          });
+        });
+
+        container.querySelectorAll("[data-ai-grid-icon]").forEach((input) => {
+          input.addEventListener("input", () => {
+            const idx = input.getAttribute("data-ai-grid-icon");
+            const preview = document.getElementById(`${containerId}_preview_${idx}`);
+            const slot = container.querySelector(`[data-ai-grid-slot="${idx}"]`);
+            if (!preview) return;
+            preview._slotData = "";
+            const v = input.value.trim();
+            const base = slot ? (slot.getAttribute("data-base-icon") || "") : "";
+            preview.innerHTML = aiGridPreviewHtml(v || base);
+          });
+        });
+
+        container.querySelectorAll("[data-ai-grid-clear]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = parseInt(btn.getAttribute("data-ai-grid-clear"), 10);
+            const def = defaults[idx] || {};
+            const preview = document.getElementById(`${containerId}_preview_${idx}`);
+            const slot = container.querySelector(`[data-ai-grid-slot="${idx}"]`);
+            if (preview) {
+              preview.innerHTML = aiGridPreviewHtml(def.icon || "");
+              preview._slotData = "";
+            }
+            if (slot) slot.setAttribute("data-base-icon", def.icon || "");
+            const iconInput = container.querySelector(`[data-ai-grid-icon="${idx}"]`);
+            if (iconInput) iconInput.value = isAiGridImageIcon(def.icon) ? (def.icon || "") : "";
+            const titleInput = container.querySelector(`[data-ai-grid-title="${idx}"]`);
+            if (titleInput) titleInput.value = def.title || "";
+            const enabledInput = container.querySelector(`[data-ai-grid-enabled="${idx}"]`);
+            if (enabledInput) enabledInput.checked = def.enabled !== false;
+          });
+        });
+
+        Array.from(container.querySelectorAll("[data-ai-grid-slot]")).forEach((slot) => {
+          slot.addEventListener("dragstart", (e) => {
+            const t = e && e.target && e.target.closest ? e.target.closest("input,select,button,textarea,label") : null;
+            if (t) { e.preventDefault(); return; }
+            try {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", String(slot.getAttribute("data-ai-grid-slot") || ""));
+            } catch {}
+          });
+          slot.addEventListener("dragover", (e) => { e.preventDefault(); slot.classList.add("drag-over"); });
+          slot.addEventListener("dragleave", () => slot.classList.remove("drag-over"));
+          slot.addEventListener("drop", (e) => {
+            e.preventDefault();
+            slot.classList.remove("drag-over");
+            let from = -1;
+            try { from = parseInt(String(e.dataTransfer.getData("text/plain") || ""), 10); } catch {}
+            const to = parseInt(String(slot.getAttribute("data-ai-grid-slot") || ""), 10);
+            if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to < 0 || from === to) return;
+            const list = readAiGridFromDom(containerId);
+            if (from >= list.length || to >= list.length) return;
+            const moved = list.splice(from, 1)[0];
+            list.splice(to, 0, moved);
+            paint(list);
+          });
+        });
+      };
+
+      const items = Array.isArray(initialItems) && initialItems.length
+        ? initialItems.map((it, i) => normalizeAiGridItem(it, defaults[i]))
+        : defaults.map((d) => normalizeAiGridItem(d, d));
+      paint(items);
+    };
+
     const renderAiConfigFields = (cfg) => {
       const ai = cfg && cfg.aiPage && typeof cfg.aiPage === "object" ? cfg.aiPage : {};
       const sb = ai.standby && typeof ai.standby === "object" ? ai.standby : {};
@@ -4649,6 +4871,7 @@
       setVal("ai_standby_veil", sb.veil == null ? "" : sb.veil);
       setVal("ai_standby_wake", sb.wake || "");
       setVal("ai_standby_music", sb.music || "");
+      setVal("ai_standby_idle", ai.idleLogoutSec == null ? "" : ai.idleLogoutSec);
       const defSel = document.getElementById("ai_lang_default");
       if (defSel) defSel.value = String(i18nCfg.default || "zh");
       const enabled = Array.isArray(i18nCfg.enabled) && i18nCfg.enabled.length ? i18nCfg.enabled : ["zh", "en", "jp", "kr"];
@@ -4662,6 +4885,17 @@
           input.checked = enabled.includes(String(input.getAttribute("data-ai-lang") || ""));
         });
       }
+      const grid = ai.grid && typeof ai.grid === "object" ? ai.grid : {};
+      renderAiGridSettings(
+        "aiGridGuestList",
+        defaultAiGridGuest,
+        Array.isArray(grid.guest) ? mergeAiGrid(grid.guest, defaultAiGridGuest) : null
+      );
+      renderAiGridSettings(
+        "aiGridResidentList",
+        defaultAiGridResident,
+        Array.isArray(grid.resident) ? mergeAiGrid(grid.resident, defaultAiGridResident) : null
+      );
     };
 
     const closeAiConfigModal = () => {
@@ -4754,6 +4988,8 @@
               .map((x) => String(x.value || "").trim())
               .filter(Boolean)
           : [];
+        const idleRaw = val("ai_standby_idle");
+        const idleLogoutSec = idleRaw === "" ? 30 : Math.max(0, parseInt(idleRaw, 10) || 0);
         const aiPage = {
           standby: {
             comm: val("ai_standby_comm"),
@@ -4763,6 +4999,7 @@
             wake: val("ai_standby_wake"),
             music: val("ai_standby_music"),
           },
+          idleLogoutSec,
           i18n: {
             default: val("ai_lang_default") || "zh",
             enabled: enabledLangs,
@@ -4771,6 +5008,10 @@
             enabled: !!(adsEnabledEl && adsEnabledEl.checked),
             rotate: !!(adsRotateEl && adsRotateEl.checked),
             videos: adsVideos,
+          },
+          grid: {
+            guest: readAiGridFromDom("aiGridGuestList"),
+            resident: readAiGridFromDom("aiGridResidentList"),
           },
         };
         setBusy(true);

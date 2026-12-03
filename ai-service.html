@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>QAi生活網 · 社區AI客服系統（互動示範）</title>
+<title>QAi生活網 · 社區AI客服系統</title>
 <style>
   :root{
     --red:#c81910; --red-2:#e34336;
@@ -86,6 +86,9 @@
   .note{align-self:center; font-size:11.5px; color:var(--ink-3); background:rgba(255,255,255,.05); border:1px solid var(--line); padding:4px 12px; border-radius:999px; text-align:center}
   .row{display:flex; gap:9px; align-items:flex-end; max-width:92%}
   .row.me{align-self:flex-end; flex-direction:row-reverse}
+  .bub-avatar{flex:0 0 auto; align-self:flex-start; width:22px; height:22px; border-radius:50%; object-fit:cover;
+    background:#111; border:1px solid var(--red-2); display:block}
+  .row.me .bub-avatar{border-color:#9ca3af}   /* 使用者（訪客）訊息：灰色外框 */
   .bub{padding:11px 14px; border-radius:16px; font-size:14.2px; line-height:1.68; overflow-wrap:anywhere;
     background:var(--panel-2); border:1px solid var(--line); border-bottom-left-radius:6px}
   .row.me .bub{background:linear-gradient(180deg,var(--red-2),var(--red)); border-color:transparent; border-bottom-left-radius:16px; border-bottom-right-radius:6px; color:#fff}
@@ -103,6 +106,8 @@
 
   .chips{flex:0 0 auto; display:flex; gap:8px; overflow-x:auto; padding:8px 14px 0; min-width:0}
   .chips::-webkit-scrollbar{height:0}
+  /* 喚醒畫面對話方塊：隱藏選項列（服務改由九宮格呈現） */
+  #gcChips{display:none !important}
   .chip{border:1px solid var(--line-2); background:var(--panel-2); color:var(--ink-2); border-radius:999px; padding:6px 12px; font-size:12.5px; font-weight:800; white-space:nowrap; cursor:pointer; transition:.16s}
   .chip:hover{border-color:var(--red); color:#fff}
 
@@ -225,25 +230,81 @@
   #gateInner > .gate-roles .gate-role-btn.vis{background:linear-gradient(180deg,#ffc53d,#ffb703)}
   #gateInner > .gate-roles .gate-role-btn.res{background:linear-gradient(180deg,#e34336,#c81910)}
   #gateInner > .gate-roles.show .gate-role-btn{opacity:1; transform:translateX(0)}
+  /* 住戶 QR 掃描預覽頁：按下「住戶」後，先顯示鏡頭掃描頁；掃描本人 QR code 完成身分確認 */
+  #gateInner > .gate-qr{position:fixed; inset:0; z-index:29; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:20px; padding:40px 20px 120px;
+    background:rgba(6,8,12,.86); opacity:0; pointer-events:none; transition:opacity .35s ease}
+  #gateInner > .gate-qr.show{opacity:1; pointer-events:auto}
+  #gateInner > .gate-qr .gq-title{font-size:40px; font-weight:900; letter-spacing:.04em; color:#fff}
+  #gateInner > .gate-qr .gq-sub{font-size:20px; color:#fff; line-height:1.7; white-space:nowrap}
+  #gateInner > .gate-qr .gq-stage{position:relative; width:min(440px,74vw); aspect-ratio:1/1;
+    border-radius:22px; overflow:hidden; background:#000; border:2px solid var(--line-2);
+    box-shadow:0 24px 60px rgba(0,0,0,.6)}
+  #gateInner > .gate-qr .gq-stage video{width:100%; height:100%; object-fit:cover; display:block}
+  #gateInner > .gate-qr .gq-frame{position:absolute; inset:12%; border:4px solid rgba(255,255,255,.88);
+    border-radius:16px; box-shadow:0 0 0 9999px rgba(0,0,0,.32); pointer-events:none}
+  #gateInner > .gate-qr .gq-status{position:absolute; left:0; right:0; bottom:0; padding:10px 14px;
+    font-size:18px; font-weight:900; color:#fff; background:rgba(0,0,0,.58); text-align:center}
+  #gateInner > .gate-qr .gq-status.error{background:rgba(200,25,16,.88)}
+  #gateInner > .gate-qr .gq-hint{font-size:18px; color:#fff; text-align:center}
+  #gateInner > .gate-qr .gq-back{border:0; background:#b3b9c5; color:#fff; height:64px; padding:0 44px;
+    border-radius:16px; font-family:inherit; font-size:24px; font-weight:900; cursor:pointer; -webkit-tap-highlight-color:transparent}
+  #gateInner > .gate-qr .gq-back:hover{background:#a6adba}
   /* 喚醒畫面：AI 對話方塊（選定身分後，由瀏覽器右上方外垂直飛入，靠上對齊右側） */
   #gateInner > .gate-chat-wrap{position:fixed; right:2%; top:2%; width:min(520px,94vw); z-index:25;
     display:flex; flex-direction:column; gap:14px;
     opacity:0; transform:translateY(calc(-100% - 4vh)); pointer-events:none;
     transition:transform .9s cubic-bezier(.22,.85,.25,1), opacity .55s ease}
   #gateInner > .gate-chat-wrap.show{opacity:1; transform:translateY(0); pointer-events:auto}
-  #gateInner > .gate-chat-wrap > .gate-chat{position:relative; width:100%; height:min(600px,92vw);
+  /* 對話方塊高度隨視窗高度自適應：扣除 24px 上緣留白 + 80px 底部黑色橫條 + 14px（對話方塊與按鈕間距）
+     + 78px 離開按鈕 + 14px（按鈕與底部黑色橫條間距，共 210px），確保不與底部黑色橫條重疊；
+     離開按鈕高度固定不變，其上下間距皆為 14px。 */
+  #gateInner > .gate-chat-wrap > .gate-chat{position:relative; width:100%;
+    height:min(600px, 92vw, calc(100vh - 210px));
     display:flex; flex-direction:column; overflow:hidden; border-radius:18px; border:1px solid var(--line-2);
     background:linear-gradient(180deg,#101319,#0d0f14); box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  /* 行動瀏覽器動態視窗高度（避免網址列／工具列造成高度誤差） */
+  @supports (height:100dvh){
+    #gateInner > .gate-chat-wrap > .gate-chat{height:min(600px, 92vw, calc(100dvh - 210px))}
+  }
   #gateInner > .gate-chat-wrap .gc-head{flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:12px 16px;
     background:linear-gradient(180deg,#1a1e28,#141822); border-bottom:1px solid var(--line)}
   #gateInner > .gate-chat-wrap .gc-name{font-weight:900; font-size:22px; color:var(--red-2)}
   #gateInner > .gate-chat-wrap .gc-role{font-size:22px; color:#fff; font-weight:900; letter-spacing:.04em; margin-left:auto; text-align:right}
-  /* 離開按鈕：與對話方塊同寬、紅底白字 */
-  #gateInner > .gate-chat-wrap > .gate-leave{width:100%; height:78px; border:0; border-radius:18px;
-    background:linear-gradient(180deg,#e34336,#c81910); color:#fff; font-family:inherit; font-size:40px;
-    font-weight:900; letter-spacing:.1em; cursor:pointer; box-shadow:0 18px 44px rgba(0,0,0,.45);
-    -webkit-tap-highlight-color:transparent; transition:filter .16s}
-  #gateInner > .gate-chat-wrap > .gate-leave:hover{filter:brightness(1.06)}
+  #gateInner > .gate-chat-wrap .gc-avatar{flex:0 0 auto; width:22px; height:22px; border-radius:50%; object-fit:cover;
+    border:1px solid transparent; background:#111; display:block}
+  #gateInner > .gate-chat-wrap .gc-avatar-ai{border-color:var(--red-2)}      /* 西北語薇：紅色外框 */
+  #gateInner > .gate-chat-wrap .gc-avatar-user{border-color:#9ca3af}         /* 訪客：灰色外框 */
+  /* 離開 / 功能按鈕：與對話方塊同寬、各佔一半（左紅「離開」、右綠「按鈕」），總高度 78px 不變 */
+  #gateInner > .gate-chat-wrap > .gate-actions{display:flex; gap:14px; width:100%}
+  #gateInner > .gate-chat-wrap > .gate-actions > .gate-btn{flex:1 1 0; min-width:0; height:78px; border:0; border-radius:18px;
+    color:#fff; font-family:inherit; font-size:40px; font-weight:900; letter-spacing:.1em; cursor:pointer;
+    box-shadow:0 18px 44px rgba(0,0,0,.45); -webkit-tap-highlight-color:transparent; transition:filter .16s}
+  #gateInner > .gate-chat-wrap > .gate-actions > .gate-btn:hover{filter:brightness(1.06)}
+  #gateInner > .gate-chat-wrap > .gate-actions > .gate-leave{background:linear-gradient(180deg,#e34336,#c81910)}
+  #gateInner > .gate-chat-wrap > .gate-actions > .gate-action{background:linear-gradient(180deg,#34d27b,#1f9d55)}
+  #gateInner > .gate-chat-wrap > .gate-actions > .gate-action.is-voice{background:linear-gradient(180deg,#ffa726,#ef6c00)}
+  /* 服務九宮格：按下「按鈕」→ 對話內容淡出，九宮格（3×3 平均分配）淡入 */
+  #gateInner > .gate-chat-wrap .gc-grid{position:absolute; inset:0; z-index:3; display:grid;
+    grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); gap:12px; padding:16px;
+    background:linear-gradient(180deg,#101319,#0d0f14); overflow-y:auto;
+    opacity:0; pointer-events:none; transition:opacity .3s ease}
+  #gateInner > .gate-chat-wrap > .gate-chat.grid-on .gc-grid{opacity:1; pointer-events:auto; transition-delay:.3s}
+  #gateInner > .gate-chat-wrap .gc-grid .gcell{display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:8px; min-width:0; min-height:0; padding:8px; border:1px solid var(--line-2); border-radius:14px;
+    background:var(--panel-2); color:var(--ink); font-family:inherit; font-size:17px; font-weight:900;
+    text-align:center; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:.16s}
+  #gateInner > .gate-chat-wrap .gc-grid .gcell:hover{border-color:var(--red); background:#262c3b; color:#fff}
+  #gateInner > .gate-chat-wrap .gc-grid .gcell .ic{font-size:32px; line-height:1}
+  #gateInner > .gate-chat-wrap .gc-grid .gcell .ic svg{width:34px; height:34px; display:block; color:#fff}
+  #gateInner > .gate-chat-wrap > .gate-chat > .gc-head,
+  #gateInner > .gate-chat-wrap > .gate-chat > .msgs,
+  #gateInner > .gate-chat-wrap > .gate-chat > .chips,
+  #gateInner > .gate-chat-wrap > .gate-chat > .composer{transition:opacity .3s ease}
+  #gateInner > .gate-chat-wrap > .gate-chat.grid-on > .gc-head,
+  #gateInner > .gate-chat-wrap > .gate-chat.grid-on > .msgs,
+  #gateInner > .gate-chat-wrap > .gate-chat.grid-on > .chips,
+  #gateInner > .gate-chat-wrap > .gate-chat.grid-on > .composer{opacity:0; pointer-events:none}
   /* 喚醒畫面 AI 對話方塊：訊息、選項、輸入框字體皆為 18px */
   #gateInner > .gate-chat-wrap .msgs,
   #gateInner > .gate-chat-wrap .bub,
@@ -301,11 +362,37 @@
   .cfg-status.readonly .dot,.cfg-status.locked .dot{background:#ffb703}
   .cfg-status.offline .dot{background:var(--red-2)}
 
+  /* ---------- 存取權限檢查（僅「系統管理員」「社區」角色可瀏覽） ---------- */
+  html.nw-access-pending body{visibility:hidden}
+  #accessGateMask{position:fixed; inset:0; z-index:2147483600; display:flex; align-items:center; justify-content:center;
+    background:#0d0f14; color:#e7e9ee; font-weight:900; letter-spacing:.02em}
+  #accessGateMask .agm-box{display:flex; align-items:center; gap:14px; font-size:18px}
+  #accessGateMask .agm-spin{width:26px; height:26px; border-radius:50%; border:3px solid rgba(255,255,255,.22);
+    border-top-color:var(--red-2); animation:agmSpin .9s linear infinite}
+  @keyframes agmSpin{to{transform:rotate(360deg)}}
+
   @media (max-width:400px){
     .brand .st{display:none}
   }
   @media print{ body{height:auto;overflow:visible} .app{display:block} }
 </style>
+<script>
+  /* 存取權限檢查：先遮蔽畫面，避免未授權內容先行顯示（驗證完成前不渲染） */
+  (function () {
+    try { document.documentElement.classList.add("nw-access-pending"); } catch (e) {}
+    document.addEventListener("DOMContentLoaded", function () {
+      try {
+        if (document.getElementById("accessGateMask")) return;
+        var mask = document.createElement("div");
+        mask.id = "accessGateMask";
+        mask.setAttribute("role", "status");
+        mask.setAttribute("aria-live", "polite");
+        mask.innerHTML = '<div class="agm-box"><span class="agm-spin"></span><span>正在驗證身分…</span></div>';
+        document.documentElement.appendChild(mask);
+      } catch (e) {}
+    });
+  })();
+</script>
 </head>
 <body>
 
@@ -340,9 +427,7 @@
   </section>
 
   <section class="chat" aria-label="AI 客服對話">
-    <div class="msgs" id="msgs" aria-live="polite">
-      <div class="note" data-i18n="chat.note">示範介面 · 服務項目由 Firestore 雲端設定，回覆內容為示意</div>
-    </div>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
     <div class="chips" id="chips"></div>
     <div class="composer">
       <button type="button" class="mic" id="btnMic" data-i18n-title="chat.mic" title="語音輸入" aria-label="語音輸入">
@@ -388,6 +473,17 @@
       <button type="button" class="gate-role-btn vis" id="btnVisitor" data-i18n="gate.visitor">訪客</button>
       <button type="button" class="gate-role-btn res" id="btnResident" data-i18n="gate.resident">住戶</button>
     </div>
+    <div class="gate-qr" id="gateQr" aria-hidden="true">
+      <div class="gq-title" data-i18n="qr.title">請掃描住戶 QR Code</div>
+      <div class="gq-sub" data-i18n="qr.sub">請於社區前台（住戶端）「個人資料」中出示您的 QR Code，對準鏡頭即可完成身分確認。</div>
+      <div class="gq-stage">
+        <video id="gqVideo" muted playsinline autoplay></video>
+        <div class="gq-frame" aria-hidden="true"></div>
+        <div class="gq-status" id="gqStatus" hidden></div>
+      </div>
+      <div class="gq-hint" id="gqHint" data-i18n="qr.hint">將 QR Code 對準框線，系統會自動辨識</div>
+      <button type="button" class="gq-back" id="gqBack" data-i18n="qr.back">返回</button>
+    </div>
     <div class="gate-bottom" id="gateBottom">
       <button type="button" class="gate-back" id="gateBack" data-i18n="gate.back">返回待機畫面</button>
       <div class="i18n-host" id="langGate"></div>
@@ -395,8 +491,10 @@
     <div class="gate-chat-wrap" id="gateChatWrap">
     <div class="gate-chat" id="gateChat">
       <div class="gc-head">
+        <img class="gc-avatar gc-avatar-ai" src="photo/p01.png" alt="" aria-hidden="true" />
         <span class="gc-name" id="gcName">西北語薇</span>
         <span class="gc-role" id="gcRole"></span>
+        <img class="gc-avatar gc-avatar-user" src="photo/p02.png" alt="" aria-hidden="true" />
       </div>
       <div class="msgs" id="gcMsgs" aria-live="polite"></div>
       <div class="chips" id="gcChips"></div>
@@ -407,8 +505,12 @@
         </button>
       </div>
       <div id="gcTiles" hidden></div>
+      <div class="gc-grid" id="gcGrid" aria-hidden="true"></div>
     </div>
-      <button type="button" class="gate-leave" id="gateLeave" data-i18n="gate.leave">離開</button>
+      <div class="gate-actions">
+        <button type="button" class="gate-btn gate-leave" id="gateLeave" data-i18n="gate.leave">離開</button>
+        <button type="button" class="gate-btn gate-action" id="gateAction" data-i18n="gate.action">按鈕</button>
+      </div>
     </div>
   </div>
 </div>
@@ -494,7 +596,6 @@
       "hdr.speakTitle":"Toggle reading AI replies aloud",
       "ai.role":"AI Concierge · Voice assistant · Senior-friendly",
       "stage.hint":"Tap a service tile, or type your question below",
-      "chat.note":"Demo interface · Services are configured in Firestore; replies are illustrative",
       "chat.mic":"Voice input","chat.send":"Send","chat.inputPh":"Type your question, e.g. Has my parcel arrived?",
       "sb.sub":"AI Smart Concierge",
       "sb.hint":"Tap anywhere, or say <kbd>\"XiBei Yuwei\"</kbd> to wake me",
@@ -511,7 +612,18 @@
       "gate.visTag":"Visitor · No verification","gate.visTitle":"I am a visitor",
       "gate.visDesc":"Visitor registration, directions, public notices and community information, <strong>without personal data</strong>.",
       "gate.visBtn":"Enter as visitor","gate.back":"Back to standby",
-      "gate.visitor":"Visitor","gate.resident":"Resident","gate.leave":"Leave",
+      "gate.visitor":"Visitor","gate.resident":"Resident","gate.leave":"Leave","gate.action":"Button","gate.voice":"Voice",
+      "gate.logout":"Sign out",
+      "qr.title":"Scan your resident QR Code",
+      "qr.sub":"Open “My Profile” in your community resident app and show your QR Code; point it at the camera to verify your identity.",
+      "qr.hint":"Point the QR Code inside the frame and it will be recognized automatically",
+      "qr.invalid":"Not recognized. Please make sure it is this community's resident QR Code.",
+      "qr.otherComm":"This QR Code does not belong to this community.",
+      "qr.confirmed":"Resident identity confirmed",
+      "qr.cameraFail":"Unable to open the camera. Please allow camera access and try again.",
+      "qr.unsupported":"QR Code scanning is not supported in this browser.",
+      "qr.welcome":"Welcome, resident {unit}. How may I help you?",
+      "qr.back":"Back",
       "cfg.title":"AI Concierge · Service settings",
       "cfg.subPre":"This setting applies only to","cfg.subPost":". Each community is accessed via its own URL, and service items are configured separately.",
       "cfg.apply":"Done",
@@ -521,8 +633,8 @@
       "cfg.st.locked":"Local cache · Cloud sync requires community admin sign-in","cfg.st.offline":"Offline mode · Using local settings",
       "msg.noId":"Identity not verified","msg.preparing":"Preparing for you…",
       "msg.roleResident":"Resident · ","msg.roleVisitor":"Visitor · ",
-      "greet.resident":"Resident identity confirmed ({comm}). I am XiBei Yuwei. I can help with parcels, payments, facility bookings, meter readings, calling the management office, plus notices and weather.",
-      "greet.visitor":"You are using this as a visitor ({comm}). I am XiBei Yuwei. I can help with visitor registration, directions, public notices and community information.",
+      "greet.resident":"Your resident identity has been confirmed ({unit} resident). I am XiBei Yuwei. I am glad to serve you. You can simply tell me what you need, or tap a button.",
+      "greet.visitor":"You are currently using the service as a visitor. I am XiBei Yuwei. I am glad to serve you. You can simply tell me what you need, or tap a button.",
       "fb.resident":"If none of the above fits, you can also say \"talk to a human\" and I will transfer you and create a ticket.",
       "fb.visitor":"If you are a resident, please switch to the resident role before inquiring; for other questions I can forward them to the management office.",
       "svc.visitor.label":"Visitor registration",
@@ -532,41 +644,58 @@
       "svc.guide.reply":"Please tell me which unit you are visiting, and I will guide you to the building and route, and remind you of visitor rules (access control, no smoking, temporary parking).",
       "svc.guide.action":"View visitor guidelines",
       "svc.bulletin.label":"Notices",
-      "svc.bulletin.reply":"Public notices (3):<br>1. <b>[Water outage]</b> 11/30 09:00–17:00 rooftop tank cleaning<br>2. [Owners meeting] 12/05 19:30 at the lounge<br>3. [Garbage truck] Wed & Sun 19:40 at the community gate.",
+      "svc.bulletin.reply":"Let me look up the latest community notices for you.",
       "svc.bulletin.action":"View all notices",
       "svc.community.label":"Community info",
-      "svc.community.reply":"Common community info:<br>・Garbage truck: Wed & Sun 19:40 at the gate<br>・Recycling: Sun 19:40<br>・Management office: 02-1234-5678 (09:00–21:00)",
+      "svc.community.reply":"For community info (garbage truck times, recycling, opening hours, community rules, etc.), please contact the management office or check the community notices.",
       "svc.nearby.label":"Nearby",
       "svc.nearby.reply":"I will find nearby places and open a map search using your current location. You can also tell me what you are looking for (e.g. \"pharmacy\").",
       "svc.nearby.action":"Open map",
       "svc.weather.label":"Weather & time",
-      "svc.weather.reply":"Current time: 3:24 PM (Wednesday).<br>Today is cloudy, 22–28°C, 20% chance of rain; brief showers tomorrow, bring an umbrella.",
+      "svc.weather.reply":"I will show you the current date and time.",
       "svc.sos.label":"Emergency",
-      "svc.sos.reply":"<b>Emergency alert activated</b>: the management office has been notified.<br>If in immediate danger, call <b>119</b> (fire/ambulance) or <b>110</b> (police).",
-      "svc.sos.action":"Open care & rescue",
+      "svc.sos.reply":"If it is an immediate danger, please call <b>119</b> (fire/ambulance) or <b>110</b> (police).<br>You can also reach the management office via the intercom.",
+      "svc.sos.action":"Contact management office",
       "svc.parcel.label":"Parcels",
-      "svc.parcel.reply":"You have <b>2 parcels waiting</b>:<br>・Black Cat courier (arrived today 10:24)<br>・Registered mail (arrived yesterday 15:10)<br>Pick-up: management office 1F counter, 09:00–21:00.",
+      "svc.parcel.reply":"Let me check your parcels waiting to be collected.",
       "svc.parcel.action":"Open parcel tracking",
       "svc.fee.label":"Payments",
-      "svc.fee.reply":"Your current charges:<br>・Management fee: $1,850 (paid, 11/05)<br>・Water: $420 (<b>unpaid</b>, due 12/10)<br>・Electricity: $1,260 (unpaid, due 12/10)<br>Tap below to open the bill.",
+      "svc.fee.reply":"Let me check your outstanding payments.",
       "svc.fee.action":"Open payment notice",
       "svc.myunit.label":"My unit",
-      "svc.myunit.reply":"Your current session:<br>・Community: {comm}<br>・Unit: {unit}<br>・Resident: Mr. Wang",
+      "svc.myunit.reply":"Your current session:<br>・Community: {comm}<br>・Unit: {unit}",
       "svc.facility.label":"Facility booking",
-      "svc.facility.reply":"Bookable facilities:<br>・Gym (08:00–22:00)<br>・KTV lounge (10:00–21:00)<br>・Meeting room (09:00–21:00)<br>Which one would you like? I can take you to the form.",
+      "svc.facility.reply":"Please choose the facility you want to book and enter the date and time slot. I can take you to the booking form.",
       "svc.facility.action":"Go to facility booking",
       "svc.parking.label":"Parking spaces",
-      "svc.parking.reply":"There are <b>3 spaces available</b> (B1 flat spaces). Shall I open parking management to view and apply?",
+      "svc.parking.reply":"I will open parking management where you can view the community spaces and apply to rent one.",
       "svc.parking.action":"Go to parking management",
       "svc.meter.label":"Meter reading",
       "svc.meter.reply":"I will help with the meter reading. Enter the electricity, water and gas readings in order; submitting updates your record in real time.",
       "svc.meter.action":"Go to meter reading",
       "svc.repair.label":"Cleaning & repair",
-      "svc.repair.reply":"Briefly describe the issue (e.g. elevator door stuck on 3F). You can attach a photo; I will create a report and give you a case number, and the management office will handle it soon.",
+      "svc.repair.reply":"Briefly describe the issue (e.g. elevator door stuck). You can attach a photo; I will create a report and give you a case number, and the management office will handle it soon.",
       "svc.repair.action":"Go to cleaning report",
       "svc.intercom.label":"Call management",
-      "svc.intercom.reply":"Connecting you to the management office. It is currently off-duty; if no one answers, I can leave a voicemail and create a ticket, and they will reply first thing after hours.",
+      "svc.intercom.reply":"I will connect you to the management office. If no one answers, I can create a ticket and the management office will reply as soon as possible.",
       "svc.intercom.action":"Start intercom",
+      "svc.weather.now":"Current time: {time} ({wd}).",
+      "dyn.date.wrap":" ({d})",
+      "dyn.parcel.time":" (arrived {d})",
+      "dyn.fee.dl":" (due {d})",
+      "dyn.bulletin.head":"Latest community notices:",
+      "dyn.bulletin.item":"・<b>{title}</b>{date}",
+      "dyn.bulletin.none":"There are no public notices at the moment.",
+      "dyn.bulletin.untitled":"Notice",
+      "dyn.parcel.head":"You have <b>{n}</b> parcel(s) waiting for collection:",
+      "dyn.parcel.item":"・{company}{time}",
+      "dyn.parcel.item2":"Parcel",
+      "dyn.parcel.none":"You have no parcels waiting for collection.",
+      "dyn.fee.head":"You have outstanding payments totaling <b>{sum}</b> TWD:",
+      "dyn.fee.item":"・Due <b>{amt}</b> TWD{deadline}",
+      "dyn.fee.none":"You have no outstanding payments.",
+      "dyn.offline":"Real-time data is currently unavailable. Please try again later or contact the management office.",
+      "grid.visitor":"Visitor registration","grid.parking":"Parking","grid.transport":"Transport info","grid.weather":"Weather & time","grid.life":"Life services","grid.duty":"On-duty staff","grid.parcel":"Parcels & mail","grid.bulletin":"Notices","grid.facility":"Facility booking","grid.sos":"Care & rescue",
       "msg.needId":"Please verify your identity first so I can provide the right services.",
       "msg.notOffered":"“{x}” is not offered in <b>{comm}</b>.<br>If you need it, I can forward it to the management office.",
       "msg.residentOnly":"“{x}” is a <b>residents-only service</b> (involves personal data) and requires resident verification.<br>If you are a resident, please verify first.",
@@ -575,7 +704,6 @@
       "msg.confirmId":"Verify identity","msg.switchResident":"Switch to resident","msg.switchResidentVerify":"Switch to resident and verify",
       "msg.findHuman":"Talk to a human (create ticket)",
       "msg.ticket":"I have created a ticket for you; the management office will reply first thing after hours.",
-      "msg.demoOpen":"Demo: will open “{x}” ({p})",
       "msg.speechFail":"Voice input failed, please type instead.",
       "msg.speechAsk":"Please say your question…",
       "msg.noSpeech":"This browser does not support voice input; please type instead.",
@@ -595,7 +723,6 @@
       "hdr.speakTitle":"AI返信の読み上げ切替",
       "ai.role":"AIコンシェルジュ・音声アシスタント・高齢者にやさしい",
       "stage.hint":"サービスをタップ、または下に質問を入力",
-      "chat.note":"デモ画面 · サービス項目はFirestoreで設定、返信内容はイメージです",
       "chat.mic":"音声入力","chat.send":"送信","chat.inputPh":"質問を入力（例：荷物は届きましたか？）",
       "sb.sub":"AIスマートコンシェルジュ",
       "sb.hint":"画面のどこかをタップ、または<kbd>「西北語薇」</kbd>と話しかけてください",
@@ -612,7 +739,18 @@
       "gate.visTag":"ビジター・認証不要","gate.visTitle":"私はビジターです",
       "gate.visDesc":"ビジター登録・行き先案内・公開お知らせ・コミュニティ情報を提供します（<strong>個人情報は含みません</strong>）。",
       "gate.visBtn":"ビジターとして入る","gate.back":"待機画面に戻る",
-      "gate.visitor":"ビジター","gate.resident":"住民","gate.leave":"退出",
+      "gate.visitor":"ビジター","gate.resident":"住民","gate.leave":"退出","gate.action":"ボタン","gate.voice":"音声",
+      "gate.logout":"ログアウト",
+      "qr.title":"住民QRコードをスキャンしてください",
+      "qr.sub":"コミュニティ住民用アプリの「個人情報」からQRコードを表示し、カメラにかざすと本人確認が完了します。",
+      "qr.hint":"QRコードを枠内に合わせると自動で読み取ります",
+      "qr.invalid":"読み取れません。このコミュニティの住民QRコードかご確認ください。",
+      "qr.otherComm":"このQRコードは本コミュニティのものではありません。",
+      "qr.confirmed":"住民身分を確認しました",
+      "qr.cameraFail":"カメラを起動できません。カメラの利用を許可してから再度お試しください。",
+      "qr.unsupported":"このブラウザはQRコードスキャンに対応していません。",
+      "qr.welcome":"ようこそ、{unit} 住民の方。どのようなご用件でしょうか？",
+      "qr.back":"戻る",
       "cfg.title":"AIコンシェルジュ・サービス項目設定",
       "cfg.subPre":"この設定は次のコミュニティのみに適用されます：","cfg.subPost":"。各コミュニティはそれぞれのURLページから入り、サービス項目は個別に設定されます。",
       "cfg.apply":"設定を完了",
@@ -622,8 +760,8 @@
       "cfg.st.locked":"ローカル保存・クラウド同期にはコミュニティ管理者のログインが必要","cfg.st.offline":"オフラインモード・ローカル設定を使用",
       "msg.noId":"身分未確認","msg.preparing":"ご準備中…",
       "msg.roleResident":"住民・","msg.roleVisitor":"ビジター・",
-      "greet.resident":"住民身分を確認しました（{comm}）。西北語薇です。荷物・支払い・共用施設予約・検針・管理センターへの連絡、掲示や天気もご案内できます。",
-      "greet.visitor":"ビジターとしてご利用中です（{comm}）。西北語薇です。ビジター登録・行き先案内・公開お知らせ・コミュニティ情報をご案内できます。",
+      "greet.resident":"住民身分を確認しました（{unit}住民）。西北語薇です。ご利用いただきありがとうございます。ご要望をそのままお伝えいただくか、ボタンをタップしてください。",
+      "greet.visitor":"現在はビジター身分でご利用中です。西北語薇です。ご利用いただきありがとうございます。ご要望をそのままお伝えいただくか、ボタンをタップしてください。",
       "fb.resident":"上記に当てはまらない場合は「担当者につないで」と言っていただければ、取り次ぎとチケット作成を行います。",
       "fb.visitor":"住民の方は住民身分に切り替えてからお問い合わせください。その他のご質問は管理センターへお取り次ぎします。",
       "svc.visitor.label":"ビジター登録",
@@ -633,41 +771,58 @@
       "svc.guide.reply":"訪問先の部屋を教えてください。棟とルートをご案内し、ビジターの注意事項（入退館、禁煙、一時駐車）もお知らせします。",
       "svc.guide.action":"ビジター案内を見る",
       "svc.bulletin.label":"お知らせ",
-      "svc.bulletin.reply":"公開お知らせ（3件）：<br>1. <b>【断水のお知らせ】</b>11/30 09:00–17:00 屋上水槽の清掃<br>2. 【総会】12/05 19:30 ラウンジにて<br>3. 【ごみ収集車】水・日 19:40 コミュニティ正門。",
+      "svc.bulletin.reply":"このコミュニティの最新お知らせを照会します。",
       "svc.bulletin.action":"すべてのお知らせを見る",
       "svc.community.label":"コミュニティ情報",
-      "svc.community.reply":"コミュニティのよく使う情報：<br>・ごみ収集車：水・日 19:40 正門<br>・資源回収：日 19:40<br>・管理センター：02-1234-5678（09:00–21:00）",
+      "svc.community.reply":"コミュニティの情報（ごみ収集車の時間、資源回収、開館時間、コミュニティ規定など）は管理センターにお問い合わせいただくか、お知らせをご確認ください。",
       "svc.nearby.label":"周辺情報",
       "svc.nearby.reply":"近くのお店を探し、現在地で地図検索を開きます。「薬局」など探したいものを教えてください。",
       "svc.nearby.action":"地図を開く",
       "svc.weather.label":"天気・時刻",
-      "svc.weather.reply":"現在時刻：午後3:24（水曜日）。<br>今日は曇り、22〜28度、降水確率20%。明日は一時的な雨、傘をお忘れなく。",
+      "svc.weather.reply":"現在の日付と時刻を表示します。",
       "svc.sos.label":"緊急通報",
-      "svc.sos.reply":"<b>緊急通報を開始しました</b>：管理センターに通知しました。<br>差し迫った危険がある場合は <b>119</b>（消防・救急）または <b>110</b>（警察）へ。",
-      "svc.sos.action":"見守り救援を開く",
+      "svc.sos.reply":"差し迫った危険がある場合は、直接 <b>119</b>（消防・救急）または <b>110</b>（警察）へお電話ください。<br>インターホンで管理センターに連絡することもできます。",
+      "svc.sos.action":"管理センターに連絡",
       "svc.parcel.label":"荷物照会",
-      "svc.parcel.reply":"現在 <b>2件のお荷物</b> をお預かりしています：<br>・宅配便（本日 10:24 到着）<br>・書留（昨日 15:10 到着）<br>受取場所：管理センター1階カウンター 09:00–21:00。",
+      "svc.parcel.reply":"お受け取り待ちのお荷物を照会します。",
       "svc.parcel.action":"荷物照会を開く",
       "svc.fee.label":"支払い照会",
-      "svc.fee.reply":"今期の費用：<br>・管理費：$1,850（支払済 11/05）<br>・水道：$420（<b>未払い</b> 期限 12/10）<br>・電気：$1,260（未払い 期限 12/10）<br>下のボタンで請求書を開けます。",
+      "svc.fee.reply":"未払いの費用を照会します。",
       "svc.fee.action":"支払い通知を開く",
       "svc.myunit.label":"部屋番号の確認",
-      "svc.myunit.reply":"現在ログイン中の情報：<br>・コミュニティ：{comm}<br>・部屋番号：{unit}<br>・住人：王さん",
+      "svc.myunit.reply":"現在ログイン中の情報：<br>・コミュニティ：{comm}<br>・部屋番号：{unit}",
       "svc.facility.label":"共用施設予約",
-      "svc.facility.reply":"予約可能な共用施設：<br>・ジム（08:00–22:00）<br>・KTVラウンジ（10:00–21:00）<br>・会議室（09:00–21:00）<br>どれを予約しますか？入力画面へご案内します。",
+      "svc.facility.reply":"予約したい共用施設を選び、日付と時間帯を入力してください。予約フォームへご案内します。",
       "svc.facility.action":"共用施設予約へ",
       "svc.parking.label":"駐車場照会",
-      "svc.parking.reply":"現在 <b>3台分の駐車区画</b> が利用可能です（B1平置き）。駐車場管理を開いて確認・申込をしますか？",
+      "svc.parking.reply":"駐車場管理を開きます。コミュニティの駐車区画を確認し、賃貸を申し込めます。",
       "svc.parking.action":"駐車場管理へ",
       "svc.meter.label":"検針申告",
       "svc.meter.reply":"検針申告をお手伝いします。電気・水道・ガスのメーターを順に入力してください。送信すると申告記録が即時更新されます。",
       "svc.meter.action":"検針申告へ",
       "svc.repair.label":"清掃・修理通報",
-      "svc.repair.reply":"状況を簡単にご説明ください（例：3階のエレベーター扉が詰まる）。写真も添付できます。通報票を作成し受付番号をお知らせします。管理センターが速やかに対応します。",
+      "svc.repair.reply":"状況を簡単にご説明ください（例：エレベーターの扉が詰まる）。写真も添付できます。通報票を作成し受付番号をお知らせします。管理センターが速やかに対応します。",
       "svc.repair.action":"清掃通報へ",
       "svc.intercom.label":"管理センターに連絡",
-      "svc.intercom.reply":"管理センターにおつなぎします。現在は非番時間です。応答がない場合は、伝言を残してチケットを作成でき、担当者が勤務開始後に優先して対応します。",
+      "svc.intercom.reply":"管理センターにおつなぎします。応答がない場合はチケットを作成でき、管理センターが速やかに返信します。",
       "svc.intercom.action":"インターホンを開始",
+      "svc.weather.now":"現在時刻：{time}（{wd}）。",
+      "dyn.date.wrap":"（{d}）",
+      "dyn.parcel.time":"（{d} 到着）",
+      "dyn.fee.dl":"（期限 {d}）",
+      "dyn.bulletin.head":"最新のお知らせ：",
+      "dyn.bulletin.item":"・<b>{title}</b>{date}",
+      "dyn.bulletin.none":"現在、公開お知らせはありません。",
+      "dyn.bulletin.untitled":"お知らせ",
+      "dyn.parcel.head":"お受け取り待ちのお荷物が <b>{n}</b> 件あります：",
+      "dyn.parcel.item":"・{company}{time}",
+      "dyn.parcel.item2":"お荷物",
+      "dyn.parcel.none":"お受け取り待ちのお荷物はありません。",
+      "dyn.fee.head":"未払い費用の合計は <b>{sum}</b> 元です：",
+      "dyn.fee.item":"・お支払い <b>{amt}</b> 元{deadline}",
+      "dyn.fee.none":"未払いの費用はありません。",
+      "dyn.offline":"現在リアルタイムデータを取得できません。後でもう一度お試しいただくか、管理センターへお問い合わせください。",
+      "grid.visitor":"ビジター登録","grid.parking":"駐車場照会","grid.transport":"交通案内","grid.weather":"天気・時刻","grid.life":"生活サービス","grid.duty":"当番スタッフ","grid.parcel":"荷物・郵便","grid.bulletin":"お知らせ","grid.facility":"施設予約","grid.sos":"見守り救援",
       "msg.needId":"対応するサービスをご案内するため、まず身分をご確認ください。",
       "msg.notOffered":"「{x}」は <b>{comm}</b> では提供されていません。<br>ご希望であれば管理センターへ取り次ぎます。",
       "msg.residentOnly":"「{x}」は<b>住民専用サービス</b>（個人情報を含む）で、住民認証が必要です。<br>住民の方は認証をお願いします。",
@@ -676,7 +831,6 @@
       "msg.confirmId":"身分を確認","msg.switchResident":"住民に切り替え","msg.switchResidentVerify":"住民に切り替えて認証",
       "msg.findHuman":"担当者につなぐ（チケット作成）",
       "msg.ticket":"チケットを作成しました。管理センターが勤務開始後に優先して返信します。",
-      "msg.demoOpen":"デモ：「{x}」（{p}）を開きます",
       "msg.speechFail":"音声入力に失敗しました。文字入力をご利用ください。",
       "msg.speechAsk":"ご質問をどうぞ…",
       "msg.noSpeech":"このブラウザは音声入力に対応していません。文字入力をご利用ください。",
@@ -696,7 +850,6 @@
       "hdr.speakTitle":"AI 답변 읽어주기 전환",
       "ai.role":"AI 컨시어지 · 음성 비서 · 어르신 친화",
       "stage.hint":"서비스 타일을 누르거나 아래에 질문을 입력하세요",
-      "chat.note":"데모 화면 · 서비스 항목은 Firestore에서 설정되며 답변은 예시입니다",
       "chat.mic":"음성 입력","chat.send":"전송","chat.inputPh":"질문을 입력하세요. 예: 제 택배가 도착했나요?",
       "sb.sub":"AI 스마트 컨시어지",
       "sb.hint":"화면 아무 곳이나 누르거나 <kbd>\"시베이위웨이\"</kbd>라고 말해 깨워주세요",
@@ -713,7 +866,18 @@
       "gate.visTag":"방문객 · 인증 불필요","gate.visTitle":"저는 방문객입니다",
       "gate.visDesc":"방문객 등록, 방문 안내, 공개 공지 및 커뮤니티 정보를 제공합니다(<strong>개인정보 미포함</strong>).",
       "gate.visBtn":"방문객으로 입장","gate.back":"대기 화면으로 돌아가기",
-      "gate.visitor":"방문객","gate.resident":"주민","gate.leave":"나가기",
+      "gate.visitor":"방문객","gate.resident":"주민","gate.leave":"나가기","gate.action":"버튼","gate.voice":"음성",
+      "gate.logout":"로그아웃",
+      "qr.title":"주민 QR 코드를 스캔하세요",
+      "qr.sub":"커뮤니티 주민용 앱의 「개인 정보」에서 QR 코드를 표시한 뒤 카메라에 비추면 신분 확인이 완료됩니다.",
+      "qr.hint":"QR 코드를 프레임 안에 맞추면 자동으로 인식됩니다",
+      "qr.invalid":"인식할 수 없습니다. 이 커뮤니티의 주민 QR 코드인지 확인해 주세요.",
+      "qr.otherComm":"이 QR 코드는 본 커뮤니티의 것이 아닙니다.",
+      "qr.confirmed":"주민 신분이 확인되었습니다",
+      "qr.cameraFail":"카메라를 열 수 없습니다. 카메라 사용을 허용한 뒤 다시 시도해 주세요.",
+      "qr.unsupported":"이 브라우저는 QR 코드 스캔을 지원하지 않습니다.",
+      "qr.welcome":"환영합니다, {unit} 주민님. 무엇을 도와드릴까요?",
+      "qr.back":"뒤로",
       "cfg.title":"AI 컨시어지 · 서비스 항목 설정",
       "cfg.subPre":"이 설정은 다음 커뮤니티에만 적용됩니다:","cfg.subPost":". 각 커뮤니티는 개별 URL 페이지로 접속하며 서비스 항목은 따로 설정됩니다.",
       "cfg.apply":"설정 완료",
@@ -723,8 +887,8 @@
       "cfg.st.locked":"로컬 저장 · 클라우드 동기화는 커뮤니티 관리자 로그인 필요","cfg.st.offline":"오프라인 모드 · 로컬 설정 사용",
       "msg.noId":"신분 미확인","msg.preparing":"준비 중…",
       "msg.roleResident":"주민 · ","msg.roleVisitor":"방문객 · ",
-      "greet.resident":"주민 신분이 확인되었습니다({comm}). 저는 시베이위웨이입니다. 택배, 납부, 공용시설 예약, 검침, 관리사무소 연결은 물론 공지와 날씨도 안내해 드립니다.",
-      "greet.visitor":"방문객 신분으로 이용 중입니다({comm}). 저는 시베이위웨이입니다. 방문객 등록, 방문 안내, 공개 공지, 커뮤니티 정보를 도와드릴 수 있습니다.",
+      "greet.resident":"주민 신분이 확인되었습니다({unit} 주민). 저는 시베이위웨이입니다. 이용해 주셔서 감사합니다. 필요한 내용을 말씀하시거나 버튼을 눌러 주세요.",
+      "greet.visitor":"현재 방문객 신분으로 이용 중입니다. 저는 시베이위웨이입니다. 이용해 주셔서 감사합니다. 필요한 내용을 말씀하시거나 버튼을 눌러 주세요.",
       "fb.resident":"위에 해당하지 않으면 \"상담원 연결\"이라고 말씀해 주세요. 연결하고 티켓을 만들어 드립니다.",
       "fb.visitor":"주민이시라면 주민 신분으로 전환 후 조회해 주세요. 그 외 문의는 관리사무소로 전달해 드릴 수 있습니다.",
       "svc.visitor.label":"방문객 등록",
@@ -734,41 +898,58 @@
       "svc.guide.reply":"방문하실 세대를 알려주세요. 동과 경로를 안내하고 방문객 유의사항(출입, 금연, 임시 주차)을 알려드리겠습니다.",
       "svc.guide.action":"방문객 안내 보기",
       "svc.bulletin.label":"공지 조회",
-      "svc.bulletin.reply":"공개 공지(3건):<br>1. <b>[단수 안내]</b> 11/30 09:00–17:00 옥상 물탱크 청소<br>2. [입주민 총회] 12/05 19:30 라운지<br>3. [청소차] 수·일 19:40 커뮤니티 정문.",
+      "svc.bulletin.reply":"이 커뮤니티의 최신 공지를 조회해 드립니다.",
       "svc.bulletin.action":"전체 공지 보기",
       "svc.community.label":"커뮤니티 정보",
-      "svc.community.reply":"커뮤니티 자주 쓰는 정보:<br>・청소차: 수·일 19:40 정문<br>・재활용: 일 19:40<br>・관리사무소: 02-1234-5678 (09:00–21:00)",
+      "svc.community.reply":"커뮤니티 정보(청소차 시간, 재활용, 개방 시간, 커뮤니티 규정 등)는 관리사무소에 문의하시거나 공지를 확인해 주세요.",
       "svc.nearby.label":"주변 정보",
       "svc.nearby.reply":"주변 장소를 찾아 현재 위치로 지도 검색을 엽니다. \"약국\"처럼 찾으시는 것을 말씀해 주세요.",
       "svc.nearby.action":"지도 열기",
       "svc.weather.label":"날씨·시간",
-      "svc.weather.reply":"현재 시간: 오후 3:24(수요일).<br>오늘은 흐림, 22–28도, 강수 확률 20%; 내일은 소나기, 우산을 챙기세요.",
+      "svc.weather.reply":"현재 날짜와 시간을 표시해 드립니다.",
       "svc.sos.label":"긴급 구조",
-      "svc.sos.reply":"<b>긴급 통보가 시작되었습니다</b>: 관리사무소에 알렸습니다.<br>즉각적인 위험이 있다면 <b>119</b>(소방·구급) 또는 <b>110</b>(경찰)로 연락하세요.",
-      "svc.sos.action":"돌봄 구조 열기",
+      "svc.sos.reply":"즉각적인 위험이 있다면 <b>119</b>(소방·구급) 또는 <b>110</b>(경찰)로 직접 연락하세요.<br>인터폰으로 관리사무소에 연락할 수도 있습니다.",
+      "svc.sos.action":"관리사무소 연결",
       "svc.parcel.label":"택배 조회",
-      "svc.parcel.reply":"<b>2건의 택배</b>가 보관 중입니다:<br>・택배(오늘 10:24 도착)<br>・등기우편(어제 15:10 도착)<br>수령 장소: 관리사무소 1층 카운터, 09:00–21:00.",
+      "svc.parcel.reply":"수령 대기 중인 택배를 조회해 드립니다.",
       "svc.parcel.action":"택배 조회 열기",
       "svc.fee.label":"납부 조회",
-      "svc.fee.reply":"이번 기간 요금:<br>・관리비: $1,850 (납부 완료, 11/05)<br>・수도: $420 (<b>미납</b>, 기한 12/10)<br>・전기: $1,260 (미납, 기한 12/10)<br>아래 버튼으로 고지서를 여세요.",
+      "svc.fee.reply":"미납 요금을 조회해 드립니다.",
       "svc.fee.action":"납부 고지 열기",
       "svc.myunit.label":"내 세대",
-      "svc.myunit.reply":"현재 로그인 정보:<br>・커뮤니티: {comm}<br>・세대: {unit}<br>・입주민: 왕 선생님",
+      "svc.myunit.reply":"현재 로그인 정보:<br>・커뮤니티: {comm}<br>・세대: {unit}",
       "svc.facility.label":"공용시설 예약",
-      "svc.facility.reply":"예약 가능한 공용시설:<br>・헬스장(08:00–22:00)<br>・KTV 라운지(10:00–21:00)<br>・회의실(09:00–21:00)<br>어느 것을 원하시나요? 입력 화면으로 안내해 드립니다.",
+      "svc.facility.reply":"예약할 공용시설을 선택하고 날짜와 시간대를 입력해 주세요. 예약 양식으로 안내해 드립니다.",
       "svc.facility.action":"공용시설 예약으로 이동",
       "svc.parking.label":"주차면 조회",
-      "svc.parking.reply":"<b>3개의 주차면</b>이 대여 가능합니다(B1 평면). 주차 관리에서 확인하고 신청할까요?",
+      "svc.parking.reply":"주차 관리를 열어 드립니다. 커뮤니티 주차면을 확인하고 임대를 신청할 수 있습니다.",
       "svc.parking.action":"주차 관리로 이동",
       "svc.meter.label":"검침 신고",
       "svc.meter.reply":"검침 신고를 도와드립니다. 전기, 수도, 가스 계량기를 순서대로 입력하세요. 제출하면 신고 기록이 실시간으로 갱신됩니다.",
       "svc.meter.action":"검침 신고로 이동",
       "svc.repair.label":"청소·수리 신고",
-      "svc.repair.reply":"상황을 간단히 설명해 주세요(예: 3층 엘리베이터 문이 걸림). 사진을 첨부할 수 있으며, 신고서를 만들어 접수 번호를 알려드립니다. 관리사무소가 신속히 처리합니다.",
+      "svc.repair.reply":"상황을 간단히 설명해 주세요(예: 엘리베이터 문이 걸림). 사진을 첨부할 수 있으며, 신고서를 만들어 접수 번호를 알려드립니다. 관리사무소가 신속히 처리합니다.",
       "svc.repair.action":"청소 신고로 이동",
       "svc.intercom.label":"관리사무소 연결",
-      "svc.intercom.reply":"관리사무소로 연결해 드립니다. 현재 비번 시간입니다. 응답이 없으면 음성 메시지를 남기고 티켓을 만들어, 근무 시작 후 우선 처리합니다.",
+      "svc.intercom.reply":"관리사무소로 연결해 드립니다. 응답이 없으면 티켓을 만들어 드리며, 관리사무소가 최대한 빨리 답변합니다.",
       "svc.intercom.action":"인터폰 시작",
+      "svc.weather.now":"현재 시간: {time} ({wd}).",
+      "dyn.date.wrap":" ({d})",
+      "dyn.parcel.time":" ({d} 도착)",
+      "dyn.fee.dl":" (기한 {d})",
+      "dyn.bulletin.head":"최신 공지:",
+      "dyn.bulletin.item":"・<b>{title}</b>{date}",
+      "dyn.bulletin.none":"현재 공개 공지가 없습니다.",
+      "dyn.bulletin.untitled":"공지",
+      "dyn.parcel.head":"수령 대기 중인 택배가 <b>{n}</b>건 있습니다:",
+      "dyn.parcel.item":"・{company}{time}",
+      "dyn.parcel.item2":"택배",
+      "dyn.parcel.none":"수령 대기 중인 택배가 없습니다.",
+      "dyn.fee.head":"미납 요금 합계는 <b>{sum}</b> 위안입니다:",
+      "dyn.fee.item":"・납부 <b>{amt}</b> 위안{deadline}",
+      "dyn.fee.none":"미납 요금이 없습니다.",
+      "dyn.offline":"현재 실시간 데이터를 가져올 수 없습니다. 잠시 후 다시 시도하거나 관리사무소에 문의해 주세요.",
+      "grid.visitor":"방문객 등록","grid.parking":"주차 조회","grid.transport":"교통 정보","grid.weather":"날씨·시간","grid.life":"생활 서비스","grid.duty":"당직 직원","grid.parcel":"택배·우편","grid.bulletin":"공지","grid.facility":"시설 예약","grid.sos":"돌봄 구조",
       "msg.needId":"적절한 서비스를 제공하기 위해 먼저 신분을 확인해 주세요.",
       "msg.notOffered":"\"{x}\"는 <b>{comm}</b>에서 제공되지 않습니다.<br>필요하시면 관리사무소로 전달해 드릴 수 있습니다.",
       "msg.residentOnly":"\"{x}\"는 <b>주민 전용 서비스</b>(개인정보 포함)로 주민 인증이 필요합니다.<br>주민이시면 먼저 인증해 주세요.",
@@ -777,7 +958,6 @@
       "msg.confirmId":"신분 확인","msg.switchResident":"주민으로 전환","msg.switchResidentVerify":"주민 전환 및 인증",
       "msg.findHuman":"상담원 연결(티켓 생성)",
       "msg.ticket":"티켓을 만들어 드렸습니다. 관리사무소가 근무 시작 후 우선 답변합니다.",
-      "msg.demoOpen":"데모: \"{x}\"({p})를 엽니다",
       "msg.speechFail":"음성 입력에 실패했습니다. 문자 입력을 사용하세요.",
       "msg.speechAsk":"질문을 말씀해 주세요…",
       "msg.noSpeech":"이 브라우저는 음성 입력을 지원하지 않습니다. 문자 입력을 사용하세요.",
@@ -796,11 +976,21 @@
   function svcReply(s){ return T("svc." + s.id + ".reply", s.reply); }
   function svcAction(s){ var a = s.action; if(!a) return null; var o = {}; for(var k in a){ o[k] = a[k]; } o.label = T("svc." + s.id + ".action", a.label); return o; }
 
+  /* 九宮格按鈕標題：以標題文字對應翻譯 key（隨語系切換同步翻譯；自訂標題無對應時回退原文） */
+  var GRID_TITLE_KEY = {
+    "訪客登記":"grid.visitor","車位查詢":"grid.parking","交通資訊":"grid.transport",
+    "天氣時間":"grid.weather","生活服務":"grid.life","值班人員":"grid.duty",
+    "包裹郵件":"grid.parcel","包裹查詢":"grid.parcel","社區公告":"grid.bulletin","公告查詢":"grid.bulletin",
+    "設施預約":"grid.facility","公設預約":"grid.facility","關懷救護":"grid.sos","緊急求助":"grid.sos"
+  };
+  function gridLabel(title){ var k = GRID_TITLE_KEY[title]; return k ? T(k, title) : title; }
+
   /* ============ AI 形象（單一角色：西北語薇） ============ */
   var AI = { name:"西北語薇", role:"AI 客服 · 語音助理 · 長者友善" };
 
   /* ============ 服務目錄（平台全部可選服務） ============ */
-  /* scope：public 公開（住戶與訪客皆可）／resident 住戶專屬（涉及個資） */
+  /* scope：public 公開（住戶與訪客皆可）／resident 住戶專屬（涉及個資）
+     dyn：改以 Firestore 真實資料回覆（bulletin 公告／parcel 包裹／fee 繳費／time 目前時間） */
   var CATALOG = [
     { id:"visitor", scope:"public", ic:"👤", label:"訪客登記", words:["訪客","客人","有人來","登記訪客","來訪"],
       reply:"好的，我來協助訪客登記。請準備：<br>・訪客姓名<br>・拜訪戶別<br>・來訪時間<br>完成後會產生含 QR Code 的訪客證，供警衛掃碼查驗。",
@@ -808,67 +998,56 @@
     { id:"guide", scope:"public", ic:"🧭", label:"到訪指引", words:["怎麼走","怎麼去","在哪","帶我去","哪一棟","到訪"],
       reply:"請告訴我您要拜訪哪一戶，我可以指引前往的棟別與路線，並提醒訪客須知（門禁、禁菸、臨停位置）。",
       action:{ label:"查看訪客須知", page:"visitor.html" } },
-    { id:"bulletin", scope:"public", ic:"📢", label:"公告查詢", words:["公告","通知","消息","布告","最新消息"],
-      reply:"公開公告（共 3 則）：<br>1. <b>【停水通知】</b>11/30 09:00–17:00 頂樓水塔清洗<br>2. 【區權會】12/05 19:30 於交誼廳召開<br>3. 【垃圾車】本週三、日 19:40 到社區門口。",
+    { id:"bulletin", scope:"public", ic:"📢", label:"公告查詢", words:["公告","通知","消息","布告","最新消息"], dyn:"bulletin",
+      reply:"為您查詢本社區最新公告。",
       action:{ label:"查看全部公告", page:"bulletin-community.html" } },
     { id:"community", scope:"public", ic:"🏢", label:"社區資訊", words:["垃圾車","回收","開放時間","電話","規定","社區規定"],
-      reply:"社區常用資訊：<br>・垃圾車：每週三、日 19:40 到社區門口<br>・資源回收：每週日 19:40<br>・管理中心：02-1234-5678（09:00–21:00）" },
+      reply:"社區相關資訊（垃圾車時間、資源回收、開放時間、社區規定等）請洽管理中心，或查看社區公告。" },
     { id:"nearby", scope:"public", ic:"🗺", label:"附近資訊", words:["附近","藥局","超商","便利商店","診所","餐廳","銀行","地圖"],
       reply:"為您查找附近的店家，將以您目前位置開啟地圖搜尋。也可以直接告訴我您要找什麼（例如「藥局」）。",
       action:{ label:"開啟地圖", map:true, query:"便利商店" } },
-    { id:"weather", scope:"public", ic:"🌤", label:"天氣時間", words:["天氣","下雨","溫度","幾點","日期","星期","今天幾號","時間"],
-      reply:"現在時間：下午 3:24（星期三）。<br>今天天氣多雲，氣溫 22–28 度、降雨機率 20%；明天有短暫陣雨，出門記得帶傘。" },
+    { id:"weather", scope:"public", ic:"🌤", label:"天氣時間", words:["天氣","下雨","溫度","幾點","日期","星期","今天幾號","時間"], dyn:"time",
+      reply:"為您顯示目前日期與時間。" },
     { id:"sos", scope:"public", ic:"🆘", label:"緊急求助", locked:true, words:["求救","救命","sos","救護車","火災","失火","緊急","報警","救我"],
-      reply:"<b>已為您啟動緊急通報</b>：已通知管理中心。<br>若為立即危險，請直接撥打 <b>119</b>（消防／救護）或 <b>110</b>（警察）。",
-      action:{ label:"開啟關懷救援", page:"care.html" } },
+      reply:"若為立即危險，請直接撥打 <b>119</b>（消防／救護）或 <b>110</b>（警察）。<br>也可透過對講機聯絡管理中心。",
+      action:{ label:"聯絡管理中心", page:"chatphone.html" } },
 
-    { id:"parcel", scope:"resident", ic:"📦", label:"包裹查詢", words:["包裹","信件","快遞","掛號","郵件","領件","取件","收件","宅配"],
-      reply:"為您查詢到目前有 <b>2 件待領取包裹</b>：<br>・黑貓宅急便（今天 10:24 到貨）<br>・掛號信（昨天 15:10 到貨）<br>領取地點：管理中心一樓櫃檯，開放時間 09:00–21:00。",
+    { id:"parcel", scope:"resident", ic:"📦", label:"包裹查詢", words:["包裹","信件","快遞","掛號","郵件","領件","取件","收件","宅配"], dyn:"parcel",
+      reply:"為您查詢待領取的包裹。",
       action:{ label:"開啟包裹查件", page:"parcel.html" } },
-    { id:"fee", scope:"resident", ic:"💰", label:"繳費查詢", words:["繳費","費用","管理費","電費","水費","帳單","多少錢","繳了沒"],
-      reply:"您本期的費用如下：<br>・管理費：$1,850（已繳，11/05）<br>・水費：$420（<b>未繳</b>，期限 12/10）<br>・電費：$1,260（未繳，期限 12/10）<br>可點下方開啟繳費單。",
+    { id:"fee", scope:"resident", ic:"💰", label:"繳費查詢", words:["繳費","費用","管理費","電費","水費","帳單","多少錢","繳了沒"], dyn:"fee",
+      reply:"為您查詢待繳費用。",
       action:{ label:"開啟繳費通知", page:"fee-notice.html" } },
     { id:"myunit", scope:"resident", ic:"🔑", label:"我的戶號", words:["我的戶號","住戶編號","我是哪一戶","我的社區","我住哪裡"],
-      reply:"您目前登入的資料：<br>・社區：{comm}<br>・戶別：{unit}<br>・住戶：王先生" },
+      reply:"您目前登入的資料：<br>・社區：{comm}<br>・戶別：{unit}" },
     { id:"facility", scope:"resident", ic:"🏊", label:"公設預約", words:["公設","預約","健身房","教室","游泳池","設施","交誼廳"],
-      reply:"目前可預約的公共設施：<br>・健身房（08:00–22:00）<br>・KTV 交誼廳（10:00–21:00）<br>・會議室（09:00–21:00）<br>想預約哪一項？我可以直接帶您去填寫。",
+      reply:"請選擇要預約的公共設施，並填寫預約日期與時段，我可以帶您前往預約表單。",
       action:{ label:"前往公設預約", page:"facility.html" } },
     { id:"parking", scope:"resident", ic:"🚗", label:"車位查詢", words:["車位","停車位","租車位","車格"],
-      reply:"社區目前有 <b>3 個車位可租用</b>（B1 平面車位）。要為您開啟車位管理查看並申請嗎？",
+      reply:"為您開啟車位管理，可查看社區車位並提出承租申請。",
       action:{ label:"前往車位管理", page:"parking.html" } },
     { id:"meter", scope:"resident", ic:"🔢", label:"抄表申報", words:["抄表","度數","水錶","電錶","瓦斯","報表數"],
       reply:"我來協助抄表申報。請依序輸入電錶、水錶、瓦斯錶度數，送出後會即時更新您的申報紀錄。",
-      action:{ label:"前往抄表申報", page:"meter-reading.html" } },
+      action:{ label:"前往抄表申報", page:"number-list.html" } },
     { id:"repair", scope:"resident", ic:"🔧", label:"清潔報修", words:["維修","報修","壞了","故障","很髒","打掃","清潔","漏水"],
-      reply:"請簡單描述狀況（例：3 樓電梯門卡住）。可附上照片，我會建立通報單並回覆受理編號，管理中心會盡快處理。",
+      reply:"請簡單描述狀況（例如：電梯門卡住）。可附上照片，我會建立通報單並回覆受理編號，管理中心會盡快處理。",
       action:{ label:"前往清潔通報", page:"clean-report.html" } },
     { id:"intercom", scope:"resident", ic:"☎", label:"對講管理中心", words:["對講","對講機","呼叫","管理室","管理中心電話","打電話","聯絡管理中心"],
-      reply:"為您接通管理中心。目前非值班時段，若無人接聽，我可以幫您留下語音留言並建立工單，管理中心上班後會優先回覆。",
+      reply:"為您接通管理中心。若無人接聽，我可以幫您建立工單，管理中心會盡快回覆。",
       action:{ label:"發起對講", page:"chatphone.html" } }
   ];
   function catalogById(id){ for(var i=0;i<CATALOG.length;i++){ if(CATALOG[i].id===id) return CATALOG[i]; } return null; }
 
-  /* ============ 各社區設定（預設示範資料；連上 Firestore 後以雲端清單與設定為準） ============ */
+  /* ============ 各社區清單（僅由 Firestore 載入；無示範資料） ============ */
   var ALL_SERVICE_IDS = CATALOG.map(function(s){ return s.id; });
-  var DEMO_DEFAULT = {
-    "B206":["visitor","guide","bulletin","community","nearby","weather","sos","parcel","fee","myunit","facility","parking","meter","repair","intercom"],
-    "C310":["visitor","guide","bulletin","community","weather","sos","parcel","fee","myunit","facility","repair","intercom"],
-    "D112":["visitor","guide","bulletin","community","weather","sos","parcel","fee","myunit"],
-    "E540":["visitor","guide","bulletin","weather","sos","parcel","facility","parking","meter","repair"]
-  };
-  var COMMUNITIES = [
-    { code:"B206", name:"B206 新月天地", docId:"B206", enabled:DEMO_DEFAULT.B206.slice() },
-    { code:"C310", name:"C310 幸福莊園", docId:"C310", enabled:DEMO_DEFAULT.C310.slice() },
-    { code:"D112", name:"D112 陽光花園", docId:"D112", enabled:DEMO_DEFAULT.D112.slice() },
-    { code:"E540", name:"E540 河畔新城", docId:"E540", enabled:DEMO_DEFAULT.E540.slice() }
-  ];
+  var COMMUNITIES = [];   // 由 watchCommunities() 依 Firestore communities 填入
   function findComm(code){ for(var i=0;i<COMMUNITIES.length;i++){ if(COMMUNITIES[i].code===code) return COMMUNITIES[i]; } return null; }
-  function getComm(code){ return findComm(code) || COMMUNITIES[0]; }
+  function getComm(code){ return findComm(code) || COMMUNITIES[0] || { code:"", id:"", docId:"", name:"", enabled:[] }; }
 
   /* ============ 招呼語 ============ */
   var GREET = {
-    resident:"已確認您的住戶身分（{comm}），我是西北語薇。可以幫您查包裹、繳費、預約公設、抄表、對講管理中心，也能看公告、報天氣。",
-    visitor:"您目前以訪客身分使用（{comm}），我是西北語薇。可以協助訪客登記、到訪指引、公開公告與社區資訊。"
+    resident:"已確認您住戶身分({unit}住戶)，我是西北語薇。很高興為您服務。您可以直接說出需求，或點選按鈕。",
+    visitor:"您目前以訪客身分使用，我是西北語薇。很高興為您服務。您可以直接說出需求，或點選按鈕。"
   };
   var FALLBACK = {
     resident:"若以上都不是您要的，也可以直接說「找真人」，我會幫您轉接並建立工單。",
@@ -1012,7 +1191,7 @@
       if(blocker) blocker.classList.toggle("show", !on);   // 無網路時封鎖全頁互動
     }
     paint();
-    window.addEventListener("online", paint);
+    window.addEventListener("online", function(){ paint(); scheduleAdResume(800); });   // 網路恢復 → 廣告自動續播
     window.addEventListener("offline", paint);
   }
 
@@ -1069,9 +1248,10 @@
   }
 
   /* ============ 訊息 ============ */
-  function addAI(html, actions){
+  function addAI(html, actions, greetRole){
     var row=document.createElement("div"); row.className="row";
-    row.innerHTML='<div class="bub">'+html+(actions&&actions.length?'<div class="act"></div>':'')+'<span class="tm">'+now()+'</span></div>';
+    row.innerHTML='<img class="bub-avatar" src="photo/p01.png" alt="" aria-hidden="true"><div class="bub">'+html+(actions&&actions.length?'<div class="act"></div>':'')+'<span class="tm">'+now()+'</span></div>';
+    if(greetRole) row.setAttribute("data-greet", greetRole);   // 標記招呼語，供語系切換時同步翻譯
     if(actions&&actions.length){
       var box=row.querySelector(".act");
       actions.forEach(function(a){
@@ -1080,7 +1260,7 @@
           if(a.ticket){ addNote(T("msg.ticket","已為您建立工單，管理中心上班後會優先回覆您")); }
           else if(a.identify){ switchIdentity(); }
           else if(a.map){ window.open("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent((curLang()!=="zh"?"":("附近的")) + (a.query||(curLang()!=="zh"?"convenience store":"便利商店"))),"_blank"); }
-          else { addNote(fmt(T("msg.demoOpen","示範：將開啟「{x}」（{p}）").replace(/\{x\}/g, String(a.label).replace(/^開啟|^前往|^查看/,"")).replace(/\{p\}/g, String(a.page)))); }
+          else if(a.page){ location.href = a.page; }   // 實際開啟該服務頁面
         });
         box.appendChild(b);
       });
@@ -1089,7 +1269,7 @@
   }
   function addMe(text){
     var row=document.createElement("div"); row.className="row me";
-    row.innerHTML='<div class="bub">'+esc(text)+'<span class="tm">'+now()+'</span></div>';
+    row.innerHTML='<img class="bub-avatar" src="photo/p02.png" alt="" aria-hidden="true"><div class="bub">'+esc(text)+'<span class="tm">'+now()+'</span></div>';
     msgsEl.appendChild(row); scrollDown();
   }
   function addNote(text){
@@ -1097,6 +1277,17 @@
     msgsEl.appendChild(d); scrollDown();
   }
   function scrollDown(){ msgsEl.scrollTop = msgsEl.scrollHeight; }
+
+  /* 語系切換時，同步翻譯已顯示的 AI 招呼語泡泡（保留時間戳） */
+  function refreshGreetBubbles(){
+    var rows = msgsEl.querySelectorAll("[data-greet]");
+    Array.prototype.forEach.call(rows, function(row){
+      var r = row.getAttribute("data-greet");
+      var bub = row.querySelector(".bub"); if(!bub) return;
+      var tm = bub.querySelector(".tm");
+      bub.innerHTML = fmt(T("greet."+r, GREET[r])) + (tm ? tm.outerHTML : "");
+    });
+  }
 
   /* 選項列（chips）：支援滑鼠拖曳左右滑動；觸控由原生 overflow 捲動處理 */
   function enableDragScroll(el){
@@ -1122,7 +1313,7 @@
 
   function showTyping(cb){
     var row=document.createElement("div"); row.className="row";
-    row.innerHTML='<div class="bub typing"><i></i><i></i><i></i></div>';
+    row.innerHTML='<img class="bub-avatar" src="photo/p01.png" alt="" aria-hidden="true"><div class="bub typing"><i></i><i></i><i></i></div>';
     msgsEl.appendChild(row); scrollDown();
     setTimeout(function(){ row.remove(); cb(); }, 560 + Math.random()*420);
   }
@@ -1186,7 +1377,7 @@
     btnSend=_chatRefs.btnSend; btnMic=_chatRefs.btnMic; tilesEl=_chatRefs.tilesEl;
   }
   function showGateChat(){ var el=$("gateChatWrap"); if(el) el.classList.add("show"); }
-  function hideGateChat(){ var el=$("gateChatWrap"); if(el) el.classList.remove("show"); }
+  function hideGateChat(){ var el=$("gateChatWrap"); if(el) el.classList.remove("show"); var gc=$("gateChat"); if(gc) gc.classList.remove("grid-on"); setGateActionMode(false); }
 
   function initGateVideo(){
     gateBgVideo = $("gateBgVideo");
@@ -1198,8 +1389,9 @@
     });
     // aiv-002 播放到第 1 秒 → 訪客／住戶按鈕自瀏覽器右側外飛入
     // 僅在身分確認階段且尚未選定身分時觸發，避免選定後按鈕又被重新叫回（飛出後不飛回）
+    // 住戶 QR 掃描頁顯示期間（qrScanActive）亦不叫回按鈕，確保按鈕向右飛出後不再出現
     gateBgVideo.addEventListener("timeupdate", function(){
-      if(phase==="gate" && !roleSelecting && gateBgVideo.currentTime >= 1) showGateRoles();
+      if(phase==="gate" && !roleSelecting && !qrScanActive && gateBgVideo.currentTime >= 1) showGateRoles();
     });
   }
   function playGateVideo(){
@@ -1230,6 +1422,8 @@
   function toStandby(){
     phase="standby"; role=null; unit=""; renderRole();
     hideGateChat(); unbindGateChat(); chatSilent=false; roleSelecting=false;   // 重置喚醒畫面對話方塊
+    hideGateQr();                                                             // 收起住戶 QR 掃描頁並關閉鏡頭
+    clearIdleTimer(); setGateLeaveMode();                                     // 停止閒置計時、離開鈕還原為「離開」
     greetEl.textContent=T("msg.preparing","正在為您準備…");
     showOverlay(standby); hideOverlay(gate); hideOverlay(settings);
     showHud();
@@ -1241,7 +1435,9 @@
   function toGate(withVoice){
     phase="gate"; stopWakeListen();
     hideGateRoles();   // 先重置飛入按鈕（於覆蓋層顯示前，避免重入時殘留）
+    hideGateQr();      // 收起住戶 QR 掃描頁並關閉鏡頭
     hideGateChat(); unbindGateChat(); chatSilent=false; roleSelecting=false;   // 重置喚醒畫面對話方塊
+    setGateLeaveMode(); resetIdleTimer();                                     // 離開鈕還原為「離開」、開始閒置計時（無操作自動回待機）
     hideOverlay(standby); hideOverlay(settings); showOverlay(gate);
     showHud();
     if(fUnit){ fUnit.value=""; fUnit.style.borderColor=""; }
@@ -1257,13 +1453,14 @@
     hideHud();
     pauseGateVideo();
     syncStandbyMedia();   // 進入聊天畫面 → 停止廣告影片、播放背景音樂
-    msgsEl.innerHTML='<div class="note">'+esc(T("chat.note","示範介面 · 服務項目由 Firestore 雲端設定，回覆內容為示意"))+'</div>';
+    msgsEl.innerHTML='';
     ensureCfgSub(comm);
     renderServices(); renderRole();
     var g = fmt(T("greet."+role, GREET[role]));
     greetEl.textContent = g;
     addNote(role==="resident" ? fmt(T("msg.residentOk","已確認住戶身分 · {comm} {unit}")) : fmt(T("msg.visitorMode","訪客模式 · {comm} · 僅提供公開資訊")));
-    setTimeout(function(){ addAI(g); speak(g); }, 320);
+    setTimeout(function(){ addAI(g, null, role); speak(g); }, 320);
+    setGateLeaveMode(); resetIdleTimer();   // 身分按鈕文字（登出／離開）與閒置計時
   }
 
   /* 選定身分：訪客／住戶按鈕先往右側飛出，稍候 AI 對話方塊再由瀏覽器右上外垂直飛入右側 */
@@ -1276,25 +1473,70 @@
     setTimeout(function(){ roleSelecting=false; toGateChat(); }, 820);   // 等按鈕飛出後，對話方塊才飛入
   }
 
-  /* 在喚醒畫面上顯示 AI 對話方塊（完整聊天面板：訊息列表 + 輸入框 + 送出）；此階段不播放語音 */
-  function toGateChat(){
+  /* 標題列身分文字：住戶顯示「<戶號>-<子戶號>住戶」；否則回退社區名 */
+  function residentRoleText(){
+    if(unit) return unit+T("gate.resident","住戶");
+    return T("msg.roleResident","住戶 · ")+getComm(comm).name;
+  }
+
+  /* 離開／登出按鈕：住戶顯示「登出」，訪客顯示「離開」（隨語系切換同步翻譯） */
+  function setGateLeaveMode(){
+    var el=$("gateLeave"); if(!el) return;
+    var isRes = role==="resident";
+    var key = isRes ? "gate.logout" : "gate.leave";
+    var zh  = isRes ? "登出" : "離開";
+    el.setAttribute("data-i18n", key);
+    el.setAttribute("data-i18n-zh", zh);
+    el.textContent = (window.I18N && I18N.t) ? I18N.t(key, zh) : zh;
+  }
+
+  /* ============ 閒置自動登出（回到待機畫面） ============ */
+  var idleLogoutSec = 30;              // 閒置秒數：由雲端 aiPage.idleLogoutSec 覆寫，預設 30（0 = 關閉）
+  var idleTimer = 0, idleWatchBound = false;
+  var idleEvents = ["pointerdown","pointermove","pointerup","wheel","keydown","touchstart","touchmove","click"];
+
+  function clearIdleTimer(){ if(idleTimer){ clearTimeout(idleTimer); idleTimer=0; } }
+  /* 重新計時：喚醒畫面（gate）與登入後的對話頁（chat）皆適用；秒數 ≤0 表示關閉 */
+  function resetIdleTimer(){
+    clearIdleTimer();
+    if(phase!=="chat" && phase!=="gate") return;
+    var sec = Number(idleLogoutSec);
+    if(!isFinite(sec) || sec<=0) return;
+    idleTimer = setTimeout(function(){ toStandby(); }, sec*1000);   // 逾時 → 自動登出回待機畫面
+  }
+  function bindIdleWatch(){
+    if(idleWatchBound) return;
+    idleWatchBound = true;
+    var onAct = function(){ resetIdleTimer(); };
+    idleEvents.forEach(function(ev){
+      document.addEventListener(ev, onAct, { passive:true, capture:true });
+    });
+  }
+
+  /* 在喚醒畫面上顯示 AI 對話方塊（完整聊天面板：訊息列表 + 輸入框 + 送出）
+     opt.voice：QR 掃碼確認後要放行語音並播報的歡迎詞（例如「歡迎您<戶號>住戶，有什麼能為您服務?」） */
+  function toGateChat(opt){
     phase="chat"; stopWakeListen();
-    chatSilent = true;                 // 需求：暫不播放任何語音提示音
+    var withVoice = !!(opt && opt.voice);
+    chatSilent = !withVoice;           // 一般進場暫不播放語音；QR 確認後放行語音
     bindGateChat();                    // 對話元素改指向浮動面板
     showHud();
     syncStandbyMedia();
     msgsEl.innerHTML='';               // 正式頁面：不顯示示範／模式提示
     ensureCfgSub(comm);
     renderServices(); renderRole();
+    setGateLeaveMode();                // 住戶＝登出、訪客＝離開
     var nm=$("gcName"); if(nm) nm.textContent=AI.name;
     var rl=$("gcRole");
     if(rl) rl.textContent = (role==="resident")
-      ? (T("msg.roleResident","住戶 · ")+getComm(comm).name+(unit?(" "+unit):""))
+      ? residentRoleText()
       : T("gate.visitor","訪客");   // 訪客：僅顯示「訪客」
     var g = fmt(T("greet."+role, GREET[role]));
     greetEl.textContent = g;
-    addAI(g);                          // 顯示 AI 招呼語（無語音）
+    addAI(g, null, role);              // 顯示 AI 招呼語
     showGateChat();                    // 對話方塊由瀏覽器右上方外垂直飛入、停靠右側
+    if(withVoice) speak(opt.voice);    // QR 確認後：語音播報歡迎詞
+    resetIdleTimer();                  // 開始閒置計時（無操作則自動登出）
   }
 
   function wake(){
@@ -1310,15 +1552,224 @@
       var u=(fUnit.value||"").trim();
       if(!u){ fUnit.focus(); fUnit.style.borderColor="#e34336"; return; }
       fUnit.style.borderColor="";
-      unit=u;
-    } else {
-      unit="";   // 目前無戶號輸入框，直接以住戶身分進入
+      unit=u; role="resident";
+      selectRole();
+      return;
     }
-    role="resident";
-    selectRole();
+    // 無戶號輸入框：先顯示住戶 QR 掃描預覽頁，掃描本人 QR code 完成身分確認
+    showGateQr();
   }
   function enterVisitor(){ role="visitor"; unit=""; selectRole(); }
   function switchIdentity(){ toGate(); }
+
+  /* ============ 住戶 QR 掃描（身分確認） ============ */
+  var qrStream=null, qrRunning=false, qrTimer=0, qrScanActive=false;
+  var qrIgnoreUntil=0, qrLastValue="", qrLastAt=0, qrCanvas=null, _jsQrLoader=null;
+
+  function setQrStatus(msg, isErr){
+    var el=$("gqStatus"); if(!el) return;
+    var t=String(msg||"").trim();
+    el.textContent=t;
+    el.hidden=!t;
+    el.classList.toggle("error", !!isErr);
+  }
+
+  /* 解析住戶 QR 內容：<社區編號>-A<戶號>ADDT[-<子戶號>]；相容舊版預設碼 A<戶號>ADDT */
+  function parseResidentQr(raw){
+    var s=String(raw||"").trim();
+    if(!s) return null;
+    var m=s.match(/^([A-Za-z0-9]+)-A([^-]+?)ADDT(?:-(.+))?$/);
+    if(m) return { code:m[1], unit:m[2], sub:m[3]||"" };
+    var m2=s.match(/^A([^-]+?)ADDT(?:-(.+))?$/);
+    if(m2) return { code:"", unit:m2[1], sub:m2[2]||"" };
+    return null;
+  }
+
+  function loadJsQr(){
+    if(typeof window.jsQR==="function") return Promise.resolve(window.jsQR);
+    if(_jsQrLoader) return _jsQrLoader;
+    _jsQrLoader = new Promise(function(resolve){
+      var existing=document.querySelector('script[data-jsqr="1"]');
+      if(existing){
+        var t0=setTimeout(function(){ resolve(typeof window.jsQR==="function"?window.jsQR:null); }, 8000);
+        existing.addEventListener("load", function(){ clearTimeout(t0); resolve(typeof window.jsQR==="function"?window.jsQR:null); }, { once:true });
+        existing.addEventListener("error", function(){ clearTimeout(t0); resolve(null); }, { once:true });
+        return;
+      }
+      var s=document.createElement("script");
+      s.src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+      s.async=true; s.defer=true; s.setAttribute("data-jsqr","1");
+      var t=setTimeout(function(){ resolve(null); }, 8000);
+      s.addEventListener("load", function(){ clearTimeout(t); resolve(typeof window.jsQR==="function"?window.jsQR:null); }, { once:true });
+      s.addEventListener("error", function(){ clearTimeout(t); resolve(null); }, { once:true });
+      document.head.appendChild(s);
+    });
+    return _jsQrLoader;
+  }
+
+  function qrCameraError(err){
+    var name=String(err&&err.name?err.name:"");
+    if(!window.isSecureContext) return T("qr.cameraFail","無法開啟鏡頭，請確認已允許相機權限");
+    if(name==="NotAllowedError"||name==="PermissionDeniedError") return T("qr.cameraFail","無法開啟鏡頭，請確認已允許相機權限");
+    if(name==="NotFoundError"||name==="DevicesNotFoundError") return T("qr.cameraFail","無法開啟鏡頭，請確認已允許相機權限");
+    if(name==="NotReadableError"||name==="TrackStartError") return T("qr.cameraFail","無法開啟鏡頭，請確認已允許相機權限");
+    return T("qr.cameraFail","無法開啟鏡頭，請確認已允許相機權限");
+  }
+
+  function openQrCamera(){
+    var base=[
+      { video:{ facingMode:{ ideal:"environment" }, width:{ ideal:1280 }, height:{ ideal:720 } }, audio:false },
+      { video:{ facingMode:"environment" }, audio:false },
+      { video:{ facingMode:"user" }, audio:false },
+      { video:true, audio:false }
+    ];
+    function tryAt(i){
+      if(i>=base.length) return Promise.reject(new Error("camera-unavailable"));
+      return navigator.mediaDevices.getUserMedia(base[i]).catch(function(){ return tryAt(i+1); });
+    }
+    return tryAt(0);
+  }
+
+  function showGateQr(){
+    if(roleSelecting) return;
+    stopWakeListen();
+    qrScanActive=true;    // 掃描頁顯示期間不叫回訪客／住戶按鈕（按鈕已向右飛出）
+    hideGateRoles();     // 收回訪客／住戶按鈕
+    hideGateChat();
+    var el=$("gateQr");
+    if(el){ el.classList.add("show"); el.setAttribute("aria-hidden","false"); }
+    startQrScan();
+  }
+  function hideGateQr(){
+    var el=$("gateQr");
+    if(el){ el.classList.remove("show"); el.setAttribute("aria-hidden","true"); }
+    qrScanActive=false;
+    stopQrScan();
+  }
+
+  function stopQrScan(){
+    qrRunning=false;
+    if(qrTimer){ clearTimeout(qrTimer); qrTimer=0; }
+    var v=$("gqVideo");
+    if(v){ try{ v.pause(); v.srcObject=null; }catch(e){} }
+    if(qrStream){
+      try{ qrStream.getTracks().forEach(function(t){ try{ t.stop(); }catch(e){} }); }catch(e){}
+      qrStream=null;
+    }
+  }
+
+  function startQrScan(){
+    stopQrScan();
+    setQrStatus("");
+    var hint=$("gqHint");
+    if(hint) hint.textContent=T("qr.hint","將 QR Code 對準框線，系統會自動辨識");
+    var v=$("gqVideo");
+    if(!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia!=="function"){
+      setQrStatus(T("qr.unsupported","此瀏覽器不支援 QR Code 掃描"), true);
+      return;
+    }
+    qrRunning=true;
+    openQrCamera().then(function(stream){
+      if(!qrRunning){ try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} return; }
+      qrStream=stream;
+      if(v){
+        v.muted=true;
+        try{ v.setAttribute("muted",""); v.setAttribute("playsinline",""); }catch(e){}
+        v.srcObject=stream;
+        var p=v.play(); if(p&&p.catch) p.catch(function(){});
+      }
+      beginQrDetect();
+    }).catch(function(err){
+      setQrStatus(qrCameraError(err), true);
+    });
+  }
+
+  function onResidentQr(raw){
+    var now=Date.now();
+    if(now<qrIgnoreUntil) return;
+    if(raw===qrLastValue && (now-qrLastAt)<4000) return;
+    qrLastValue=raw; qrLastAt=now; qrIgnoreUntil=now+2500;
+
+    var res=parseResidentQr(raw);
+    if(!res || !res.unit){
+      setQrStatus(T("qr.invalid","無法辨識，請確認為本社區的住戶 QR Code"), true);
+      return;
+    }
+    if(res.code && comm && String(res.code).toLowerCase()!==String(comm).toLowerCase()){
+      setQrStatus(T("qr.otherComm","此 QR Code 不屬於本社區"), true);
+      return;
+    }
+    confirmResidentQr(res.unit, res.sub);
+  }
+
+  /* 掃描成功：顯示確認訊息 → 收起掃描頁 → 進入語音對話頁並播報歡迎詞 */
+  function confirmResidentQr(u, sub){
+    if(roleSelecting) return;
+    roleSelecting=true;
+    var base=String(u||"").trim();
+    var sb=String(sub||"").trim();
+    unit = sb ? (base+"-"+sb) : base;   // 戶號-子戶號
+    role="resident";
+    setQrStatus(fmt(T("qr.confirmed","已確認住戶身分")), false);
+    stopQrScan();
+    var v=$("gqVideo"); if(v){ try{ v.pause(); }catch(e){} }
+    setTimeout(function(){
+      hideGateQr();
+      roleSelecting=false;
+      var welcome=fmt(T("qr.welcome","歡迎您{unit}住戶，有什麼能為您服務？"));
+      toGateChat({ voice: welcome });
+    }, 800);
+  }
+
+  function beginQrDetect(){
+    var v=$("gqVideo");
+    if(!qrCanvas) qrCanvas=document.createElement("canvas");
+    var ctx=qrCanvas.getContext("2d", { willReadFrequently:true });
+    var jsqrFn=null;
+    loadJsQr().then(function(fn){ jsqrFn = (typeof fn==="function") ? fn : null; });
+
+    // 以 jsQR 讀取畫格：inversionAttempts:"attemptBoth" 同時支援白底黑碼與紅底白碼（反向 QR）
+    var scanJsQr=function(){
+      if(typeof jsqrFn!=="function") return "";
+      try{
+        var vw=v&&v.videoWidth?Number(v.videoWidth):0;
+        var vh=v&&v.videoHeight?Number(v.videoHeight):0;
+        if(!(vw && vh && ctx)) return "";
+        var maxW=640, scale=vw>maxW?(maxW/vw):1;
+        var w=Math.max(240,Math.floor(vw*scale)), h=Math.max(240,Math.floor(vh*scale));
+        qrCanvas.width=w; qrCanvas.height=h;
+        ctx.drawImage(v,0,0,w,h);
+        var img=ctx.getImageData(0,0,w,h);
+        var code=jsqrFn(img.data,w,h,{ inversionAttempts:"attemptBoth" });
+        return code && code.data ? String(code.data).trim() : "";
+      }catch(e){ return ""; }
+    };
+
+    var det=null;
+    try{ if(window.BarcodeDetector) det=new window.BarcodeDetector({ formats:["qr_code"] }); }catch(e){ det=null; }
+
+    var tick=function(){
+      if(!qrRunning) return;
+      var next=function(){ if(qrRunning) qrTimer=setTimeout(tick,200); };
+      if(det){
+        var run=null;
+        try{ run=det.detect(v); }catch(e){ run=null; }
+        if(run && run.then){
+          run.then(function(codes){
+            var rv = (codes && codes.length) ? String((codes[0] && codes[0].rawValue)||"").trim() : "";
+            if(!rv) rv = scanJsQr();          // 原生偵測不到時改用 jsQR（含反向碼）
+            if(rv) onResidentQr(rv);
+            next();
+          }).catch(function(){ var r2=scanJsQr(); if(r2) onResidentQr(r2); next(); });
+          return;
+        }
+      }
+      var rv2=scanJsQr();                     // 無 BarcodeDetector：直接以 jsQR 掃描
+      if(rv2) onResidentQr(rv2);
+      next();
+    };
+    tick();
+  }
 
   /* ============ 對話處理（含社區與身分權限） ============ */
   function match(text){
@@ -1357,9 +1808,119 @@
         speak(T("msg.residentSpoken","這項服務需要住戶身分，請先完成驗證。"));
         return;
       }
+      if(s.dyn){ renderDyn(s); return; }   // 改以 Firestore 真實資料回覆（公告／包裹／繳費／目前時間）
       var rp=fmt(svcReply(s));
       addAI(rp, s.action ? [svcAction(s)] : null);
       speak(rp);
+    });
+  }
+
+  /* ============ 真實資料回覆（公告／包裹／繳費／目前時間） ============ */
+  function addTypingRow(){
+    var row=document.createElement("div"); row.className="row";
+    row.innerHTML='<img class="bub-avatar" src="photo/p01.png" alt="" aria-hidden="true"><div class="bub typing"><i></i><i></i><i></i></div>';
+    msgsEl.appendChild(row); scrollDown();
+    return row;
+  }
+  function removeRow(row){ try{ if(row && row.parentNode) row.parentNode.removeChild(row); }catch(e){} }
+  function tsToDate(ts){
+    try{
+      if(!ts) return null;
+      if(typeof ts.toDate==="function") return ts.toDate();
+      if(ts instanceof Date) return ts;
+      if(typeof ts === "number") return new Date(ts);
+      var d = new Date(ts); return isNaN(d.getTime()) ? null : d;
+    }catch(e){ return null; }
+  }
+  /* 到貨／建立時間：今天顯示「MM/DD HH:mm」，其他顯示「MM/DD」 */
+  function fmtWhen(ts){
+    var d=tsToDate(ts); if(!d) return "";
+    var p=function(n){return (n<10?"0":"")+n;};
+    var nw=new Date();
+    var md=p(d.getMonth()+1)+"/"+p(d.getDate());
+    var same = d.getFullYear()===nw.getFullYear() && d.getMonth()===nw.getMonth() && d.getDate()===nw.getDate();
+    return same ? (md+" "+p(d.getHours())+":"+p(d.getMinutes())) : md;
+  }
+  /* 目前日期時間（本機時間，非假資料） */
+  function weatherText(){
+    var d=new Date(), p=function(n){return (n<10?"0":"")+n;};
+    var hhmm=p(d.getHours())+":"+p(d.getMinutes());
+    var wd=T("date.wd."+d.getDay(), WD[d.getDay()]);
+    var s=T("svc.weather.now","現在時間：{time}（{wd}）。").replace(/\{time\}/g,hhmm).replace(/\{wd\}/g,wd);
+    return fmt(s);
+  }
+  /* 依 dyn 類型向 Firestore 取真實資料；無雲端可用時回傳 null */
+  function fetchDynData(s){
+    var c=getComm(comm);
+    var cid=String((c && c.docId) || (c && c.code) || comm || "").trim();
+    if(!FB.ready || !FB.db || !cid) return null;
+    var base=FB.db.collection("communities").doc(cid);
+    if(s.dyn==="bulletin"){
+      return base.collection("bulletins").limit(20).get().then(function(snap){
+        var items=[]; snap.forEach(function(d){ items.push(d.data()||{}); });
+        items.sort(function(a,b){
+          var pa=a.isPinned?1:0, pb=b.isPinned?1:0; if(pa!==pb) return pb-pa;
+          var ia=a.isImportant?1:0, ib=b.isImportant?1:0; if(ia!==ib) return ib-ia;
+          var ta=tsToDate(a.createdAt), tb=tsToDate(b.createdAt);
+          return (tb?tb.getTime():0)-(ta?ta.getTime():0);
+        });
+        var top=items.slice(0,3);
+        if(!top.length) return { html:T("dyn.bulletin.none","目前沒有公開公告。") };
+        var rows=top.map(function(v){
+          var t=esc(String(v.title||"").trim()||T("dyn.bulletin.untitled","公告"));
+          var dt=fmtWhen(v.createdAt);
+          return T("dyn.bulletin.item","・<b>{title}</b>{date}").replace(/\{title\}/g,t).replace(/\{date\}/g, dt?T("dyn.date.wrap","（{d}）").replace(/\{d\}/g,dt):"");
+        }).join("<br>");
+        return { html:T("dyn.bulletin.head","最新公開公告：")+"<br>"+rows,
+                 actions:[{label:T("svc.bulletin.action","查看全部公告"), page:"bulletin-community.html"}] };
+      });
+    }
+    if(s.dyn==="parcel"){
+      var u=String(unit||"").trim(); if(!u) return null;
+      return base.collection("parcels").where("unit","==",u).limit(50).get().then(function(snap){
+        var pend=[];
+        snap.forEach(function(d){ var v=d.data()||{}; if((v.status||"")!=="received" && !v.claimed) pend.push(v); });
+        pend.sort(function(a,b){ var ta=tsToDate(a.createdAt||a.arrivedAt), tb=tsToDate(b.createdAt||b.arrivedAt); return (tb?tb.getTime():0)-(ta?ta.getTime():0); });
+        var act=[{label:T("svc.parcel.action","開啟包裹查件"), page:"parcel.html"}];
+        if(!pend.length) return { html:T("dyn.parcel.none","您目前沒有待領取的包裹。"), actions:act };
+        var rows=pend.slice(0,5).map(function(v){
+          var co=esc(String(v.company||v.type||"").trim())||T("dyn.parcel.item2","包裹");
+          var dt=fmtWhen(v.createdAt||v.arrivedAt);
+          return T("dyn.parcel.item","・{company}{time}").replace(/\{company\}/g,co).replace(/\{time\}/g, dt?T("dyn.parcel.time","（{d} 到貨）").replace(/\{d\}/g,dt):"");
+        }).join("<br>");
+        return { html:T("dyn.parcel.head","您目前有 <b>{n}</b> 件待領取包裹：").replace(/\{n\}/g,String(pend.length))+"<br>"+rows, actions:act };
+      });
+    }
+    if(s.dyn==="fee"){
+      var u2=String(unit||"").trim(); if(!u2) return null;
+      return base.collection("financeNotices").where("unit","==",u2).limit(20).get().then(function(snap){
+        var owed=[]; snap.forEach(function(d){ var v=d.data()||{}; if((Number(v.totalOwe)||0)>0) owed.push(v); });
+        var act=[{label:T("svc.fee.action","開啟繳費通知"), page:"fee-notice.html"}];
+        if(!owed.length) return { html:T("dyn.fee.none","目前沒有待繳費用。"), actions:act };
+        var sum=owed.reduce(function(a,v){ return a+(Number(v.totalOwe)||0); },0);
+        var rows=owed.slice(0,5).map(function(v){
+          var owe=Number(v.totalOwe)||0;
+          var dl=esc(String(v.deadline||"").trim());
+          return T("dyn.fee.item","・應繳 <b>{amt}</b> 元{deadline}").replace(/\{amt\}/g,String(owe)).replace(/\{deadline\}/g, dl?T("dyn.fee.dl","（期限 {d}）").replace(/\{d\}/g,dl):"");
+        }).join("<br>");
+        return { html:T("dyn.fee.head","您目前待繳費用共 <b>{sum}</b> 元：").replace(/\{sum\}/g,String(sum))+"<br>"+rows, actions:act };
+      });
+    }
+    return null;
+  }
+  function renderDyn(s){
+    if(s.dyn==="time"){ var t=weatherText(); addAI(t, null); speak(t); return; }
+    var p=null;
+    try{ p=fetchDynData(s); }catch(e){ p=null; }
+    if(!p){ addAI(T("dyn.offline","目前無法取得即時資料，請稍後再試或洽管理中心。")); return; }
+    var row=addTypingRow();
+    p.then(function(res){
+      removeRow(row);
+      addAI(res.html, res.actions || null);
+      speak(String(res.html||"").replace(/<[^>]+>/g," "));
+    }).catch(function(){
+      removeRow(row);
+      addAI(T("dyn.offline","目前無法取得即時資料，請稍後再試或洽管理中心。"));
     });
   }
 
@@ -1434,6 +1995,17 @@
   function resolveActiveCommunity(){
     var saved=null; try{ saved=localStorage.getItem("csp_active_community_v1"); }catch(e){}
     var urlKey = urlCommunityKey();
+    // 該帳號無權限服務網址指定的社區 → 改帶入第一個有權限的社區
+    if(urlKey && !accessIsAdmin && accessCommunityKeys.length && accessCommunityKeys.indexOf(String(urlKey).trim().toLowerCase()) < 0){
+      var firstAllowed = COMMUNITIES[0];
+      urlKey = (firstAllowed && firstAllowed.code) ? String(firstAllowed.code) : "";
+      if(urlKey){
+        try{
+          var u=new URL(location.href);
+          if(u.searchParams.get("c")!==urlKey){ u.searchParams.set("c", urlKey); history.replaceState(null,"",u.toString()); }
+        }catch(e){}
+      }
+    }
     var urlHit = matchComm(urlKey);
     var hit = urlHit || matchComm(saved) || COMMUNITIES[0];
     comm = hit ? hit.code : "";
@@ -1515,7 +2087,68 @@
   var commUnsubs = {};      // code -> onSnapshot 取消函式
   var cloudState = "idle";  // idle | live | saved | readonly | locked | offline
   var adsCfg = { enabled:false, rotate:true, videos:[] };  // 廣告區塊設定（來自 aiPage.ads）
-  var adsIndex = 0, adsMuted = false;
+  // 九宮格白色簡易圖形（"i:" token → 內嵌 SVG，與 system.html 設定預覽一致）
+  var AI_GRID_SVG_ICONS = {
+    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5.4 19.4c.7-3.1 3.3-4.9 6.6-4.9s5.9 1.8 6.6 4.9"/></svg>',
+    car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.4v-2.5l1.7-4A2 2 0 0 1 7.6 7.6h8.8a2 2 0 0 1 1.9 1.3l1.7 4v2.5"/><path d="M4 15.4h16"/><circle cx="7.7" cy="16.3" r="1.3"/><circle cx="16.3" cy="16.3" r="1.3"/></svg>',
+    bus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="12.5" rx="2.4"/><path d="M5 10.4h14"/><path d="M8.6 16.5v1.7M15.4 16.5v1.7"/><circle cx="8.7" cy="13.2" r=".9"/><circle cx="15.3" cy="13.2" r=".9"/></svg>',
+    weather: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.3M12 19.1v2.3M2.6 12h2.3M19.1 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 16.4h12.4a6.2 6.2 0 0 0-12.4 0z"/><path d="M12 10.2V8.9"/><circle cx="12" cy="7.3" r="1.3"/><path d="M4.4 18.9h15.2"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 5.6 5.7v5.2c0 4.2 2.7 7.3 6.4 8.5 3.7-1.2 6.4-4.3 6.4-8.5V5.7z"/><path d="M9.5 11.8l1.8 1.8 3.3-3.5"/></svg>',
+    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.3 4.6 7v10L12 20.7 19.4 17V7z"/><path d="M4.6 7 12 10.7 19.4 7"/><path d="M12 10.7v10"/></svg>',
+    megaphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.6h3l7.4-3.2v11.2L7 14.4H4z"/><path d="M17.4 9.4a4.6 4.6 0 0 1 0 5.2"/></svg>',
+    building: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h2M13 8h2M9 11.5h2M13 11.5h2"/><path d="M10 20v-3h4v3"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.8s-7-4.4-7-9.3A3.8 3.8 0 0 1 12 7.7a3.8 3.8 0 0 1 7 2.8c0 4.9-7 9.3-7 9.3z"/></svg>',
+  };
+  // 九宮格按鈕預設（與 system.html 的「AI 客服按鈕設定」一致；action 對應服務 id，留空則無對應服務）
+  var AI_GRID_DEFAULT = {
+    guest: [
+      { title:"訪客登記", icon:"i:user",    enabled:true, action:"visitor" },
+      { title:"車位查詢", icon:"i:car",     enabled:true, action:"parking" },
+      { title:"交通資訊", icon:"i:bus",     enabled:true, action:"" },
+      { title:"天氣時間", icon:"i:weather", enabled:true, action:"weather" },
+      { title:"生活服務", icon:"i:bell",    enabled:true, action:"" },
+      { title:"值班人員", icon:"i:shield",  enabled:true, action:"" }
+    ],
+    resident: [
+      { title:"包裹郵件", icon:"i:box",       enabled:true, action:"parcel" },
+      { title:"車位查詢", icon:"i:car",       enabled:true, action:"parking" },
+      { title:"交通資訊", icon:"i:bus",       enabled:true, action:"" },
+      { title:"天氣時間", icon:"i:weather",   enabled:true, action:"weather" },
+      { title:"生活服務", icon:"i:bell",      enabled:true, action:"" },
+      { title:"社區公告", icon:"i:megaphone", enabled:true, action:"bulletin" },
+      { title:"設施預約", icon:"i:building",  enabled:true, action:"facility" },
+      { title:"關懷救護", icon:"i:heart",     enabled:true, action:"sos" },
+      { title:"值班人員", icon:"i:shield",    enabled:true, action:"" }
+    ]
+  };
+  // 正規化單一按鈕設定（缺欄位時以預設補齊）
+  function normalizeAiGridItem(saved, def){
+    var d = (def && typeof def === "object") ? def : {};
+    var s = (saved && typeof saved === "object") ? saved : {};
+    var title = (s.title != null && String(s.title).trim() !== "") ? String(s.title) : (d.title || "");
+    var icon  = (s.icon  != null && String(s.icon).trim()  !== "") ? String(s.icon)  : (d.icon  || "");
+    return {
+      title: title,
+      icon: icon,
+      enabled: (typeof s.enabled === "boolean") ? s.enabled : (d.enabled !== false),
+      action: (typeof s.action === "string") ? s.action : (d.action || "")
+    };
+  }
+  // 與 system.html 相同：以預設為底，逐格套用雲端設定（雲端未設定時完全使用預設）
+  function mergeAiGrid(savedArr, defaults){
+    var saved = Array.isArray(savedArr) ? savedArr : [];
+    var n = Math.max(saved.length, defaults.length);
+    var out = [];
+    for(var i=0;i<n;i++) out.push(normalizeAiGridItem(saved[i], defaults[i]));
+    return out;
+  }
+  // 九宮格按鈕設定（依 system.html 按鈕設定；未設定時以預設值呈現）
+  var gridCfg = {
+    guest: AI_GRID_DEFAULT.guest.slice(),
+    resident: AI_GRID_DEFAULT.resident.slice()
+  };
+  var adsIndex = 0, adsMuted = false, adsPrevKey = "";
   var ytPlayer = null, ytApiState = "idle", ytCbs = [];
 
   // 廣告遮罩：攔截所有點擊事件，確保廣告僅供觀賞、不可操作（也不會觸發輕觸喚醒）
@@ -1604,6 +2237,7 @@
     adsIndex = 0;
     adsMuted = false;
     buildAdPlayer();
+    startAdWatchdog();                          // 啟動停頓偵測／自動續播
     applyAdsVolume();                           // 套用音樂音量至 iframe
     syncStandbyMedia();
   }
@@ -1626,6 +2260,49 @@
     }
     paintMusicBtn();
   }
+
+  /* ============ 廣告自動續播（網路中斷造成停頓，恢復後自動繼續播放） ============ */
+  var adWatchTimer = null, adResumeTimer = null, adStallTicks = 0, adReloadCount = 0;
+  // 立即嘗試續播（僅待機頁面且有廣告時）
+  function resumeAdPlayback(){
+    if(phase !== "standby" || !adsActive() || !ytPlayer) return;
+    try{
+      applyAdsVolume();
+      if(ytPlayer.playVideo) ytPlayer.playVideo();
+    }catch(e){}
+  }
+  // 延後續播（等連線恢復穩定後再送播放指令）
+  function scheduleAdResume(delay){
+    if(adResumeTimer) clearTimeout(adResumeTimer);
+    adResumeTimer = setTimeout(function(){ adResumeTimer = null; resumeAdPlayback(); }, delay || 0);
+  }
+  // 看門狗：待機且有廣告時，若播放器停頓（暫停／未開始／已排入）則自動續播；
+  // 連續多次仍無法播放時重新載入目前影片（最多 3 次，避免永久失效的影片無限重載）。
+  // 播放中／緩衝中／已結束視為正常，不介入。
+  function startAdWatchdog(){
+    if(adWatchTimer) return;
+    adWatchTimer = setInterval(function(){
+      if(phase !== "standby" || !adsActive() || !ytPlayer){ adStallTicks = 0; return; }
+      var YT = window.YT, st = -1;
+      try{ if(ytPlayer.getPlayerState) st = ytPlayer.getPlayerState(); }catch(e){ st = -1; }
+      if(YT && YT.PlayerState &&
+         (st === YT.PlayerState.PLAYING || st === YT.PlayerState.BUFFERING || st === YT.PlayerState.ENDED)){
+        adStallTicks = 0;
+        if(st === YT.PlayerState.PLAYING) adReloadCount = 0;   // 恢復正常播放 → 重置重載次數
+        return;
+      }
+      adStallTicks++;
+      if(adStallTicks <= 2){
+        resumeAdPlayback();
+      }else{
+        adStallTicks = 0;
+        if(adReloadCount >= 3) return;                          // 屢試不成 → 停止重載
+        adReloadCount++;
+        try{ if(ytPlayer.loadVideoById && adsCfg.videos[adsIndex]) ytPlayer.loadVideoById(adsCfg.videos[adsIndex]); }catch(e){}
+      }
+    }, 4000);
+  }
+
   // 套用該社區的待機畫面設定（黑色遮罩透明度，0~100%）
   function applyVeilConfig(aiPage){
     var sb = (aiPage && aiPage.standby && typeof aiPage.standby === "object") ? aiPage.standby : {};
@@ -1637,10 +2314,32 @@
   }
   function applyAdsConfig(aiPage){
     var ads = (aiPage && aiPage.ads && typeof aiPage.ads === "object") ? aiPage.ads : {};
-    adsCfg.enabled = ads.enabled !== false;
-    adsCfg.rotate = ads.rotate !== false;
-    adsCfg.videos = Array.isArray(ads.videos) ? ads.videos.map(ytId).filter(Boolean) : [];
+    var newEnabled = ads.enabled !== false;
+    var newRotate = ads.rotate !== false;
+    var newVideos = Array.isArray(ads.videos) ? ads.videos.map(ytId).filter(Boolean) : [];
+    var newKey = (newEnabled?"1":"0") + "|" + (newRotate?"1":"0") + "|" + newVideos.join(",");
+    if(newKey === adsPrevKey) return;            // 設定未變更 → 不重新載入影片（避免 onSnapshot 重複觸發導致影片不斷重載）
+    adsPrevKey = newKey;
+    adsCfg.enabled = newEnabled;
+    adsCfg.rotate = newRotate;
+    adsCfg.videos = newVideos;
     renderAds();
+  }
+
+  // 套用該社區的九宮格按鈕設定（訪客／住戶分別設定；未設定時沿用預設，順序與 system.html 一致）
+  function applyGridConfig(aiPage){
+    var grid = (aiPage && aiPage.grid && typeof aiPage.grid === "object") ? aiPage.grid : {};
+    gridCfg = {
+      guest: mergeAiGrid(grid.guest, AI_GRID_DEFAULT.guest),
+      resident: mergeAiGrid(grid.resident, AI_GRID_DEFAULT.resident)
+    };
+  }
+
+  // 套用該社區的閒置自動登出秒數（預設 30 秒；0 = 關閉）
+  function applyIdleConfig(aiPage){
+    var n = aiPage ? aiPage.idleLogoutSec : null;
+    idleLogoutSec = (n==null || n==="") ? 30 : Math.max(0, parseInt(n,10) || 0);
+    resetIdleTimer();
   }
 
   function loadLocalCache(){
@@ -1683,7 +2382,7 @@
         var ai = v.aiChat || null;
         var target = findComm(code); if(!target) return;
         if(ai && Array.isArray(ai.enabledServiceIds)) target.enabled = ai.enabledServiceIds.slice();
-        if(code===comm){ applyVeilConfig(v.aiPage); applyAdsConfig(v.aiPage); }   // 套用該社區的待機畫面與廣告設定
+        if(code===comm){ applyVeilConfig(v.aiPage); applyAdsConfig(v.aiPage); applyGridConfig(v.aiPage); applyIdleConfig(v.aiPage); }   // 套用該社區的待機畫面、廣告、九宮格與閒置登出設定
         if(phase==="chat" && comm===code) renderServices();
         if(code===comm && settings.classList.contains("show")) renderCfgList();
       }, function(err){
@@ -1721,18 +2420,21 @@
           var code=String(v.username||v.id||d.id||"").trim();
           if(!code) return;
           var nm=String(v.name||"").trim();
-          list.push({ code:code, docId:d.id, name:(code+(nm?(" "+nm):"")) });
+          list.push({ code:code, id:String(v.id||d.id||"").trim(), docId:d.id, name:(code+(nm?(" "+nm):"")) });
         });
-        if(!list.length){  // 雲端尚無社區 → 保留示範資料，並解除待解析以顯示備援名稱
+        if(!list.length){  // 雲端尚無社區 → 清單為空，解除待解析以顯示備援名稱
           if(commPending){ commPending=false; setCommTexts(); }
           return;
         }
         var merged = list.map(function(x){
           var old = findComm(x.code);
-          var en = old ? old.enabled.slice()
-                       : (DEMO_DEFAULT[String(x.code).toUpperCase()] || ALL_SERVICE_IDS).slice();
-          return { code:x.code, docId:x.docId, name:x.name, enabled:en };
+          var en = old ? old.enabled.slice() : ALL_SERVICE_IDS.slice();   // 首次載入：預設啟用全部服務，之後以雲端設定為準
+          return { code:x.code, id:x.id, docId:x.docId, name:x.name, enabled:en };
         });
+        // 僅保留該登入帳號有權限服務的社區（系統管理員不受限）
+        if(!accessIsAdmin && accessCommunityKeys.length){
+          merged = merged.filter(communityAllowed);
+        }
         COMMUNITIES.length=0;
         merged.forEach(function(x){ COMMUNITIES.push(x); });
         resolveActiveCommunity();
@@ -1802,9 +2504,100 @@
   if(btnVisitor) btnVisitor.addEventListener("click", function(e){ e.stopPropagation(); enterVisitor(); });
   gateBack.addEventListener("click", toStandby);
 
+  bindIdleWatch();   // 監聽使用者操作，於對話階段重新計時（閒置逾時自動登出）
+
+  /* 住戶 QR 掃描頁：返回 → 收起掃描頁並重新顯示訪客／住戶按鈕 */
+  var gqBackEl=$("gqBack");
+  if(gqBackEl) gqBackEl.addEventListener("click", function(e){
+    e.stopPropagation();
+    hideGateQr();
+    if(phase==="gate" && !roleSelecting) showGateRoles();
+  });
+
   /* 喚醒畫面對話方塊：離開按鈕 → 返回喚醒後畫面，從 aiv-002.mp4 重新開始（語音與影片同時播出） */
   var gateLeaveEl=$("gateLeave");
   if(gateLeaveEl) gateLeaveEl.addEventListener("click", function(e){ e.stopPropagation(); toGate(true); });
+
+  /* 「按鈕」→ 對話內容淡出，九宮格（3×3）淡入；再按一次恢復 */
+  var gateActionEl=$("gateAction");
+  var gcGridEl=$("gcGrid");
+
+  /* 切換「按鈕」鍵：九宮格顯示中 → 顯示「語音」(橘底)，否則顯示「按鈕」(綠底) */
+  function setGateActionMode(on){
+    if(!gateActionEl) return;
+    var key = on ? "gate.voice" : "gate.action";
+    var zh  = on ? "語音" : "按鈕";
+    gateActionEl.setAttribute("data-i18n", key);
+    gateActionEl.setAttribute("data-i18n-zh", zh);
+    gateActionEl.textContent = (window.I18N && I18N.t) ? I18N.t(key, zh) : zh;
+    gateActionEl.classList.toggle("is-voice", on);
+  }
+
+  if(gateActionEl && gcGridEl){
+    gateActionEl.addEventListener("click", function(e){
+      e.stopPropagation();
+      var chatEl=$("gateChat");
+      if(!chatEl) return;
+      var on=chatEl.classList.toggle("grid-on");
+      setGateActionMode(on);
+      if(on) buildGateGrid();
+    });
+  }
+
+  /* 依 aiPage.grid 設定（依身分取 guest／resident）生成九宮格；未設定時沿用 chips 內容 */
+  function buildGateGrid(){
+    if(!gcGridEl) return;
+    gcGridEl.innerHTML="";
+    var items = (role==="resident") ? gridCfg.resident : gridCfg.guest;
+    if(items && items.length){
+      items.forEach(function(it){
+        if(it.enabled === false) return;
+        var title = String(it.title || "");
+        var icon = String(it.icon || "");
+        var b=document.createElement("button"); b.type="button"; b.className="gcell";
+        var i1=document.createElement("span"); i1.className="ic";
+        if(/^i:/.test(icon) && AI_GRID_SVG_ICONS[icon.slice(2)]){
+          i1.innerHTML = AI_GRID_SVG_ICONS[icon.slice(2)];
+          i1.style.color = "#fff";
+        } else if(/^(data:|https?:|blob:|\/)/.test(icon) || /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(icon)){
+          var im=document.createElement("img"); im.src=icon; im.alt="";
+          im.style.width="1.4em"; im.style.height="1.4em"; im.style.objectFit="contain"; im.style.verticalAlign="middle";
+          i1.appendChild(im);
+        } else { i1.textContent=icon || "•"; }
+        var i2=document.createElement("span"); i2.textContent=gridLabel(title);
+        b.appendChild(i1); b.appendChild(i2);
+        b.addEventListener("click", function(e){
+          e.stopPropagation();
+          var chatEl=$("gateChat"); if(chatEl) chatEl.classList.remove("grid-on");
+          setGateActionMode(false);
+          var svc = it.action ? catalogById(it.action) : null;
+          if(svc) handle(title, svc); else handle(title);
+        });
+        gcGridEl.appendChild(b);
+      });
+      return;   // 已設定九宮格內容 → 不再以 chips 覆蓋
+    }
+    /* fallback：以 chips 目前內容（圖示 + 標題）填入九宮格 */
+    var cs=($("gcChips") || chipsEl).querySelectorAll("button.chip");
+    Array.prototype.forEach.call(cs, function(c){
+      var txt=c.textContent||"";
+      var sp=txt.indexOf(" ");
+      var ic=sp>=0?txt.slice(0,sp):txt;
+      var lb=sp>=0?txt.slice(sp+1):"";
+      var b=document.createElement("button"); b.type="button"; b.className="gcell";
+      var i1=document.createElement("span"); i1.className="ic"; i1.textContent=ic;
+      var i2=document.createElement("span"); i2.textContent=lb;
+      b.appendChild(i1); b.appendChild(i2);
+      /* 點選後收起九宮格，並觸發與該 chip 相同的行為 */
+      b.addEventListener("click", function(e){
+        e.stopPropagation();
+        var chatEl=$("gateChat"); if(chatEl) chatEl.classList.remove("grid-on");
+        setGateActionMode(false);
+        c.click();
+      });
+      gcGridEl.appendChild(b);
+    });
+  }
 
   roleBadge.addEventListener("click", function(){ if(phase==="chat") switchIdentity(); else if(phase==="gate") toStandby(); });
   commSwitch.addEventListener("change", function(){ gotoCommunity(commSwitch.value); });
@@ -1819,33 +2612,141 @@
 
   window.addEventListener("resize", scrollDown);
 
-  /* ============ 初始化 ============ */
-  resolveActiveCommunity();
-  buildCommSwitch();
-  if(window.I18N){
-    I18N.init();
-    I18N.mount($("langStandby"));
-    I18N.mount($("langGate"));
-    document.addEventListener("i18n:change", function(){
-      renderFace(); renderRole(); setCommTexts();
-      if(phase==="chat") renderServices();
-      if(settings.classList.contains("show")){ renderCfgList(); setCloudStatus(); }
-      tickClock();
-    });
+  /* ============ 存取權限檢查（僅「系統管理員」「社區」「工作」角色可瀏覽） ============ */
+  var ACCESS_ALLOWED_ROLES = ["admin", "community", "worker"];
+  var accessIsAdmin = false;        // 系統管理員 → 不限制社區
+  var accessCommunityKeys = [];     // 該帳號有權限服務的社區（communityCodes / communityIds / community，皆小寫）
+
+  function normalizeAccessRole(raw){
+    var r = String(raw || "").trim();
+    if(r === "admin" || r === "系統管理員" || r === "系統管理者" || r === "系統") return "admin";
+    if(r === "community" || r === "社區") return "community";
+    if(r === "worker" || r === "工作") return "worker";
+    if(r === "resident" || r === "住戶") return "resident";
+    return r ? "resident" : "";
   }
-  setCommTexts();
-  // 安全機制：若雲端社區清單遲遲未回（網路阻塞等），逾時後顯示備援名稱，避免一直空白
-  setTimeout(function(){ if(commPending){ commPending=false; setCommTexts(); } }, 4000);
-  renderFace();
-  renderRole();
-  toStandby();
-  initMusic();
-  initNetwork();
-  initVoice();
-  initGateVideo();
-  var sbBg = $("sbBgVideo");
-  if (sbBg) { sbBg.muted = true; var sbP = sbBg.play(); if (sbP && sbP.catch) sbP.catch(function(){}); }
-  initFirestore();
+
+  function collectCommunityKeys(data){
+    var d = (data && typeof data === "object") ? data : {};
+    var out = [];
+    function push(v){
+      var s = String(v || "").trim().toLowerCase();
+      if(s && s !== "default" && out.indexOf(s) < 0) out.push(s);
+    }
+    if(Array.isArray(d.communityCodes)) d.communityCodes.forEach(push);
+    if(Array.isArray(d.communityIds)) d.communityIds.forEach(push);
+    push(d.community);
+    return out;
+  }
+
+  function communityAllowed(c){
+    if(accessIsAdmin) return true;                  // 系統管理員：全部社區
+    if(!accessCommunityKeys.length) return true;    // 無指派資訊時不限制，避免誤擋
+    var keys = [c && c.code, c && c.id, c && c.docId];
+    for(var i=0;i<keys.length;i++){
+      var k = String(keys[i] || "").trim().toLowerCase();
+      if(k && accessCommunityKeys.indexOf(k) >= 0) return true;
+    }
+    return false;
+  }
+
+  // 依帳號權限裁掉清單中未指派的社區（含雲端清單尚未載入前的示範資料）
+  function applyAccessCommunityFilter(){
+    if(accessIsAdmin || !accessCommunityKeys.length) return;
+    var kept = COMMUNITIES.filter(communityAllowed);
+    COMMUNITIES.length = 0;
+    kept.forEach(function(x){ COMMUNITIES.push(x); });
+  }
+
+  function unlockAccess(){
+    try{ document.documentElement.classList.remove("nw-access-pending"); }catch(e){}
+    try{
+      var m = document.getElementById("accessGateMask");
+      if(m && m.parentNode) m.parentNode.removeChild(m);
+    }catch(e){}
+  }
+
+  function denyAccess(role){
+    var target = (role === "resident") ? "member.html" : "index.html";
+    try{ location.replace(target); }catch(e){ window.location.href = target; }
+  }
+
+  function enforceAccessGate(){
+    var settled = false;
+    function finish(role){
+      if(settled) return;
+      settled = true;
+      if(ACCESS_ALLOWED_ROLES.indexOf(role) >= 0){ unlockAccess(); bootKiosk(); }
+      else { denyAccess(role); }
+    }
+    function applyAccess(role, data){
+      accessIsAdmin = (role === "admin");
+      accessCommunityKeys = accessIsAdmin ? [] : collectCommunityKeys(data);
+      finish(role);
+    }
+    var localRole = "";
+    try{ localRole = normalizeAccessRole(sessionStorage.getItem("csp_role")); }catch(e){ localRole = ""; }
+    if(!window.firebase || !window.FIREBASE_CONFIG){ applyAccess(localRole, null); return; }
+    try{
+      if(!firebase.apps || !firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
+      var timer = setTimeout(function(){ applyAccess(localRole, null); }, 6000);   // 連線異常時不讓畫面一直卡住
+      firebase.auth().onAuthStateChanged(function(user){
+        if(!user){ clearTimeout(timer); applyAccess("", null); return; }
+        firebase.firestore().collection("users").doc(String(user.uid)).get().then(function(doc){
+          var data = (doc && doc.exists) ? (doc.data() || {}) : {};
+          clearTimeout(timer);
+          var role = normalizeAccessRole(data.role) || localRole;
+          applyAccess(role, data);
+        }).catch(function(){ clearTimeout(timer); applyAccess(localRole, null); });
+      });
+    }catch(e){ applyAccess(localRole, null); }
+  }
+
+  /* ============ 初始化 ============ */
+  function bootKiosk(){
+    applyAccessCommunityFilter();
+    resolveActiveCommunity();
+    buildCommSwitch();
+    if(window.I18N){
+      I18N.init();
+      I18N.mount($("langStandby"));
+      I18N.mount($("langGate"));
+      document.addEventListener("i18n:change", function(){
+        renderFace(); renderRole(); setCommTexts();
+        if(phase==="chat") renderServices();
+        if(settings.classList.contains("show")){ renderCfgList(); setCloudStatus(); }
+        /* 喚醒畫面對話方塊：招呼語泡泡、標題列身分與九宮格內容隨語系同步翻譯 */
+        refreshGreetBubbles();
+        var gcChat=$("gateChat");
+        if(gcChat){
+          var rlEl=$("gcRole");
+          if(rlEl && role){
+            rlEl.textContent = (role==="resident")
+              ? residentRoleText()
+              : T("gate.visitor","訪客");
+          }
+          if(gcChat.classList.contains("grid-on")) buildGateGrid();
+        }
+        setGateLeaveMode();   // 離開／登出按鈕文字隨語系同步翻譯
+        tickClock();
+      });
+    }
+    setCommTexts();
+    // 安全機制：若雲端社區清單遲遲未回（網路阻塞等），逾時後顯示備援名稱，避免一直空白
+    setTimeout(function(){ if(commPending){ commPending=false; setCommTexts(); } }, 4000);
+    renderFace();
+    renderRole();
+    toStandby();
+    initMusic();
+    initNetwork();
+    initVoice();
+    initGateVideo();
+    var sbBg = $("sbBgVideo");
+    if (sbBg) { sbBg.muted = true; var sbP = sbBg.play(); if (sbP && sbP.catch) sbP.catch(function(){}); }
+    initFirestore();
+  }
+
+  enforceAccessGate();
 })();
 </script>
 </body>
