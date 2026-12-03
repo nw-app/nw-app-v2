@@ -1531,6 +1531,63 @@
     }
   }
 
+  // 以 Cloud Function 於伺服器端批次建立住戶帳號（單一檔案一次送出全部，不受前端 Auth 速率限制）
+  async function callImportResidentsBatch80({ communityId, communityCode, rows, onProgress }) {
+    const fb = window.firebase;
+    if (!fb || typeof fb.functions !== "function") return { ok: false, reason: "no-functions-sdk" };
+    let callable = null;
+    try {
+      callable = fb.app().functions().httpsCallable("importResidentsBatch");
+    } catch (err) {
+      return { ok: false, reason: "no-functions-sdk" };
+    }
+    const list = Array.isArray(rows) ? rows : [];
+    try {
+      if (typeof onProgress === "function") onProgress(`已送出 ${list.length} 筆，伺服器端建立帳號中…`);
+      const res = await callable({
+        communityId: String(communityId || ""),
+        communityCode: String(communityCode || ""),
+        rows: list.map((r) => ({
+          email: String(r.email || ""),
+          displayName: String(r.displayName || ""),
+          phone: String(r.phone || ""),
+          phoneNormalized: normalizePhoneDigits(r.phone),
+          password: String(r.password || normalizePhoneDigits(r.phone) || ""),
+          houseNo: String(r.houseNo || ""),
+          unitNo: String(r.serialNo || ""),
+          subUnit: String(r.subUnit || ""),
+          building: String(r.building || ""),
+          address: String(r.address || ""),
+          category: String(r.category || ""),
+        })),
+      });
+      const d = (res && res.data) || {};
+      return {
+        ok: true,
+        data: {
+          success: Number(d.success || 0),
+          failed: Number(d.failed || 0),
+          failures: Array.isArray(d.failures) ? d.failures : [],
+        },
+      };
+    } catch (err) {
+      const code = String((err && err.code) || "");
+      const msg = String((err && err.message) || "");
+      const lower = `${code} ${msg}`.toLowerCase();
+      // 呼叫端點不存在（雲端函式尚未部署，HTTP 404）時，SDK 會回傳 functions/internal 且訊息為 "internal"。
+      const endpointMissing = code === "functions/internal" && (!msg || msg.toLowerCase() === "internal");
+      if (
+        lower.includes("not-found") ||
+        lower.includes("unimplemented") ||
+        lower.includes("does not exist") ||
+        endpointMissing
+      ) {
+        return { ok: false, reason: "not-deployed" };
+      }
+      return { ok: false, reason: msg || code || "call-failed" };
+    }
+  }
+
   /* ── 住戶造冊：名冊匯出／批次匯入 ── */
 
   function residentsToExportRows80(list) {
@@ -1562,18 +1619,19 @@
     return true;
   }
 
-  function downloadResidentImportTemplate80() {
+  function downloadResidentImportTemplate80(communityName) {
     const XLSX = window.XLSX;
     if (!XLSX) { toast("Excel 元件尚未載入，請稍後再試"); return; }
     const ws = XLSX.utils.json_to_sheet([
       {
-        "戶號": "A1", "子戶號": "", "姓名": "王小明", "Email": "wang@example.com",
+        "編號": "", "戶號": "A1", "子戶號": "", "姓名": "王小明", "Email": "wang@example.com",
         "手機": "0912345678", "密碼": "", "棟別": "A棟", "地址": "A1", "身分別": "住戶",
       },
     ]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "住戶匯入範本");
-    XLSX.writeFile(wb, "住戶批次匯入範本.xlsx");
+    const prefix = communityName ? `${sanitizeFileName80(communityName)}_` : "";
+    XLSX.writeFile(wb, `${prefix}住戶批次匯入範本.xlsx`);
   }
 
   function parseResidentImportRows80(json) {
@@ -1587,7 +1645,9 @@
     return (Array.isArray(json) ? json : [])
       .map((row) => {
         const r = row && typeof row === "object" ? row : {};
+        const serialRaw = pick(r, ["編號", "序號", "serialNo", "serial"]);
         return {
+          serialNo: /^\d+$/.test(serialRaw) ? padUnitNo(serialRaw) : serialRaw,
           houseNo: pick(r, ["戶號", "戶", "門牌", "houseNo", "unit"]),
           subUnit: pick(r, ["子戶號", "子號", "分戶", "subUnit"]),
           displayName: pick(r, ["姓名", "住戶姓名", "所有權人", "name", "displayName"]),
@@ -1613,7 +1673,7 @@
     return issues;
   }
 
-  function openResidentsBatchImport80({ communityId, onDone }) {
+  function openResidentsBatchImport80({ communityId, communityName, onDone }) {
     const modal = ensureModal("residentsBatchImportModal80", "modal-residents-batch", "min(960px, 96vw)");
     let detach = () => {};
     let parsed = [];
@@ -1628,7 +1688,7 @@
           <button class="modal-close" type="button" data-modal-close="1" aria-label="關閉">×</button>
         </div>
         <div class="modal-body">
-          <div class="status" style="margin-bottom:10px;">支援 Excel / CSV。欄位：戶號、子戶號、姓名、Email、手機、密碼（選填，未填以手機號碼為初始密碼）、棟別、地址、身分別。</div>
+          <div class="status" style="margin-bottom:10px;">支援 Excel / CSV。欄位：編號、戶號、子戶號、姓名、Email、手機、密碼（選填，未填以手機號碼為初始密碼）、棟別、地址、身分別。</div>
           <div class="resident-toolbar" style="margin-bottom:10px;">
             <button class="btn btn-sm" type="button" id="rbImportTemplate">下載範本</button>
             <button class="btn btn-warning btn-sm" type="button" id="rbImportPick">選擇檔案</button>
@@ -1665,18 +1725,34 @@
         if (runBtn) runBtn.disabled = true;
         return;
       }
+      const existingKeys = new Set();
+      (Array.isArray(state.currentResidents) ? state.currentResidents : []).forEach((u) => {
+        const em = String((u && (u.email || u.username)) || "").trim().toLowerCase();
+        if (em) existingKeys.add("e:" + em);
+        const ph = normalizePhoneDigits(String((u && (u.phone || u.phoneNormalized)) || ""));
+        if (ph) existingKeys.add("p:" + ph);
+      });
+      const isImported = (row) => {
+        const em = String(row.email || "").trim().toLowerCase();
+        if (em && existingKeys.has("e:" + em)) return true;
+        const ph = normalizePhoneDigits(String(row.phone || ""));
+        if (ph && existingKeys.has("p:" + ph)) return true;
+        return false;
+      };
       const rowsHtml = parsed.map((r, i) => {
         const issues = residentImportRowIssues80(r, parsed);
         const unit = [r.houseNo, r.subUnit].filter(Boolean).join("-");
         return `<tr>
-          <td>${i + 1}</td>
+          <td>${escapeHtml(r.serialNo || String(i + 1))}</td>
           <td>${escapeHtml(unit || "—")}</td>
           <td>${escapeHtml(r.displayName || "—")}</td>
           <td>${escapeHtml(r.email || "—")}</td>
           <td>${escapeHtml(r.phone || "—")}</td>
-          <td>${issues.length
-            ? `<span class="status-chip warning">${escapeHtml(issues.join("、"))}</span>`
-            : `<span class="status-chip success">可匯入</span>`}</td>
+          <td>${isImported(r)
+            ? `<span class="status-chip primary">已匯入</span>`
+            : issues.length
+              ? `<span class="status-chip warning">${escapeHtml(issues.join("、"))}</span>`
+              : `<span class="status-chip success">可匯入</span>`}</td>
         </tr>`;
       }).join("");
       const validCount = parsed.filter((r) => !residentImportRowIssues80(r, parsed).length).length;
@@ -1684,14 +1760,14 @@
         <div class="status">共 ${parsed.length} 筆，其中 ${validCount} 筆可匯入。</div>
         <div style="max-height:320px;overflow:auto;margin-top:8px;">
           <table class="units-table">
-            <thead><tr><th>#</th><th>戶號</th><th>姓名</th><th>Email</th><th>手機</th><th>檢核</th></tr></thead>
+            <thead><tr><th>編號</th><th>戶號</th><th>姓名</th><th>Email</th><th>手機</th><th>檢核</th></tr></thead>
             <tbody>${rowsHtml}</tbody>
           </table>
         </div>`;
       if (runBtn) runBtn.disabled = validCount === 0;
     };
 
-    const onTemplate = () => downloadResidentImportTemplate80();
+    const onTemplate = () => downloadResidentImportTemplate80(communityName);
     const onPick = () => { if (fileInput) fileInput.click(); };
 
     const onFile = (e) => {
@@ -1705,7 +1781,7 @@
           const data = new Uint8Array(ev.target.result);
           const wb = XLSX.read(data, { type: "array" });
           const sheet = wb.Sheets[wb.SheetNames[0]];
-          const json = XLSX.utils.sheet_to_json(sheet);
+          const json = XLSX.utils.sheet_to_json(sheet, { raw: false, defval: "" });
           parsed = parseResidentImportRows80(json);
           if (!parsed.length) {
             setBusyStatus("檔案中沒有可辨識的住戶資料。", true);
@@ -1720,6 +1796,135 @@
         }
       };
       reader.readAsArrayBuffer(file);
+    };
+
+    // 後備模式：雲端函式未部署時，於前端逐筆建立帳號（遇速率限制每 5 秒自動重試）
+    const runImportLocal = async (importable, communityCode) => {
+      let success = 0;
+      const failures = [];
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      const isThrottleErr = (err) => {
+        const code = String((err && err.code) || "").toLowerCase();
+        const msg = String((err && err.message) || "").toLowerCase();
+        return (
+          code === "auth/too-many-requests" ||
+          code === "auth/network-request-failed" ||
+          /too[- ]?many|blocked all requests|unusual activity|try again later|network|temporarily/.test(msg)
+        );
+      };
+      // 既有住戶索引（Email／手機 → 文件 ID）：重新上傳時據以更新既有資料（補上「編號」等欄位）
+      const existingByKey = new Map();
+      (Array.isArray(state.currentResidents) ? state.currentResidents : []).forEach((u) => {
+        const id = String((u && u.id) || "").trim();
+        if (!id) return;
+        const em = String((u && (u.email || u.username)) || "").trim().toLowerCase();
+        if (em) existingByKey.set("e:" + em, id);
+        const ph = normalizePhoneDigits(String((u && (u.phone || u.phoneNormalized)) || ""));
+        if (ph) existingByKey.set("p:" + ph, id);
+      });
+      for (let i = 0; i < importable.length; i += 1) {
+        const r = importable[i];
+        const who = r.displayName || r.email;
+        let created = null;
+        try {
+          const pwd = String(r.password || normalizePhoneDigits(r.phone) || "");
+          // 建立登入帳號：遇 Firebase Auth 速率限制時自動退避重試，確保大量筆數可一次匯完
+          let attempt = 0;
+          for (;;) {
+            try {
+              setBusyStatus(`匯入中 ${i + 1}/${importable.length}：${who}${attempt ? `（重試第 ${attempt} 次）` : ""}`, false);
+              created = await createAuthUser(r.email, pwd);
+              break;
+            } catch (err) {
+              if (!isThrottleErr(err) || attempt >= 120) throw err;
+              attempt += 1;
+              // 暫時受限：固定每 5 秒自動重試一次
+              const waitMs = 5000;
+              setBusyStatus(`匯入中 ${i + 1}/${importable.length}：${who}（暫時受限，5 秒後自動重試…）`, false);
+              await sleep(waitMs);
+            }
+          }
+          const newUid = created.uid;
+          const phoneNorm = normalizePhoneDigits(r.phone);
+          const payload = {
+            uid: newUid,
+            username: r.email,
+            email: r.email,
+            displayName: r.displayName,
+            phone: phoneNorm || r.phone,
+            phoneNormalized: phoneNorm,
+            community: String(communityId || ""),
+            role: "住戶",
+            houseNo: r.houseNo || "",
+            unitNo: r.serialNo || "",
+            subUnit: r.subUnit || "",
+            building: r.building || "",
+            address: r.address || "",
+            category: r.category || "住戶",
+            status: "approved",
+            enabled: true,
+            points: 0,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          };
+          if (typeof sha256Hex === "function") {
+            payload.passwordHash = await sha256Hex(pwd);
+            payload.passwordHashAlg = "SHA-256";
+            payload.passwordUpdatedAt = FieldValue.serverTimestamp();
+          }
+          await db.collection("users").doc(newUid).set(payload, { merge: true });
+          if (typeof upsertUserLookup === "function" && phoneNorm) {
+            await upsertUserLookup({
+              phoneNormalized: phoneNorm, email: r.email, phone: r.phone,
+              uid: newUid, community: communityId, communityCode, role: "住戶",
+            });
+          }
+          success += 1;
+        } catch (err) {
+          const code = String(err && err.code ? err.code : "");
+          if (code.includes("email-already-in-use")) {
+            // 帳號已存在：改為更新既有住戶資料（重新上傳時補上「編號」等欄位）
+            const exId =
+              existingByKey.get("e:" + String(r.email || "").trim().toLowerCase()) ||
+              existingByKey.get("p:" + normalizePhoneDigits(r.phone)) ||
+              "";
+            if (exId) {
+              try {
+                await db.collection("users").doc(exId).set(
+                  {
+                    houseNo: r.houseNo || "",
+                    unitNo: r.serialNo || "",
+                    subUnit: r.subUnit || "",
+                    building: r.building || "",
+                    address: r.address || "",
+                    category: r.category || "住戶",
+                    updatedAt: FieldValue.serverTimestamp(),
+                  },
+                  { merge: true }
+                );
+                success += 1;
+              } catch (e2) {
+                failures.push(`${r.displayName || r.email}：更新失敗`);
+              }
+            } else {
+              failures.push(`${r.displayName || r.email}：Email 已被使用`);
+            }
+          } else {
+            const msg =
+              code.includes("weak-password") ? "密碼強度不足" :
+              code.includes("invalid-email") ? "Email 格式錯誤" :
+              (String((err && err.message) || "") || "建立失敗");
+            failures.push(`${r.displayName || r.email}：${msg}`);
+          }
+        } finally {
+          if (created && created.auth) {
+            try { await created.auth.signOut(); } catch {}
+          }
+        }
+        // 節流：每筆之間稍作停頓，降低觸發 Firebase Auth 速率限制的機率
+        if (i < importable.length - 1) await sleep(120);
+      }
+      return { success, failures };
     };
 
     const runImport = async () => {
@@ -1747,69 +1952,46 @@
       } catch {}
 
       let success = 0;
-      const failures = [];
-      for (let i = 0; i < importable.length; i += 1) {
-        const r = importable[i];
-        setBusyStatus(`匯入中 ${i + 1}/${importable.length}：${r.displayName || r.email}`, false);
-        let created = null;
-        try {
-          const pwd = String(r.password || normalizePhoneDigits(r.phone) || "");
-          created = await createAuthUser(r.email, pwd);
-          const newUid = created.uid;
-          const phoneNorm = normalizePhoneDigits(r.phone);
-          const payload = {
-            uid: newUid,
-            username: r.email,
-            email: r.email,
-            displayName: r.displayName,
-            phone: phoneNorm || r.phone,
-            phoneNormalized: phoneNorm,
-            community: String(communityId || ""),
-            role: "住戶",
-            houseNo: r.houseNo || "",
-            subUnit: r.subUnit || "",
-            building: r.building || "",
-            address: r.address || "",
-            category: r.category || "住戶",
-            status: "approved",
-            enabled: true,
-            points: 0,
-            createdAt: FieldValue.serverTimestamp(),
-            updatedAt: FieldValue.serverTimestamp(),
-          };
-          if (typeof sha256Hex === "function") {
-            payload.passwordHash = await sha256Hex(pwd);
-            payload.passwordHashAlg = "SHA-256";
-            payload.passwordUpdatedAt = FieldValue.serverTimestamp();
-          }
-          await db.collection("users").doc(newUid).set(payload, { merge: true });
-          if (typeof upsertUserLookup === "function" && phoneNorm) {
-            await upsertUserLookup({
-              phoneNormalized: phoneNorm, email: r.email, phone: r.phone,
-              uid: newUid, community: communityId, communityCode, role: "住戶",
-            });
-          }
-          success += 1;
-        } catch (err) {
-          const code = String(err && err.code ? err.code : "");
-          const msg =
-            code.includes("email-already-in-use") ? "Email 已被使用" :
-            code.includes("weak-password") ? "密碼強度不足" :
-            code.includes("invalid-email") ? "Email 格式錯誤" :
-            (String((err && err.message) || "") || "建立失敗");
-          failures.push(`${r.displayName || r.email}：${msg}`);
-        } finally {
-          if (created && created.auth) {
-            try { await created.auth.signOut(); } catch {}
-          }
-        }
+      let failedCount = 0;
+      let failures = [];
+      let usedLocal = false;
+
+      // 首選：伺服器端批次匯入（單一檔案一次送出全部，不受前端 IP 速率限制）
+      const cloud = await callImportResidentsBatch80({
+        communityId,
+        communityCode,
+        rows: importable,
+        onProgress: (msg) => setBusyStatus(msg, false),
+      });
+
+      if (cloud.ok) {
+        const d = cloud.data || {};
+        success = Number(d.success || 0);
+        failedCount = Number(d.failed || 0);
+        failures = Array.isArray(d.failures) ? d.failures : [];
+      } else if (cloud.reason === "not-deployed") {
+        usedLocal = true;
+        setBusyStatus("雲端匯入函式尚未部署，改用本機模式逐筆建立（會受 Firebase 速率限制）…", false);
+        const local = await runImportLocal(importable, communityCode);
+        success = local.success;
+        failedCount = local.failures.length;
+        failures = local.failures;
+      } else {
+        busy = false;
+        if (runBtn) runBtn.disabled = false;
+        if (pickBtn) pickBtn.disabled = false;
+        setBusyStatus(`匯入失敗：${cloud.reason}`, true);
+        return;
       }
 
       busy = false;
       if (runBtn) runBtn.disabled = false;
       if (pickBtn) pickBtn.disabled = false;
-      const summary = `完成：成功 ${success} 筆、失敗 ${failures.length} 筆。`;
-      setBusyStatus(failures.length ? `${summary}${failures.join("；")}` : summary, failures.length > 0);
+      const summary = `完成：成功 ${success} 筆、失敗 ${failedCount} 筆。`;
+      const warn = usedLocal
+        ? "（注意：雲端匯入函式尚未部署，本次為本機模式，受 Firebase 速率限制影響；請部署雲端函式後再匯入失敗的資料）"
+        : "";
+      setBusyStatus(`${summary}${warn}${failures.length ? failures.join("；") : ""}`, failedCount > 0);
       if (typeof onDone === "function") onDone();
     };
 
@@ -1971,7 +2153,7 @@
     modal.hidden = false;
   }
 
-  function openResidentsBatchHub80({ communityId, list, onDone }) {
+  function openResidentsBatchHub80({ communityId, communityName, list, onDone }) {
     const modal = ensureModal("residentsBatchHubModal80", "", "420px");
     let detach = () => {};
     detach = bindModalClose(modal, () => detach());
@@ -1996,7 +2178,7 @@
     const close = () => { modal.hidden = true; detach(); };
     modal.querySelector("#rbHubImport").addEventListener("click", () => {
       close();
-      openResidentsBatchImport80({ communityId, onDone });
+      openResidentsBatchImport80({ communityId, communityName, onDone });
     });
     modal.querySelector("#rbHubStatus").addEventListener("click", () => {
       close();
@@ -5877,8 +6059,9 @@
                 <table class="units-table">
                   <thead>
                     <tr>
+                      <th style="width: 80px;">編號</th>
                       <th style="width: 180px;">QR code碼</th>
-                      <th style="width: 100px;">戶號</th>
+                      <th style="width: 140px;">戶號</th>
                       <th style="width: 110px;">戶號編號</th>
                       <th style="width: 180px;">區分所有權人</th>
                       <th>地址</th>
@@ -14819,6 +15002,82 @@
       return [];
     };
 
+    /* 戶號列表 → 住戶列表：把「戶號／編號／棟別／地址」同步到對應住戶 */
+    const syncUnitsToResidents = async (rows, renames = []) => {
+      const list = Array.isArray(state.currentResidents) ? state.currentResidents : [];
+      if (!list.length) return 0;
+      const byId = new Map();
+      (Array.isArray(rows) ? rows : []).forEach((u) => {
+        const key = String((u && u.id) || "").trim().toLowerCase();
+        if (key) byId.set(key, u);
+      });
+      const renamed = new Map();
+      (Array.isArray(renames) ? renames : []).forEach((r) => {
+        const from = String((r && r.from) || "").trim().toLowerCase();
+        const to = String((r && r.to) || "").trim();
+        if (from && to) renamed.set(from, to);
+      });
+      let count = 0;
+      for (const res of list) {
+        const uid = String((res && res.id) || "").trim();
+        if (!uid) continue;
+        const curHouse = String((res && res.houseNo) || "").trim();
+        const nextHouse = renamed.get(curHouse.toLowerCase()) || curHouse;
+        const unit = byId.get(nextHouse.toLowerCase());
+        if (!unit) continue;
+        const wantUnitNo = String(unit.unitNo || "").trim();
+        const wantBuilding = String(unit.building || unit.block || "").trim();
+        const wantAddress = String(unit.address || "").trim();
+        const patch = {};
+        if (nextHouse && nextHouse !== curHouse) patch.houseNo = nextHouse;
+        if (wantUnitNo && wantUnitNo !== String((res && res.unitNo) || "").trim()) patch.unitNo = wantUnitNo;
+        if (wantBuilding && wantBuilding !== String((res && res.building) || "").trim()) patch.building = wantBuilding;
+        if (wantAddress && wantAddress !== String((res && res.address) || "").trim()) patch.address = wantAddress;
+        if (!Object.keys(patch).length) continue;
+        patch.updatedAt = FieldValue.serverTimestamp();
+        try {
+          await db.collection("users").doc(uid).set(patch, { merge: true });
+          count += 1;
+        } catch {}
+      }
+      return count;
+    };
+
+    /* 住戶列表 → 戶號列表：把「棟別／地址」同步到對應戶號 */
+    const syncResidentToUnits = async (communityId, resident) => {
+      const id = String((resident && resident.houseNo) || "").trim();
+      const key = String(communityId || "").trim();
+      const wantBuilding = String((resident && resident.building) || "").trim();
+      const wantAddress = String((resident && resident.address) || "").trim();
+      if (!id || !key || (!wantBuilding && !wantAddress)) return 0;
+      try {
+        const doc = await db.collection("communities").doc(key).get();
+        const v = doc && doc.exists ? (doc.data() || {}) : {};
+        const units = Array.isArray(v.units) ? v.units : [];
+        let changed = 0;
+        const next = units.map((u) => {
+          const sameId = String((typeof u === "object" && u !== null ? u.id : u) || "").trim().toLowerCase() === id.toLowerCase();
+          if (!sameId) return u;
+          if (typeof u !== "object" || u === null) {
+            changed += 1;
+            return { id: String(u), building: wantBuilding, address: wantAddress };
+          }
+          const nextBuilding = wantBuilding || String(u.building || u.block || "").trim();
+          const nextAddress = wantAddress || String(u.address || "").trim();
+          if (nextBuilding === String(u.building || u.block || "").trim() && nextAddress === String(u.address || "").trim()) return u;
+          changed += 1;
+          return { ...u, building: nextBuilding, address: nextAddress };
+        });
+        if (!changed) return 0;
+        await db.collection("communities").doc(key).set({ units: next, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        communityUnits = normalizeCommunityUnitRows(next);
+        state.currentCommunityUnits = communityUnits;
+        return changed;
+      } catch {
+        return 0;
+      }
+    };
+
     // 渲染 subnav 按钮的函数
     const renderSubnav = () => {
       if (!subnavEl) return;
@@ -14985,6 +15244,7 @@
             </div>
           </div>
           <div class="card-bd">
+            <div class="residents-stack">
             <div class="resident-toolbar">
               <div class="resident-total" id="residentTotal">
                 <div class="unit-total" id="unitTotal">總戶數：—</div>
@@ -14998,6 +15258,8 @@
                 <option value="enabled">已啟用</option>
                 <option value="disabled">未啟用</option>
               </select>
+              <label class="rb-select-all"><input type="checkbox" id="residentSelectAll" /> 全選</label>
+              <button class="btn btn-sm danger" type="button" id="btnDeleteSelectedResidents" hidden>刪除選取</button>
               <button class="btn btn-primary btn-sm" type="button" id="btnAddResident">新增帳號</button>
               <button class="btn btn-warning btn-sm" type="button" id="btnUnits">戶號列表</button>
               <button class="btn btn-sm" type="button" id="btnExportResidents">匯出 Excel</button>
@@ -15005,6 +15267,7 @@
             </div>
             <div class="status" id="residentStatus" hidden></div>
             <div class="resident-list" id="residentList"></div>
+            </div>
           </div>
         </section>
       `.trim();
@@ -15018,6 +15281,8 @@
     const exportBtn = document.getElementById("btnExportResidents");
     const batchBtn = document.getElementById("btnBatchResidents");
     const peopleTotalEl = document.getElementById("peopleTotal");
+    const selectAllEl = document.getElementById("residentSelectAll");
+    const deleteSelBtn = document.getElementById("btnDeleteSelectedResidents");
 
     const setStatus = (msg, isError) => {
       if (!statusEl) return;
@@ -15032,6 +15297,22 @@
     state.currentResidents = residents;
     state.currentCommunityUnits = communityUnits;
     state.currentResidentsCommunityId = String(cid || "");
+
+    const selectedIds = new Set();
+    let visibleIds = [];
+
+    const syncSelectionUI = () => {
+      if (selectAllEl) {
+        const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+        selectAllEl.checked = allSelected;
+        selectAllEl.indeterminate = !allSelected && visibleIds.some((id) => selectedIds.has(id));
+      }
+      if (deleteSelBtn) {
+        const n = selectedIds.size;
+        deleteSelBtn.hidden = n === 0;
+        deleteSelBtn.textContent = n ? `刪除選取 (${n})` : "刪除選取";
+      }
+    };
 
     const renderList = () => {
       const q = String(searchEl ? searchEl.value : "").trim().toLowerCase();
@@ -15054,6 +15335,7 @@
 
       if (!listEl) return;
       refreshUnitTotals();
+      visibleIds = filtered.map((r) => String(r.id || ""));
       const isFiltered = Boolean(q) || statusFilter !== "all";
       if (peopleTotalEl) {
         peopleTotalEl.textContent = isFiltered
@@ -15062,6 +15344,7 @@
       }
       if (!filtered.length) {
         listEl.innerHTML = `<div class="status">${isFiltered ? "沒有符合條件的住戶資料。" : "尚無住戶資料。"}</div>`;
+        syncSelectionUI();
         return;
       }
 
@@ -15071,14 +15354,15 @@
           const houseNo = String(r.houseNo || "").trim();
           const subUnit = String(r.subUnit || "").trim();
           const fullUnit = subUnit ? `${houseNo}-${subUnit}` : houseNo;
-          const unitNo = getUnitNoFor(houseNo);
-          const houseLabel = unitNo ? `編號 ${unitNo}｜${fullUnit}` : fullUnit;
+          const unitNo = getUnitNoFor(houseNo) || String(r.unitNo || "").trim();
           const phone = String(r.phone || "").trim();
           const email = String(r.email || "").trim();
-          const subParts = [houseLabel, phone, email].filter(Boolean);
+          const subParts = [fullUnit, phone, email].filter(Boolean);
           return `
             <div class="resident-item" data-id="${String(r.id || "")}">
               <div class="resident-left">
+                <input type="checkbox" class="resident-check" data-select ${selectedIds.has(String(r.id || "")) ? "checked" : ""} aria-label="選取" />
+                <div class="resident-no" title="編號 ${escapeHtml(unitNo || "—")}">編號 ${escapeHtml(unitNo || "—")}</div>
                 <div class="avatar-sm">${avatarHtml(r)}</div>
                 <div class="resident-text">
                   <div class="resident-name">${String(r.displayName || "—")}${r.specialMode ? ' <span style="display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:#d32f2f;color:#fff;font-size:11px;font-weight:900;vertical-align:middle;">簡易版</span>' : ""}</div>
@@ -15135,6 +15419,7 @@
           `.trim();
         })
         .join("");
+      syncSelectionUI();
     };
 
     const loadResidents = async () => {
@@ -15149,6 +15434,7 @@
                   role: String(v.role || ""),
                   community: String(v.community || cid || "default"),
                   houseNo: String(v.houseNo || v.unit || ""),
+                  unitNo: String(v.unitNo || ""),
                   subUnit: String(v.subUnit || ""),
                   displayName: String(v.displayName || v.name || ""),
                   email: String(v.email || v.username || ""),
@@ -15230,9 +15516,80 @@
     if (exportBtn) exportBtn.addEventListener("click", () => exportResidentsExcel80(residents, cname));
     if (batchBtn) {
       batchBtn.addEventListener("click", () => {
-        openResidentsBatchHub80({ communityId: cid, list: residents, onDone: loadResidents });
+        openResidentsBatchHub80({ communityId: cid, communityName: cname, list: residents, onDone: loadResidents });
       });
     }
+
+    const onDeleteSelected = async () => {
+      const targets = residents.filter((x) => selectedIds.has(String(x.id || "")));
+      if (!targets.length) return;
+      const ok = await (window.nwConfirm ? window.nwConfirm({
+        title: "確認批次刪除",
+        message: `確定要刪除選取的 ${targets.length} 位住戶？將同時移除其登入帳號與手機查詢索引，刪除後無法復原。`,
+        okText: "刪除",
+        cancelText: "取消",
+        danger: true,
+      }) : Promise.resolve(window.confirm(`確定要刪除選取的 ${targets.length} 位住戶？`)));
+      if (!ok) return;
+      if (deleteSelBtn) deleteSelBtn.disabled = true;
+      let success = 0;
+      let fail = 0;
+      let authFail = 0;
+      const deletedIds = new Set();
+      for (const r of targets) {
+        const id = String(r.id || "");
+        if (!id) continue;
+        try {
+          let authOk = false;
+          try {
+            const authRes = await deleteResidentAuthAccount80(id);
+            authOk = Boolean(authRes && authRes.ok);
+          } catch {
+            authOk = false;
+          }
+          if (!authOk) authFail++;
+          const phoneKey = normalizePhoneDigits(String(r.phone || ""));
+          if (phoneKey) {
+            try {
+              const lk = await db.collection("user_lookup").doc(phoneKey).get();
+              if (lk && lk.exists && String((lk.data() || {}).uid || "") === id) {
+                await db.collection("user_lookup").doc(phoneKey).delete();
+              }
+            } catch {}
+          }
+          await db.collection("users").doc(id).delete();
+          deletedIds.add(id);
+          success++;
+        } catch {
+          fail++;
+        }
+      }
+      if (deleteSelBtn) deleteSelBtn.disabled = false;
+      if (deletedIds.size) {
+        residents = residents.filter((x) => !deletedIds.has(String(x.id || "")));
+        state.currentResidents = residents;
+      }
+      deletedIds.forEach((id) => selectedIds.delete(id));
+      renderList();
+      const baseMsg = fail ? `批次刪除完成：成功 ${success} 筆、失敗 ${fail} 筆` : `已刪除 ${success} 筆住戶`;
+      toast(authFail ? `${baseMsg}（${authFail} 筆登入帳號未刪除）` : baseMsg);
+    };
+
+    if (selectAllEl) {
+      selectAllEl.addEventListener("change", () => {
+        if (selectAllEl.checked) visibleIds.forEach((id) => selectedIds.add(id));
+        else visibleIds.forEach((id) => selectedIds.delete(id));
+        if (listEl) {
+          listEl.querySelectorAll("input[data-select]").forEach((cb) => {
+            const row = cb.closest(".resident-item");
+            const id = row ? String(row.getAttribute("data-id") || "") : "";
+            cb.checked = Boolean(id) && selectedIds.has(id);
+          });
+        }
+        syncSelectionUI();
+      });
+    }
+    if (deleteSelBtn) deleteSelBtn.addEventListener("click", onDeleteSelected);
 
     if (listEl) {
       listEl.addEventListener("click", async (e) => {
@@ -15348,6 +15705,17 @@
       });
 
       listEl.addEventListener("change", async (e) => {
+        const selBox = e.target && e.target.matches ? (e.target.matches("input[data-select]") ? e.target : null) : null;
+        if (selBox) {
+          const selRow = selBox.closest(".resident-item");
+          const selId = selRow ? String(selRow.getAttribute("data-id") || "") : "";
+          if (selId) {
+            if (selBox.checked) selectedIds.add(selId);
+            else selectedIds.delete(selId);
+          }
+          syncSelectionUI();
+          return;
+        }
         const toggle = e.target && e.target.matches ? (e.target.matches("input[data-toggle]") ? e.target : null) : null;
         if (!toggle) return;
         const row = toggle.closest(".resident-item");
@@ -17085,6 +17453,9 @@
             updatedAt: FieldValue.serverTimestamp(),
           };
           if (!isEdit) payload.createdAt = FieldValue.serverTimestamp();
+          // 與戶號列表同步：從對應戶號帶入「編號」
+          const matchedUnitRow = getCommunityUnits().find((x) => String((x && x.id) || "").trim().toLowerCase() === unit.toLowerCase());
+          if (matchedUnitRow) payload.unitNo = String(matchedUnitRow.unitNo || "").trim();
           const passwordHash = password ? await sha256Hex(password) : "";
           if (passwordHash) {
             payload.passwordHash = passwordHash;
@@ -17095,6 +17466,8 @@
           if (avatarDataUrl) payload.avatarDataUrl = avatarDataUrl;
           await db.collection("users").doc(id).set(payload, { merge: true });
           await upsertUserLookup({ phoneNormalized, email, phone: phoneNormalized, uid: id, community: payload.community, communityCode, role: payload.role });
+          // 與戶號列表同步：棟別／地址回寫對應戶號
+          await syncResidentToUnits(selectedCid, { houseNo: unit, building, address });
 
           modal.hidden = true;
           detach();
@@ -17161,14 +17534,30 @@
         st.classList.toggle("error", Boolean(isError));
       };
 
+      const residentNameFor = (houseNo) => {
+        const key = String(houseNo || "").trim().toLowerCase();
+        if (!key) return "";
+        const list = Array.isArray(state.currentResidents) ? state.currentResidents : [];
+        const names = list
+          .filter((r) => String((r && r.houseNo) || "").trim().toLowerCase() === key)
+          .map((r) => String((r && (r.displayName || r.email)) || "").trim())
+          .filter(Boolean);
+        return Array.from(new Set(names)).join("、");
+      };
+
       const createRow = (u = {}) => {
         const tr = document.createElement("tr");
+        tr.dataset.origId = String(u.id || "").trim();
         const qrToken = String(u.qrToken || u.qr || u.qrCode || "").trim();
         const unitNo = String(u.unitNo || u.no || "").trim();
         const ownerName = String(u.ownerName || u.owner || u.ownerText || "").trim();
         tr.innerHTML = `
+          <td><input type="text" class="u-serial" value="${unitNo}" placeholder="編號" readonly tabindex="-1" /></td>
           <td><input type="text" class="u-qr" value="${qrToken}" placeholder="QR code碼" /></td>
-          <td><input type="text" class="u-id" value="${u.id || ""}" placeholder="戶號" /></td>
+          <td>
+            <input type="text" class="u-id" value="${u.id || ""}" placeholder="戶號" />
+            <div class="u-resident-hint" hidden></div>
+          </td>
           <td><input type="text" class="u-no" value="${unitNo}" placeholder="戶號編號" /></td>
           <td><input type="text" class="u-owner" value="${ownerName}" placeholder="區分所有權人" /></td>
           <td><input type="text" class="u-address" value="${u.address || ""}" placeholder="地址" /></td>
@@ -17177,6 +17566,21 @@
           <td><input type="text" class="u-ownership" value="${u.ownership || ""}" placeholder="%" /></td>
           <td><div class="remove-row" title="刪除">&times;</div></td>
         `;
+        const serialInput = tr.querySelector(".u-serial");
+        const noInput = tr.querySelector(".u-no");
+        const idInput = tr.querySelector(".u-id");
+        const hintEl = tr.querySelector(".u-resident-hint");
+        const syncSerial = () => { if (serialInput) serialInput.value = String(noInput ? noInput.value : "").trim(); };
+        const syncHint = () => {
+          if (!hintEl) return;
+          const name = residentNameFor(idInput ? idInput.value : "");
+          hintEl.textContent = name;
+          hintEl.hidden = !name;
+        };
+        if (noInput) noInput.addEventListener("input", syncSerial);
+        if (idInput) idInput.addEventListener("input", syncHint);
+        syncSerial();
+        syncHint();
         tr.querySelector(".remove-row").onclick = () => {
           tr.remove();
           updateCount();
@@ -17259,6 +17663,7 @@
         
         const uniq = [];
         const seen = new Set();
+        const renamed = [];
         const rows = Array.from(tbody.querySelectorAll("tr"));
         
         for (const tr of rows) {
@@ -17276,6 +17681,9 @@
           seen.add(id);
 
           uniq.push({ qrToken, id, unitNo, ownerName, address, building, area, ownership });
+
+          const origId = String(tr.dataset.origId || "").trim();
+          if (origId && origId.toLowerCase() !== id.toLowerCase()) renamed.push({ from: origId, to: id });
         }
 
         if (uniq.length === 0) {
@@ -17336,6 +17744,9 @@
             };
             unitTotalEl.textContent = `總戶數：${normalizeUnitList(uniq).length}`;
           }
+
+          // 與住戶列表同步：戶號／編號／棟別／地址
+          await syncUnitsToResidents(uniq, renamed);
           
           modal.hidden = true;
           detach();

@@ -153,8 +153,9 @@
     display:flex; flex-direction:column; align-items:flex-start}
   /* 喚醒畫面：時間改深灰（配合淺色背景）；右上／右下圖示維持與待機相同的顏色 */
   #gate.show ~ #sbHud .sb-clock{color:#333}
-  /* 喚醒鈕：置於語言鈕列左側，與語言鈕同高（40px）、同圓角（10px） */
-  #standbyInner > .sb-wake{position:absolute; right:calc(2% + 192px); bottom:2%; z-index:30;
+  /* 待機右下角：喚醒鈕與語言切換鈕列以 flex 相鄰排列（與喚醒畫面底部列一致，按鈕數量多寡皆相鄰） */
+  #standbyInner > .sb-bottom{position:absolute; right:2%; bottom:2%; z-index:30; display:flex; align-items:center; gap:10px}
+  #standbyInner > .sb-bottom > .sb-wake{position:static; right:auto; bottom:auto; z-index:auto;
     height:40px; margin:0; padding:0 20px; border:0; border-radius:10px; cursor:pointer; color:#fff; font-weight:900; font-size:14px;
     display:inline-flex; align-items:center; white-space:nowrap;
     background:linear-gradient(180deg,var(--red-2),var(--red)); box-shadow:0 6px 16px rgba(200,25,16,.35);
@@ -202,8 +203,9 @@
   /* 無網路時：全頁互動封鎖（恢復連線後才可操作） */
   .net-blocker{position:fixed; inset:0; z-index:9999; display:none; background:transparent; cursor:not-allowed}
   .net-blocker.show{display:block}
-  /* 語言切換鈕容器：不佔位、不建立定位，讓 .i18n-switch 以 #standbyInner 為基準 */
-  #standbyInner > .i18n-host{position:static; z-index:auto}
+  /* 語言切換鈕容器：置於喚醒鈕右側，與其同列相鄰（不佔位、不建立定位） */
+  #standbyInner > .sb-bottom .i18n-host{position:static; z-index:auto}
+  #standbyInner > .sb-bottom .i18n-switch{position:static; right:auto; bottom:auto}
 
   /* 身分確認 */
   #gate{background:#fff}
@@ -448,7 +450,10 @@
       <source src="aivideo/aiv-001.mp4" type="video/mp4" />
     </video>
     <div class="sb-veil" id="sbVeil"></div>
-    <button type="button" class="sb-wake" id="sbWake" data-i18n="sb.wake">喚醒 AI 客服</button>
+    <div class="sb-bottom" id="sbBottom">
+      <button type="button" class="sb-wake" id="sbWake" data-i18n="sb.wake">喚醒 AI 客服</button>
+      <div class="i18n-host" id="langStandby"></div>
+    </div>
     <div class="net-off" id="netOff">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
@@ -459,7 +464,6 @@
       <div class="sb-ad-player" id="sbAdPlayer"></div>
       <div class="sb-ad-mask" id="sbAdMask" aria-hidden="true"></div>
     </div>
-    <div class="i18n-host" id="langStandby"></div>
   </div>
 </div>
 
@@ -1043,6 +1047,12 @@
   var COMMUNITIES = [];   // 由 watchCommunities() 依 Firestore communities 填入
   function findComm(code){ for(var i=0;i<COMMUNITIES.length;i++){ if(COMMUNITIES[i].code===code) return COMMUNITIES[i]; } return null; }
   function getComm(code){ return findComm(code) || COMMUNITIES[0] || { code:"", id:"", docId:"", name:"", enabled:[] }; }
+  // 未指定社區時的預設：以公司主社區「西北保全」為主（與待機畫面顯示的公司名一致）
+  function defaultComm(){
+    for(var i=0;i<COMMUNITIES.length;i++){ if(String(COMMUNITIES[i].name||"").indexOf("西北保全")>=0) return COMMUNITIES[i]; }
+    for(var j=0;j<COMMUNITIES.length;j++){ if(String(COMMUNITIES[j].code||"").toUpperCase()==="A001") return COMMUNITIES[j]; }
+    return COMMUNITIES[0] || null;
+  }
 
   /* ============ 招呼語 ============ */
   var GREET = {
@@ -2007,7 +2017,9 @@
       }
     }
     var urlHit = matchComm(urlKey);
-    var hit = urlHit || matchComm(saved) || COMMUNITIES[0];
+    // 未指定 ?c= 時，預設服務公司主社區「西北保全」（與待機畫面顯示的公司名一致）；
+    // 有帶 ?c= 卻尚未比對到時，才回退到上次記住的社區。
+    var hit = urlHit || (urlKey ? matchComm(saved) : defaultComm());
     comm = hit ? hit.code : "";
     // 有帶 ?c= 但清單中尚未比對到（例如雲端社區尚未載入）→ 標記待解析
     commPending = !!(urlKey && !urlHit && window.firebase && window.FIREBASE_CONFIG);
@@ -2044,8 +2056,8 @@
       if(cfgTitle) cfgTitle.textContent="";
       return;
     }
-    // 網址未帶入「?c=社區代號」時，待機畫面顯示公司名「西北保全」
-    if(sbComm) sbComm.textContent = urlCommunityKey() ? commDisplayName(c) : "西北保全";
+    // 待機畫面顯示目前服務社區的顯示名稱（未指定 ?c= 時即為預設社區「西北保全」）
+    if(sbComm) sbComm.textContent = commDisplayName(c);
     if(gateCommText) gateCommText.textContent=c.name;
     if(cfgCommName) cfgCommName.textContent=c.name;
     if(cfgTitle) cfgTitle.textContent=c.name+" · "+T("cfg.title","AI 客服 · 服務項目設定");
@@ -2342,6 +2354,20 @@
     resetIdleTimer();
   }
 
+  // 套用該社區的可用語系設定：語言切換鈕只顯示系統設定中有勾選的語系
+  // system.html 儲存代碼為 zh/en/jp/kr，i18n 模組使用 zh/en/ja/ko，需做對映
+  var I18N_CODE_MAP = { zh:"zh", en:"en", jp:"ja", ja:"ja", kr:"ko", ko:"ko" };
+  function applyI18nConfig(aiPage){
+    var cfg = (aiPage && aiPage.i18n && typeof aiPage.i18n === "object") ? aiPage.i18n : {};
+    var src = Array.isArray(cfg.enabled) ? cfg.enabled : ["zh","en","jp","kr"];
+    var codes = [];
+    for(var i=0;i<src.length;i++){
+      var c = I18N_CODE_MAP[String(src[i]||"").trim().toLowerCase()];
+      if(c && codes.indexOf(c) < 0) codes.push(c);
+    }
+    if(window.I18N && I18N.setEnabled) I18N.setEnabled(codes);
+  }
+
   function loadLocalCache(){
     try{
       var raw = localStorage.getItem(LOCAL_KEY); if(!raw) return;
@@ -2382,7 +2408,7 @@
         var ai = v.aiChat || null;
         var target = findComm(code); if(!target) return;
         if(ai && Array.isArray(ai.enabledServiceIds)) target.enabled = ai.enabledServiceIds.slice();
-        if(code===comm){ applyVeilConfig(v.aiPage); applyAdsConfig(v.aiPage); applyGridConfig(v.aiPage); applyIdleConfig(v.aiPage); }   // 套用該社區的待機畫面、廣告、九宮格與閒置登出設定
+        if(code===comm){ applyVeilConfig(v.aiPage); applyAdsConfig(v.aiPage); applyGridConfig(v.aiPage); applyIdleConfig(v.aiPage); applyI18nConfig(v.aiPage); }   // 套用該社區的待機畫面、廣告、九宮格、閒置登出與可用語系設定
         if(phase==="chat" && comm===code) renderServices();
         if(code===comm && settings.classList.contains("show")) renderCfgList();
       }, function(err){

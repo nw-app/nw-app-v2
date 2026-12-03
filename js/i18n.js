@@ -24,15 +24,29 @@
   var dict = { zh: {}, en: {}, ja: {}, ko: {} };
   var current = "zh";
   var mounted = [];
+  var enabled = null; // 允許顯示的語系白名單（null = 不限制，顯示全部）
 
   function isLang(c) { for (var i = 0; i < LANGS.length; i++) { if (LANGS[i].code === c) return true; } return false; }
   function meta(c) { for (var i = 0; i < LANGS.length; i++) { if (LANGS[i].code === c) return LANGS[i]; } return LANGS[0]; }
+
+  // 目前可顯示的語系代碼清單（未設定白名單時 = 全部）
+  function enabledCodes() {
+    if (enabled && enabled.length) return enabled;
+    var all = []; for (var i = 0; i < LANGS.length; i++) all.push(LANGS[i].code);
+    return all;
+  }
+  function isEnabled(c) {
+    var list = enabledCodes();
+    for (var i = 0; i < list.length; i++) { if (list[i] === c) return true; }
+    return false;
+  }
 
   function readSaved() {
     var v = null;
     try { v = localStorage.getItem(STORE_KEY); } catch (e) {}
     if (!isLang(v)) { try { v = new URL(location.href).searchParams.get("lang"); } catch (e) {} }
-    return isLang(v) ? v : "zh";
+    if (isLang(v) && isEnabled(v)) return v;
+    return enabledCodes()[0] || "zh";
   }
 
   function t(key, fallback) {
@@ -88,13 +102,10 @@
     if (!silent) { try { document.dispatchEvent(new CustomEvent("i18n:change", { detail: { lang: code } })); } catch (e) {} }
   }
 
-  function mount(host) {
-    if (!host) return null;
-    var wrap = document.createElement("div");
-    wrap.className = "i18n-switch";
-    wrap.setAttribute("role", "group");
-    wrap.setAttribute("aria-label", "Language / 語言");
-    for (var i = 0; i < LANGS.length; i++) {
+  function buildButtons(wrap) {
+    wrap.innerHTML = "";
+    var list = enabledCodes();
+    for (var i = 0; i < list.length; i++) {
       (function (L) {
         var b = document.createElement("button");
         b.type = "button";
@@ -104,12 +115,33 @@
         b.title = L.name;
         b.addEventListener("click", function (e) { e.stopPropagation(); setLang(L.code); });
         wrap.appendChild(b);
-      })(LANGS[i]);
+      })(meta(list[i]));
     }
+  }
+
+  function mount(host) {
+    if (!host) return null;
+    var wrap = document.createElement("div");
+    wrap.className = "i18n-switch";
+    wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", "Language / 語言");
+    buildButtons(wrap);
     host.appendChild(wrap);
     mounted.push(wrap);
     paint();
     return wrap;
+  }
+
+  // 設定允許顯示的語系白名單（不傳或空陣列 = 顯示全部）；會即時重建已掛載的切換鈕
+  function setEnabled(codes) {
+    var list = [];
+    if (codes && codes.length) {
+      for (var i = 0; i < codes.length; i++) { var c = codes[i]; if (isLang(c) && list.indexOf(c) < 0) list.push(c); }
+    }
+    enabled = list.length ? list : null;
+    for (var m = 0; m < mounted.length; m++) buildButtons(mounted[m]);
+    if (!isEnabled(current)) setLang(enabledCodes()[0] || "zh");
+    else paint();
   }
 
   function injectStyle() {
@@ -137,6 +169,7 @@
     setLang: setLang,
     apply: apply,
     mount: mount,
+    setEnabled: setEnabled,
     init: function () { injectStyle(); current = readSaved(); apply(document); paint(); }
   };
 })(window, document);
