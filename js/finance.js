@@ -192,6 +192,20 @@
       ".fin-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:14px;border:1px solid rgba(17,24,39,.10);background:#fff;}",
       /* 卡片化清單改由外層 frame-bd 捲動，避免本容器自成捲動容器而使表頭 sticky 失效 */
       ".fin-table-wrap.fin-cards{overflow:visible;}",
+      /* 財報全螢幕：隱藏站台頁首（header）與頁尾（footer），保留「頁中上」標題列與子分頁列，內容填滿剩餘空間 */
+      ".fin-fs-btn{width:38px;height:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid rgba(17,24,39,.12);background:#fff;color:#374151;cursor:pointer;transition:background 120ms ease;}",
+      ".fin-fs-btn:hover{background:#f3f4f6;}",
+      ".fin-fs-btn svg{width:20px;height:20px;}",
+      ".layout:has(> .frame-bd > #content > .fin-page.fin-fullscreen){grid-template-rows:auto minmax(56px,8vh) minmax(0,1fr);}",
+      ".layout:has(> .frame-bd > #content > .fin-page.fin-fullscreen) > .frame-hd,.layout:has(> .frame-bd > #content > .fin-page.fin-fullscreen) > .frame-ft{display:none;}",
+      /* 費用面板：上方區塊固定，下方表格自成一捲動區（內容不會溢出到區塊外或被遮住） */
+      ".frame-bd:has(> #content > .fin-page.fin-fees-mode){overflow:hidden;}",
+      ".frame-bd:has(> #content > .fin-page.fin-fees-mode) > #content{height:100%;min-height:0;}",
+      ".fin-page.fin-fees-mode{height:100%;min-height:0;display:flex;flex-direction:column;}",
+      ".fin-page.fin-fees-mode > .card-hd{flex:0 0 auto;}",
+      ".fin-page.fin-fees-mode > .card-bd.fin-bd-stack{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;}",
+      ".fin-sticky-hd{flex:0 0 auto;background:#fff;display:grid;gap:10px;}",
+      ".fin-page.fin-fees-mode .fin-table-wrap.fin-cards{flex:1 1 auto;min-height:0;overflow:auto;}",
       ".fin-table{width:100%;border-collapse:collapse;min-width:640px;}",
       ".fin-table th,.fin-table td{padding:10px 12px;font-size:calc(13px * var(--fs, 1));text-align:left;border-bottom:1px solid rgba(17,24,39,.08);white-space:nowrap;}",
       ".fin-table th{background:#f9fafb;font-weight:900;color:#374151;font-size:calc(12px * var(--fs, 1));position:sticky;top:0;z-index:2;}",
@@ -1837,6 +1851,26 @@
       "</svg>";
   }
 
+  /** 全螢幕圖示（四角向外） */
+  function fsExpandSvg() {
+    return '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<path d="M4 9V4h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M20 9V4h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M4 15v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M20 15v5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      "</svg>";
+  }
+
+  /** 退出全螢幕圖示（四角向內） */
+  function fsExitSvg() {
+    return '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<path d="M9 4v5H4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M15 4v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M9 20v-5H4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M15 20v-5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      "</svg>";
+  }
+
   /* ------------------------------------------------------------------ */
   /* 期間工具                                                            */
   /* ------------------------------------------------------------------ */
@@ -1991,6 +2025,8 @@
 
       const state = {
         tab: "overview",
+        /* 全螢幕狀態：切換子分頁或頁內操作重新渲染後仍維持全螢幕，直到再按一次全螢幕按鈕 */
+        fullscreen: false,
         loading: true,
         tx: [],
         bank: [],
@@ -3058,7 +3094,9 @@
         else body = renderSettingsPanel();
 
         container.innerHTML =
-          '<section class="card fin-page">' +
+          '<section class="card fin-page' +
+          (state.tab === "fees" ? " fin-fees-mode" : "") +
+          (state.fullscreen ? " fin-fullscreen" : "") + '">' +
           '<div class="card-hd">' +
           '<div class="left">' +
           '<div class="chip" aria-hidden="true">' + iconSvg() + "</div>" +
@@ -3067,11 +3105,15 @@
           "<p>" + esc(tabTitle) + "：" + esc(tabDesc) + "</p>" +
           "</div>" +
           "</div>" +
-          (canWrite ? "" : '<div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">' +
-            '<span class="fin-tag" style="background:rgba(107,114,128,.12);color:#4b5563;">唯讀</span>' +
-            "</div>") +
+          '<div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">' +
+          (canWrite ? "" : '<span class="fin-tag" style="background:rgba(107,114,128,.12);color:#4b5563;">唯讀</span>') +
+          '<button class="fin-fs-btn" type="button" data-fin-fullscreen="1" title="' +
+          (state.fullscreen ? "結束全螢幕" : "全螢幕") + '" aria-label="' +
+          (state.fullscreen ? "結束全螢幕" : "全螢幕") + '">' +
+          (state.fullscreen ? fsExitSvg() : fsExpandSvg()) + "</button>" +
           "</div>" +
-          '<div class="card-bd">' + body + "</div>" +
+          "</div>" +
+          '<div class="card-bd' + (state.tab === "fees" ? " fin-bd-stack" : "") + '">' + body + "</div>" +
           "</section>";
 
         bindEvents();
@@ -3555,6 +3597,7 @@
           : statCard("本月未收", fmtMoney(Math.max(0, total - collected)), (total - collected) > 0 ? "#b91c1c" : "#374151");
 
         return "" +
+          '<div class="fin-sticky-hd">' +
           '<div class="fin-toolbar" style="justify-content:space-between;">' +
           '<div class="fin-hint" style="font-weight:800;">' + hintText + "</div>" +
           (canWrite ? '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + batchBtns + "</div>" : "") +
@@ -3566,6 +3609,7 @@
           statCard("每月應收合計", fmtMoney(total), "#15803d") +
           statCard("本月已收（" + mm + "）", fmtMoney(collected), "#b45309") +
           lastCard +
+          "</div>" +
           "</div>" +
           '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead><tr>' +
           '<th>編號</th><th>戶號</th><th>姓名</th><th>' + esc(amountLabel) + "</th><th>開始月份</th><th>本月已繳</th><th>備註</th>" +
@@ -5719,6 +5763,27 @@
       /* ---------------- 事件綁定 ---------------- */
 
       const bindEvents = function () {
+        /* 財報全螢幕：切換後寫入 state，重新渲染仍維持；僅再按此鈕（或 Esc）退出 */
+        const fsBtn = container.querySelector("[data-fin-fullscreen]");
+        if (fsBtn) fsBtn.onclick = function () {
+          const page = container.querySelector(".fin-page");
+          if (!page) return;
+          state.fullscreen = !state.fullscreen;
+          page.classList.toggle("fin-fullscreen", state.fullscreen);
+          fsBtn.innerHTML = state.fullscreen ? fsExitSvg() : fsExpandSvg();
+          fsBtn.setAttribute("title", state.fullscreen ? "結束全螢幕" : "全螢幕");
+          fsBtn.setAttribute("aria-label", state.fullscreen ? "結束全螢幕" : "全螢幕");
+        };
+        if (!container._finFsKey) {
+          container._finFsKey = function (e) {
+            if (e.key !== "Escape" && e.key !== "Esc") return;
+            if (!document.querySelector(".fin-page.fin-fullscreen")) return;
+            const b = document.querySelector("[data-fin-fullscreen]");
+            if (b) b.click();
+          };
+          document.addEventListener("keydown", container._finFsKey);
+        }
+
         container.querySelectorAll("[data-fin-filter]").forEach(function (el) {
           const kind = el.getAttribute("data-fin-filter");
           const key = el.getAttribute("data-fin-key");
