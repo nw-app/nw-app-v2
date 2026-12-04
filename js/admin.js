@@ -1568,6 +1568,7 @@
           success: Number(d.success || 0),
           failed: Number(d.failed || 0),
           failures: Array.isArray(d.failures) ? d.failures : [],
+          results: Array.isArray(d.results) ? d.results : [],
         },
       };
     } catch (err) {
@@ -1662,14 +1663,30 @@
       .filter((r) => r.houseNo || r.displayName || r.email || r.phone);
   }
 
-  function residentImportRowIssues80(row, all) {
+  function residentImportRowIssues80(row, all, idx) {
     const issues = [];
     const pwd = String(row.password || normalizePhoneDigits(row.phone) || "");
     if (!row.displayName) issues.push("缺姓名");
     if (!row.email) issues.push("缺 Email");
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) issues.push("Email 格式錯誤");
     if (pwd.length < 6) issues.push("密碼不足 6 碼");
-    if (row.email && all.filter((x) => x.email === row.email).length > 1) issues.push("檔案內 Email 重複");
+    // Excel 內重複列：僅匯入第一筆，其餘標示為重複並略過，避免匯入後名冊出現重複住戶
+    const list = Array.isArray(all) ? all : [];
+    const at = Number.isInteger(idx) ? Number(idx) : list.indexOf(row);
+    const before = at > 0 ? list.slice(0, at) : [];
+    const emailOf = (x) => String((x && x.email) || "").trim().toLowerCase();
+    const houseKeyOf = (x) =>
+      [String((x && x.houseNo) || "").trim(), String((x && x.subUnit) || "").trim()]
+        .filter(Boolean)
+        .join("-")
+        .toLowerCase();
+    const phoneOf = (x) => normalizePhoneDigits(String((x && x.phone) || ""));
+    const email = emailOf(row);
+    const houseKey = houseKeyOf(row);
+    const phoneKey = phoneOf(row);
+    if (email && before.some((x) => emailOf(x) === email)) issues.push("重複列（Email）");
+    if (houseKey && before.some((x) => houseKeyOf(x) === houseKey)) issues.push("重複列（戶號）");
+    if (phoneKey && before.some((x) => phoneOf(x) === phoneKey)) issues.push("重複列（手機）");
     return issues;
   }
 
@@ -1742,17 +1759,17 @@
       const rowsHtml = parsed.map((r, i) => {
         const issues = residentImportRowIssues80(r, parsed);
         const unit = [r.houseNo, r.subUnit].filter(Boolean).join("-");
-        return `<tr>
+        return `<tr data-idx="${i}">
           <td>${escapeHtml(r.serialNo || String(i + 1))}</td>
           <td>${escapeHtml(unit || "—")}</td>
           <td>${escapeHtml(r.displayName || "—")}</td>
           <td>${escapeHtml(r.email || "—")}</td>
           <td>${escapeHtml(r.phone || "—")}</td>
-          <td>${isImported(r)
+          <td class="rb-import-status">${isImported(r)
             ? `<span class="status-chip primary">已匯入</span>`
             : issues.length
               ? `<span class="status-chip warning">${escapeHtml(issues.join("、"))}</span>`
-              : `<span class="status-chip success">可匯入</span>`}</td>
+              : `<span class="status-chip success" data-retry-idx="${i}" title="點一下單獨上傳" style="cursor:pointer;">可匯入</span>`}</td>
         </tr>`;
       }).join("");
       const validCount = parsed.filter((r) => !residentImportRowIssues80(r, parsed).length).length;
@@ -1765,6 +1782,48 @@
           </table>
         </div>`;
       if (runBtn) runBtn.disabled = validCount === 0;
+    };
+
+    // 暫時受限時的自動重試節奏：每 5 秒重試一次，最多 10 次，仍未成功就換下一筆資料
+    const RETRY_WAIT_MS = 5000;
+    const MAX_RETRY = 10;
+    const sleep80 = (ms) => new Promise((res) => setTimeout(res, ms));
+    const isThrottleText80 = (text) => {
+      const s = String(text || "").toLowerCase();
+      return /too[- ]?many|quota|resource[- ]?exhausted|rate[- ]?limit|blocked all requests|unusual activity|try again later|temporarily|暫時|逾時|timeout|network|unavailable/.test(s);
+    };
+
+    // 即時更新單列檢核狀態：已匯入（藍）／暫時受限重試中（黃）／失敗（可點擊重新上傳）
+    const setPreviewRowStatus = (idx, status) => {
+      if (!previewEl) return;
+      const cell = previewEl.querySelector(`tr[data-idx="${Number(idx)}"] .rb-import-status`);
+      if (!cell) return;
+      if (status === "retry") {
+        cell.innerHTML = `<span class="status-chip warning" style="background:#fde68a;color:#92400e;">暫時受限，重試中…</span>`;
+        return;
+      }
+      cell.innerHTML = status
+        ? `<span class="status-chip primary">已匯入</span>`
+        : `<span class="status-chip warning" data-retry-idx="${Number(idx)}" title="點一下重新上傳" style="cursor:pointer;">失敗</span>`;
+    };
+
+    // 雲端批次匯入：遇「暫時受限」時每 5 秒自動重試，最多 10 次
+    const callCloudWithRetry = async (rows, communityCode, onRetry) => {
+      let cloud = { ok: false, reason: "pending" };
+      for (let attempt = 0; attempt <= MAX_RETRY; attempt += 1) {
+        cloud = await callImportResidentsBatch80({
+          communityId,
+          communityCode,
+          rows,
+          onProgress: (msg) => setBusyStatus(msg, false),
+        });
+        if (cloud.ok || cloud.reason === "not-deployed") break;
+        if (!isThrottleText80(cloud.reason) || attempt >= MAX_RETRY) break;
+        if (typeof onRetry === "function") onRetry();
+        setBusyStatus(`雲端暫時受限，5 秒後自動重試（第 ${attempt + 1}/${MAX_RETRY} 次）…`, false);
+        await sleep80(RETRY_WAIT_MS);
+      }
+      return cloud;
     };
 
     const onTemplate = () => downloadResidentImportTemplate80(communityName);
@@ -1799,7 +1858,7 @@
     };
 
     // 後備模式：雲端函式未部署時，於前端逐筆建立帳號（遇速率限制每 5 秒自動重試）
-    const runImportLocal = async (importable, communityCode) => {
+    const runImportLocal = async (importable, communityCode, onRow) => {
       let success = 0;
       const failures = [];
       const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -1826,6 +1885,7 @@
         const r = importable[i];
         const who = r.displayName || r.email;
         let created = null;
+        let rowOk = false;
         try {
           const pwd = String(r.password || normalizePhoneDigits(r.phone) || "");
           // 建立登入帳號：遇 Firebase Auth 速率限制時自動退避重試，確保大量筆數可一次匯完
@@ -1836,12 +1896,12 @@
               created = await createAuthUser(r.email, pwd);
               break;
             } catch (err) {
-              if (!isThrottleErr(err) || attempt >= 120) throw err;
+              if (!isThrottleErr(err) || attempt >= MAX_RETRY) throw err;
               attempt += 1;
-              // 暫時受限：固定每 5 秒自動重試一次
-              const waitMs = 5000;
-              setBusyStatus(`匯入中 ${i + 1}/${importable.length}：${who}（暫時受限，5 秒後自動重試…）`, false);
-              await sleep(waitMs);
+              // 暫時受限：每 5 秒自動重試一次，最多 10 次，仍未成功就換下一筆資料
+              setBusyStatus(`匯入中 ${i + 1}/${importable.length}：${who}（暫時受限，5 秒後自動重試第 ${attempt}/${MAX_RETRY} 次…）`, false);
+              if (typeof onRow === "function") onRow(r, "retry");
+              await sleep(RETRY_WAIT_MS);
             }
           }
           const newUid = created.uid;
@@ -1880,6 +1940,7 @@
             });
           }
           success += 1;
+          rowOk = true;
         } catch (err) {
           const code = String(err && err.code ? err.code : "");
           if (code.includes("email-already-in-use")) {
@@ -1903,6 +1964,7 @@
                   { merge: true }
                 );
                 success += 1;
+                rowOk = true;
               } catch (e2) {
                 failures.push(`${r.displayName || r.email}：更新失敗`);
               }
@@ -1921,6 +1983,7 @@
             try { await created.auth.signOut(); } catch {}
           }
         }
+        if (typeof onRow === "function") onRow(r, rowOk);
         // 節流：每筆之間稍作停頓，降低觸發 Firebase Auth 速率限制的機率
         if (i < importable.length - 1) await sleep(120);
       }
@@ -1957,11 +2020,8 @@
       let usedLocal = false;
 
       // 首選：伺服器端批次匯入（單一檔案一次送出全部，不受前端 IP 速率限制）
-      const cloud = await callImportResidentsBatch80({
-        communityId,
-        communityCode,
-        rows: importable,
-        onProgress: (msg) => setBusyStatus(msg, false),
+      const cloud = await callCloudWithRetry(importable, communityCode, () => {
+        importable.forEach((row) => setPreviewRowStatus(parsed.indexOf(row), "retry"));
       });
 
       if (cloud.ok) {
@@ -1969,10 +2029,27 @@
         success = Number(d.success || 0);
         failedCount = Number(d.failed || 0);
         failures = Array.isArray(d.failures) ? d.failures : [];
+        const results = Array.isArray(d.results) ? d.results : [];
+        if (results.length) {
+          const byEmail = new Map();
+          results.forEach((x) => {
+            const em = String((x && x.email) || "").trim().toLowerCase();
+            if (em) byEmail.set(em, x.ok === true);
+          });
+          importable.forEach((row) => {
+            const em = String(row.email || "").trim().toLowerCase();
+            if (!byEmail.has(em)) return;
+            setPreviewRowStatus(parsed.indexOf(row), byEmail.get(em));
+          });
+        } else if (failedCount === 0) {
+          importable.forEach((row) => setPreviewRowStatus(parsed.indexOf(row), true));
+        }
       } else if (cloud.reason === "not-deployed") {
         usedLocal = true;
         setBusyStatus("雲端匯入函式尚未部署，改用本機模式逐筆建立（會受 Firebase 速率限制）…", false);
-        const local = await runImportLocal(importable, communityCode);
+        const local = await runImportLocal(importable, communityCode, (row, ok) => {
+          setPreviewRowStatus(parsed.indexOf(row), ok);
+        });
         success = local.success;
         failedCount = local.failures.length;
         failures = local.failures;
@@ -1995,10 +2072,72 @@
       if (typeof onDone === "function") onDone();
     };
 
+    // 單列上傳：可點擊「可匯入」標籤單獨上傳該筆，或點擊「失敗」標籤重新上傳
+    const retryRow = async (idx) => {
+      if (busy) { setBusyStatus("匯入進行中，請稍候再點。", true); return; }
+      const i = Number(idx);
+      const row = parsed[i];
+      if (!row) return;
+      const issues = residentImportRowIssues80(row, parsed);
+      if (issues.length) { setBusyStatus(`此筆仍有檢核問題：${issues.join("、")}`, true); return; }
+
+      let communityCode = "";
+      try {
+        const accounts = loadAccounts();
+        const c = (accounts.communities || []).find((x) => x && String(x.id || "") === String(communityId || "")) || null;
+        communityCode = c ? String(c.username || "") : "";
+      } catch {}
+
+      busy = true;
+      if (runBtn) runBtn.disabled = true;
+      if (pickBtn) pickBtn.disabled = true;
+      const who = row.displayName || row.email;
+      setBusyStatus(`上傳：${who}…`, false);
+
+      let ok = false;
+      let errMsg = "";
+      // 暫時受限時每 5 秒自動重試，最多 10 次；重試期間將該列標為「暫時受限，重試中…」
+      const cloud = await callCloudWithRetry([row], communityCode, () => setPreviewRowStatus(i, "retry"));
+      if (cloud.ok) {
+        const d = cloud.data || {};
+        const results = Array.isArray(d.results) ? d.results : [];
+        if (results.length) {
+          ok = results[0].ok === true;
+          if (!ok && results[0].error) errMsg = String(results[0].error);
+        } else {
+          ok = Number(d.failed || 0) === 0;
+        }
+      } else if (cloud.reason === "not-deployed") {
+        const local = await runImportLocal([row], communityCode, (r, status) => {
+          if (status === "retry") setPreviewRowStatus(i, "retry");
+        });
+        ok = local.success > 0;
+        if (!ok && local.failures.length) errMsg = local.failures.join("；");
+      } else {
+        errMsg = cloud.reason;
+      }
+
+      busy = false;
+      if (runBtn) runBtn.disabled = false;
+      if (pickBtn) pickBtn.disabled = false;
+      setPreviewRowStatus(i, ok);
+      if (ok) {
+        setBusyStatus(`已上傳：${who}`, false);
+        if (typeof onDone === "function") onDone();
+      } else {
+        setBusyStatus(`上傳失敗：${errMsg || who}`, true);
+      }
+    };
+
     modal.querySelector("#rbImportTemplate").addEventListener("click", onTemplate);
     if (pickBtn) pickBtn.addEventListener("click", onPick);
     if (fileInput) fileInput.addEventListener("change", onFile);
     if (runBtn) runBtn.addEventListener("click", runImport);
+    if (previewEl) previewEl.addEventListener("click", (e) => {
+      const chip = e.target && e.target.closest ? e.target.closest("[data-retry-idx]") : null;
+      if (!chip) return;
+      retryRow(chip.getAttribute("data-retry-idx"));
+    });
 
     renderPreview();
     modal.hidden = false;
@@ -15455,7 +15594,16 @@
               })
               .filter((x) => isResidentRole(x.role) && x.status !== "pending");
 
+            // 依「編號」排序（戶號編號優先，其次住戶自帶 unitNo），無編號者排最後
+            const unitNoOf = (x) => String(getUnitNoFor(x.houseNo, communityUnits) || x.unitNo || "").trim();
             list.sort((a, b) => {
+              const au = unitNoOf(a);
+              const bu = unitNoOf(b);
+              const an = au !== "" && !Number.isNaN(Number(au)) ? Number(au) : null;
+              const bn = bu !== "" && !Number.isNaN(Number(bu)) ? Number(bu) : null;
+              if (an !== null && bn !== null && an !== bn) return an - bn;
+              if ((an !== null) !== (bn !== null)) return an !== null ? -1 : 1;
+              if (au !== bu) return au.localeCompare(bu, "zh-Hant");
               const ah = String(a.houseNo || "");
               const bh = String(b.houseNo || "");
               if (ah !== bh) return ah.localeCompare(bh, "zh-Hant");
@@ -17545,6 +17693,51 @@
         return Array.from(new Set(names)).join("、");
       };
 
+      /* 與住戶造冊同步：開啟時自動補齊缺少的戶號（帶入編號／棟別／地址／區分所有權人）；
+         已存在的戶號只補空白欄位，不覆寫既有值。 */
+      const mergeUnitsFromResidents = (rows) => {
+        const source = Array.isArray(rows) ? rows : [];
+        const ordered = source.map((u) =>
+          typeof u === "object" && u !== null ? { ...u } : { id: String(u) }
+        );
+        const byId = new Map();
+        ordered.forEach((u) => {
+          const key = String(u.id || "").trim().toLowerCase();
+          if (key) byId.set(key, u);
+        });
+        const list = Array.isArray(state.currentResidents) ? state.currentResidents : [];
+        list.forEach((r) => {
+          const id = String((r && r.houseNo) || "").trim();
+          if (!id) return;
+          const key = id.toLowerCase();
+          const residentUnitNo = getUnitNoFor(id) || String((r && r.unitNo) || "").trim();
+          const residentBuilding = String((r && (r.building || r.block)) || "").trim();
+          const residentAddress = String((r && r.address) || "").trim();
+          const residentOwner = String((r && r.displayName) || "").trim();
+          const exist = byId.get(key);
+          if (!exist) {
+            const row = {
+              id,
+              unitNo: residentUnitNo,
+              ownerName: residentOwner,
+              address: residentAddress,
+              building: residentBuilding,
+              qrToken: "",
+              area: "",
+              ownership: "",
+            };
+            ordered.push(row);
+            byId.set(key, row);
+            return;
+          }
+          if (!String(exist.unitNo || exist.no || "").trim() && residentUnitNo) exist.unitNo = residentUnitNo;
+          if (!String(exist.building || exist.block || "").trim() && residentBuilding) exist.building = residentBuilding;
+          if (!String(exist.address || "").trim() && residentAddress) exist.address = residentAddress;
+          if (!String(exist.ownerName || exist.owner || exist.ownerText || "").trim() && residentOwner) exist.ownerName = residentOwner;
+        });
+        return ordered;
+      };
+
       const createRow = (u = {}) => {
         const tr = document.createElement("tr");
         tr.dataset.origId = String(u.id || "").trim();
@@ -17602,7 +17795,7 @@
         console.log("openUnitsEditor: 讀取結果 doc.exists:", doc.exists);
         const v = doc && doc.exists ? (doc.data() || {}) : {};
         console.log("openUnitsEditor: 讀取結果 v:", v);
-        const units = Array.isArray(v.units) ? v.units : [];
+        const units = mergeUnitsFromResidents(Array.isArray(v.units) ? v.units : []);
         console.log("openUnitsEditor: 讀取結果 units:", units);
         
         // 更新頁面上的總戶數顯示

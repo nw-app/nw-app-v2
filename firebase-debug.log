@@ -1,14 +1,44 @@
-[debug] [2026-10-25T10:37:55.998Z] ----------------------------------------------------------------------
-[debug] [2026-10-25T10:37:56.043Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\Eason S NB\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js login
-[debug] [2026-10-25T10:37:56.044Z] CLI Version:   14.17.0
-[debug] [2026-10-25T10:37:56.045Z] Platform:      win32
-[debug] [2026-10-25T10:37:56.045Z] Node Version:  v22.19.0
-[debug] [2026-10-25T10:37:56.046Z] Time:          Sun Oct 25 2026 18:37:56 GMT+0800 (台北標準時間)
-[debug] [2026-10-25T10:37:56.061Z] ----------------------------------------------------------------------
+[debug] [2026-12-04T03:20:26.954Z] ----------------------------------------------------------------------
+[debug] [2026-12-04T03:20:26.981Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\Eason S NB\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js apps:list --project nw20250001
+[debug] [2026-12-04T03:20:26.983Z] CLI Version:   14.17.0
+[debug] [2026-12-04T03:20:26.983Z] Platform:      win32
+[debug] [2026-12-04T03:20:26.984Z] Node Version:  v22.19.0
+[debug] [2026-12-04T03:20:26.986Z] Time:          Fri Dec 04 2026 11:20:26 GMT+0800 (台北標準時間)
+[debug] [2026-12-04T03:20:26.987Z] ----------------------------------------------------------------------
 [debug] 
-[debug] [2026-10-25T10:37:56.115Z] >>> [apiv2][query] GET https://firebase-public.firebaseio.com/cli.json [none]
-[info] i  The Firebase CLI’s MCP server feature can optionally make use of Gemini in Firebase. Learn more about Gemini in Firebase and how it uses your data: https://firebase.google.com/docs/gemini-in-firebase#how-gemini-in-firebase-uses-your-data 
-[info] 
-[info] i  Firebase optionally collects CLI and Emulator Suite usage and error reporting information to help improve our products. Data is collected in accordance with Google's privacy policy (https://policies.google.com/privacy) and is not used to identify you. 
-[debug] [2026-10-25T10:37:59.231Z] <<< [apiv2][status] GET https://firebase-public.firebaseio.com/cli.json 200
-[debug] [2026-10-25T10:37:59.231Z] <<< [apiv2][body] GET https://firebase-public.firebaseio.com/cli.json {"cloudBuildErrorAfter":1594252800000,"cloudBuildWarnAfter":1590019200000,"defaultNode10After":1594252800000,"minVersion":"3.0.5","node8DeploysDisabledAfter":1613390400000,"node8RuntimeDisabledAfter":1615809600000,"node8WarnAfter":1600128000000}
+[debug] [2026-12-04T03:20:28.059Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-04T03:20:28.062Z] > authorizing via signed-in user (nwapp.eason@gmail.com)
+[debug] [2026-12-04T03:20:28.079Z] Checked if tokens are valid: true, expires at: 1796357758307
+[debug] [2026-12-04T03:20:28.081Z] Checked if tokens are valid: true, expires at: 1796357758307
+[debug] [2026-12-04T03:20:28.086Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/nw20250001:searchApps pageSize=100
+[debug] [2026-12-04T03:20:28.779Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/nw20250001:searchApps 403
+[debug] [2026-12-04T03:20:28.780Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/nw20250001:searchApps {"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}
+[debug] [2026-12-04T03:20:28.781Z] Request to https://firebase.googleapis.com/v1beta1/projects/nw20250001:searchApps?pageSize=100 had HTTP Error: 403, The caller does not have permission
+[debug] [2026-12-04T03:20:28.835Z] FirebaseError: Request to https://firebase.googleapis.com/v1beta1/projects/nw20250001:searchApps?pageSize=100 had HTTP Error: 403, The caller does not have permission
+    at responseToError (C:\Users\Eason S NB\AppData\Roaming\npm\node_modules\firebase-tools\lib\responseToError.js:52:12)
+    at RetryOperation._fn (C:\Users\Eason S NB\AppData\Roaming\npm\node_modules\firebase-tools\lib\apiv2.js:312:77)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+[error] 
+[error] Error: Failed to list Firebase apps. See firebase-debug.log for more info.
+[debug] [2026-12-04T03:20:44.705Z] ----------------------------------------------------------------------
+[debug] [2026-12-04T03:20:44.716Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\Eason S NB\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js apps:list --project nw-app-v2
+[debug] [2026-12-04T03:20:44.719Z] CLI Version:   14.17.0
+[debug] [2026-12-04T03:20:44.720Z] Platform:      win32
+[debug] [2026-12-04T03:20:44.721Z] Node Version:  v22.19.0
+[debug] [2026-12-04T03:20:44.722Z] Time:          Fri Dec 04 2026 11:20:44 GMT+0800 (台北標準時間)
+[debug] [2026-12-04T03:20:44.723Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-12-04T03:20:45.914Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-12-04T03:20:45.916Z] > authorizing via signed-in user (nwapp.eason@gmail.com)
+[debug] [2026-12-04T03:20:45.932Z] Checked if tokens are valid: true, expires at: 1796357758307
+[debug] [2026-12-04T03:20:45.933Z] Checked if tokens are valid: true, expires at: 1796357758307
+[debug] [2026-12-04T03:20:45.938Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/nw-app-v2:searchApps pageSize=100
+[debug] [2026-12-04T03:20:46.477Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/nw-app-v2:searchApps 403
+[debug] [2026-12-04T03:20:46.478Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/nw-app-v2:searchApps {"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}
+[debug] [2026-12-04T03:20:46.479Z] Request to https://firebase.googleapis.com/v1beta1/projects/nw-app-v2:searchApps?pageSize=100 had HTTP Error: 403, The caller does not have permission
+[debug] [2026-12-04T03:20:46.548Z] FirebaseError: Request to https://firebase.googleapis.com/v1beta1/projects/nw-app-v2:searchApps?pageSize=100 had HTTP Error: 403, The caller does not have permission
+    at responseToError (C:\Users\Eason S NB\AppData\Roaming\npm\node_modules\firebase-tools\lib\responseToError.js:52:12)
+    at RetryOperation._fn (C:\Users\Eason S NB\AppData\Roaming\npm\node_modules\firebase-tools\lib\apiv2.js:312:77)
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+[error] 
+[error] Error: Failed to list Firebase apps. See firebase-debug.log for more info.
