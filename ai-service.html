@@ -89,7 +89,7 @@
   .bub-avatar{flex:0 0 auto; align-self:flex-start; width:22px; height:22px; border-radius:50%; object-fit:cover;
     background:#111; border:1px solid var(--red-2); display:block}
   .row.me .bub-avatar{border-color:#9ca3af}   /* 使用者（訪客）訊息：灰色外框 */
-  .bub{padding:11px 14px; border-radius:16px; font-size:14.2px; line-height:1.68; overflow-wrap:anywhere;
+  .bub{padding:11px 14px; border-radius:16px; font-size:14.2px; line-height:1.68; overflow-wrap:anywhere; text-align:left;
     background:var(--panel-2); border:1px solid var(--line); border-bottom-left-radius:6px}
   .row.me .bub{background:linear-gradient(180deg,var(--red-2),var(--red)); border-color:transparent; border-bottom-left-radius:16px; border-bottom-right-radius:6px; color:#fff}
   .bub b{color:#ffd7d2}
@@ -249,8 +249,8 @@
     font-size:18px; font-weight:900; color:#fff; background:rgba(0,0,0,.58); text-align:center}
   #gateInner > .gate-qr .gq-status.error{background:rgba(200,25,16,.88)}
   #gateInner > .gate-qr .gq-hint{font-size:18px; color:#fff; text-align:center}
-  #gateInner > .gate-qr .gq-back{border:0; background:#b3b9c5; color:#fff; height:64px; padding:0 44px;
-    border-radius:16px; font-family:inherit; font-size:24px; font-weight:900; cursor:pointer; -webkit-tap-highlight-color:transparent}
+  #gateInner > .gate-qr .gq-back{border:0; background:#b3b9c5; color:#fff; height:88px; padding:0 72px;
+    border-radius:22px; font-family:inherit; font-size:36px; font-weight:900; cursor:pointer; -webkit-tap-highlight-color:transparent}
   #gateInner > .gate-qr .gq-back:hover{background:#a6adba}
   /* 喚醒畫面：AI 對話方塊（選定身分後，由瀏覽器右上方外垂直飛入，靠上對齊右側） */
   #gateInner > .gate-chat-wrap{position:fixed; right:2%; top:2%; width:min(520px,94vw); z-index:25;
@@ -639,6 +639,7 @@
       "msg.roleResident":"Resident · ","msg.roleVisitor":"Visitor · ",
       "greet.resident":"Your resident identity has been confirmed ({unit} resident). I am XiBei Yuwei. I am glad to serve you. You can simply tell me what you need, or tap a button.",
       "greet.visitor":"You are currently using the service as a visitor. I am XiBei Yuwei. I am glad to serve you. You can simply tell me what you need, or tap a button.",
+      "greet.visitor.welcome":"Welcome to {comm}. How may I help you?",
       "fb.resident":"If none of the above fits, you can also say \"talk to a human\" and I will transfer you and create a ticket.",
       "fb.visitor":"If you are a resident, please switch to the resident role before inquiring; for other questions I can forward them to the management office.",
       "svc.visitor.label":"Visitor registration",
@@ -699,6 +700,12 @@
       "dyn.fee.item":"・Due <b>{amt}</b> TWD{deadline}",
       "dyn.fee.none":"You have no outstanding payments.",
       "dyn.offline":"Real-time data is currently unavailable. Please try again later or contact the management office.",
+      "dyn.weather.today":"Today's weather: {desc}, currently about {t}°C, feels like {f}°C.",
+      "dyn.weather.todayRange":"Today's temperature {lo}–{hi}°C.",
+      "dyn.weather.day":"{day}'s weather: {desc}, temperature {lo}–{hi}°C.",
+      "dyn.weather.range":"{desc}, temperature {lo}–{hi}°C",
+      "dyn.weather.futureHead":"Three-day forecast: ",
+      "dyn.weather.fail":"Weather information is temporarily unavailable. Please try again later.",
       "grid.visitor":"Visitor registration","grid.parking":"Parking","grid.transport":"Transport info","grid.weather":"Weather & time","grid.life":"Life services","grid.duty":"On-duty staff","grid.parcel":"Parcels & mail","grid.bulletin":"Notices","grid.facility":"Facility booking","grid.sos":"Care & rescue",
       "msg.needId":"Please verify your identity first so I can provide the right services.",
       "msg.notOffered":"“{x}” is not offered in <b>{comm}</b>.<br>If you need it, I can forward it to the management office.",
@@ -716,7 +723,20 @@
       "msg.visitorMode":"Visitor mode · {comm} · public information only",
       "msg.wake":"I am Yuwei. How may I help you?",
       "date.fmt":"{wd} · {m}/{d}",
-      "date.wd.0":"Sunday","date.wd.1":"Monday","date.wd.2":"Tuesday","date.wd.3":"Wednesday","date.wd.4":"Thursday","date.wd.5":"Friday","date.wd.6":"Saturday"
+      "date.wd.0":"Sunday","date.wd.1":"Monday","date.wd.2":"Tuesday","date.wd.3":"Wednesday","date.wd.4":"Thursday","date.wd.5":"Friday","date.wd.6":"Saturday",
+      "kb.intro":"Hello, I am XiBei Yuwei, an AI concierge built by XiBei Security for your community. I am online 24/7 and can help with parcels, payments, notices, facility booking, visitor registration, weather and time, and more. I can also chat with you, tell jokes and answer everyday questions. Just tell me what you need, or tap a button on screen.",
+      "kb.joke.head":"Sure, here is a joke for you:",
+      "kb.joke.more":"Another one",
+      "kb.lunar.head":"Today is {solar}. The lunar calendar date is {lunar}.",
+      "kb.lunar.val":"month {m}, day {d}",
+      "kb.lunar.leap":"leap ",
+      "kb.lunar.gz":"Chinese zodiac: {animal}, {gz} year.",
+      "kb.lunar.term":"Current solar term: {term}.",
+      "kb.date.fmt":"{m}/{d}/{y}",
+      "kb.wiki.head":"Here is what I found for “{q}”:",
+      "kb.wiki.none":"Sorry, I could not find reliable information about “{q}” right now.",
+      "kb.wiki.more":"See more",
+      "voice.missing":"The “{lang}” voice is not installed on this device, so pronunciation may be inaccurate. Go to Settings → Text-to-speech (TTS) and install the “{lang}” voice data."
     },
     ja: {
       "hdr.brand":"コミュニティ<span>AIコンシェルジュ</span>システム",
@@ -766,6 +786,7 @@
       "msg.roleResident":"住民・","msg.roleVisitor":"ビジター・",
       "greet.resident":"住民身分を確認しました（{unit}住民）。西北語薇です。ご利用いただきありがとうございます。ご要望をそのままお伝えいただくか、ボタンをタップしてください。",
       "greet.visitor":"現在はビジター身分でご利用中です。西北語薇です。ご利用いただきありがとうございます。ご要望をそのままお伝えいただくか、ボタンをタップしてください。",
+      "greet.visitor.welcome":"{comm}へようこそ。どのようなご用件でしょうか？",
       "fb.resident":"上記に当てはまらない場合は「担当者につないで」と言っていただければ、取り次ぎとチケット作成を行います。",
       "fb.visitor":"住民の方は住民身分に切り替えてからお問い合わせください。その他のご質問は管理センターへお取り次ぎします。",
       "svc.visitor.label":"ビジター登録",
@@ -826,6 +847,12 @@
       "dyn.fee.item":"・お支払い <b>{amt}</b> 元{deadline}",
       "dyn.fee.none":"未払いの費用はありません。",
       "dyn.offline":"現在リアルタイムデータを取得できません。後でもう一度お試しいただくか、管理センターへお問い合わせください。",
+      "dyn.weather.today":"今日の天気は{desc}、現在の気温は約{t}度、体感温度は{f}度です。",
+      "dyn.weather.todayRange":"今日の気温は{lo}〜{hi}度です。",
+      "dyn.weather.day":"{day}の天気は{desc}、気温は{lo}〜{hi}度です。",
+      "dyn.weather.range":"{desc}、気温{lo}〜{hi}度",
+      "dyn.weather.futureHead":"今後3日間の天気：",
+      "dyn.weather.fail":"天気情報を取得できません。後でもう一度お試しください。",
       "grid.visitor":"ビジター登録","grid.parking":"駐車場照会","grid.transport":"交通案内","grid.weather":"天気・時刻","grid.life":"生活サービス","grid.duty":"当番スタッフ","grid.parcel":"荷物・郵便","grid.bulletin":"お知らせ","grid.facility":"施設予約","grid.sos":"見守り救援",
       "msg.needId":"対応するサービスをご案内するため、まず身分をご確認ください。",
       "msg.notOffered":"「{x}」は <b>{comm}</b> では提供されていません。<br>ご希望であれば管理センターへ取り次ぎます。",
@@ -843,7 +870,20 @@
       "msg.visitorMode":"ビジターモード・{comm}・公開情報のみ",
       "msg.wake":"私は語薇です。ご用件をどうぞ。",
       "date.fmt":"{m}月{d}日・{wd}",
-      "date.wd.0":"日曜日","date.wd.1":"月曜日","date.wd.2":"火曜日","date.wd.3":"水曜日","date.wd.4":"木曜日","date.wd.5":"金曜日","date.wd.6":"土曜日"
+      "date.wd.0":"日曜日","date.wd.1":"月曜日","date.wd.2":"火曜日","date.wd.3":"水曜日","date.wd.4":"木曜日","date.wd.5":"金曜日","date.wd.6":"土曜日",
+      "kb.intro":"こんにちは、シーベイ・ユーウェイです。西北セキュリティが社区のために作ったAIコンシェルジュです。24時間対応で、宅配便、支払い、お知らせ、施設予約、来訪者登録、天気・時間などをお手伝いします。雑談やジョーク、日常の質問にもお答えできます。ご用件をどうぞ、または画面のボタンをお選びください。",
+      "kb.joke.head":"では、ジョークを一つどうぞ：",
+      "kb.joke.more":"もう一つ",
+      "kb.lunar.head":"今日は{solar}です。旧暦では{lunar}です。",
+      "kb.lunar.val":"{m}月{d}日",
+      "kb.lunar.leap":"閏",
+      "kb.lunar.gz":"干支：{animal}、{gz}年。",
+      "kb.lunar.term":"現在の二十四節気：{term}。",
+      "kb.date.fmt":"{y}/{m}/{d}",
+      "kb.wiki.head":"「{q}」について見つけた情報です：",
+      "kb.wiki.none":"申し訳ありません、「{q}」についての確かな情報が今は見つかりませんでした。",
+      "kb.wiki.more":"続きを見る",
+      "voice.missing":"この端末には「{lang}」の音声がインストールされていないため、発音が正しくない場合があります。設定 → テキスト読み上げ（TTS）で「{lang}」の音声データをインストールしてください。"
     },
     ko: {
       "hdr.brand":"커뮤니티 <span>AI 서비스</span> 시스템",
@@ -893,6 +933,7 @@
       "msg.roleResident":"주민 · ","msg.roleVisitor":"방문객 · ",
       "greet.resident":"주민 신분이 확인되었습니다({unit} 주민). 저는 시베이위웨이입니다. 이용해 주셔서 감사합니다. 필요한 내용을 말씀하시거나 버튼을 눌러 주세요.",
       "greet.visitor":"현재 방문객 신분으로 이용 중입니다. 저는 시베이위웨이입니다. 이용해 주셔서 감사합니다. 필요한 내용을 말씀하시거나 버튼을 눌러 주세요.",
+      "greet.visitor.welcome":"{comm}에 오신 것을 환영합니다. 무엇을 도와드릴까요?",
       "fb.resident":"위에 해당하지 않으면 \"상담원 연결\"이라고 말씀해 주세요. 연결하고 티켓을 만들어 드립니다.",
       "fb.visitor":"주민이시라면 주민 신분으로 전환 후 조회해 주세요. 그 외 문의는 관리사무소로 전달해 드릴 수 있습니다.",
       "svc.visitor.label":"방문객 등록",
@@ -953,6 +994,12 @@
       "dyn.fee.item":"・납부 <b>{amt}</b> 위안{deadline}",
       "dyn.fee.none":"미납 요금이 없습니다.",
       "dyn.offline":"현재 실시간 데이터를 가져올 수 없습니다. 잠시 후 다시 시도하거나 관리사무소에 문의해 주세요.",
+      "dyn.weather.today":"오늘 날씨는 {desc}, 현재 기온 약 {t}도, 체감 {f}도입니다.",
+      "dyn.weather.todayRange":"오늘 기온 {lo}~{hi}도.",
+      "dyn.weather.day":"{day} 날씨: {desc}, 기온 {lo}~{hi}도.",
+      "dyn.weather.range":"{desc}, 기온 {lo}~{hi}도",
+      "dyn.weather.futureHead":"향후 3일 날씨: ",
+      "dyn.weather.fail":"날씨 정보를 가져올 수 없습니다. 잠시 후 다시 시도해 주세요.",
       "grid.visitor":"방문객 등록","grid.parking":"주차 조회","grid.transport":"교통 정보","grid.weather":"날씨·시간","grid.life":"생활 서비스","grid.duty":"당직 직원","grid.parcel":"택배·우편","grid.bulletin":"공지","grid.facility":"시설 예약","grid.sos":"돌봄 구조",
       "msg.needId":"적절한 서비스를 제공하기 위해 먼저 신분을 확인해 주세요.",
       "msg.notOffered":"\"{x}\"는 <b>{comm}</b>에서 제공되지 않습니다.<br>필요하시면 관리사무소로 전달해 드릴 수 있습니다.",
@@ -970,7 +1017,20 @@
       "msg.visitorMode":"방문객 모드 · {comm} · 공개 정보만",
       "msg.wake":"저는 위웨이입니다. 무엇을 도와드릴까요?",
       "date.fmt":"{wd} · {m}/{d}",
-      "date.wd.0":"일요일","date.wd.1":"월요일","date.wd.2":"화요일","date.wd.3":"수요일","date.wd.4":"목요일","date.wd.5":"금요일","date.wd.6":"토요일"
+      "date.wd.0":"일요일","date.wd.1":"월요일","date.wd.2":"화요일","date.wd.3":"수요일","date.wd.4":"목요일","date.wd.5":"금요일","date.wd.6":"토요일",
+      "kb.intro":"안녕하세요, 시베이 위웨이입니다. 시베이 시큐리티가 커뮤니티를 위해 만든 AI 컨시어지입니다. 24시간 대기하며 택배, 납부, 공지, 시설 예약, 방문객 등록, 날씨·시간 등을 도와드립니다. 잡담이나 농담, 일상적인 질문에도 답해 드릴 수 있습니다. 무엇을 도와드릴까요? 화면의 버튼을 눌러도 됩니다.",
+      "kb.joke.head":"네, 농담 하나 들려드릴게요:",
+      "kb.joke.more":"하나 더",
+      "kb.lunar.head":"오늘은 {solar}입니다. 음력으로는 {lunar}입니다.",
+      "kb.lunar.val":"{m}월 {d}일",
+      "kb.lunar.leap":"윤",
+      "kb.lunar.gz":"간지: {animal}, {gz}년.",
+      "kb.lunar.term":"현재 절기: {term}.",
+      "kb.date.fmt":"{y}/{m}/{d}",
+      "kb.wiki.head":"“{q}”에 대해 찾은 정보입니다:",
+      "kb.wiki.none":"죄송합니다. 지금은 “{q}”에 대한 확실한 정보를 찾지 못했습니다.",
+      "kb.wiki.more":"더 보기",
+      "voice.missing":"이 기기에 '{lang}' 음성이 설치되어 있지 않아 발음이 부정확할 수 있습니다. 설정 → 텍스트 음성 변환(TTS)에서 '{lang}' 음성 데이터를 설치하세요."
     }
   });
 
@@ -1010,8 +1070,10 @@
     { id:"nearby", scope:"public", ic:"🗺", label:"附近資訊", words:["附近","藥局","超商","便利商店","診所","餐廳","銀行","地圖"],
       reply:"為您查找附近的店家，將以您目前位置開啟地圖搜尋。也可以直接告訴我您要找什麼（例如「藥局」）。",
       action:{ label:"開啟地圖", map:true, query:"便利商店" } },
-    { id:"weather", scope:"public", ic:"🌤", label:"天氣時間", words:["天氣","下雨","溫度","幾點","日期","星期","今天幾號","時間"], dyn:"time",
-      reply:"為您顯示目前日期與時間。" },
+    { id:"weather", scope:"public", ic:"🌤", label:"天氣時間",
+      words:["天氣","會不會下雨","會下雨","下雨","溫度","氣溫","會不會冷","會不會熱","紫外線","濕度",
+             "幾點","現在時間","現在幾點","現在時刻","時間","日期","今天幾號","幾月幾號","星期","今天星期"],
+      dyn:"wt", reply:"為您查詢天氣或目前時間。" },
     { id:"sos", scope:"public", ic:"🆘", label:"緊急求助", locked:true, words:["求救","救命","sos","救護車","火災","失火","緊急","報警","救我"],
       reply:"若為立即危險，請直接撥打 <b>119</b>（消防／救護）或 <b>110</b>（警察）。<br>也可透過對講機聯絡管理中心。",
       action:{ label:"聯絡管理中心", page:"chatphone.html" } },
@@ -1089,20 +1151,95 @@
   function now(){ var d=new Date(),p=function(n){return (n<10?"0":"")+n;}; return p(d.getHours())+":"+p(d.getMinutes()); }
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
   function fmt(s){ return String(s).replace(/\{comm\}/g, getComm(comm).name).replace(/\{unit\}/g, unit||"—"); }
+  /* 社區顯示名稱（歡迎詞用）：去掉「社區編號」前綴，且名稱若已含「社區」結尾則不重複附加 */
+  function commTitle(){
+    var c=getComm(comm);
+    var full=String(c.name||"").trim();
+    var code=String(c.code||"").trim();
+    var n=full;
+    if(code && full.indexOf(code)===0) n=full.slice(code.length).replace(/^[\s\-_·．.、:：]+/,"").trim();   // 去掉開頭的社區編號與分隔符
+    if(!n) n=full;
+    if(!n) return "社區";
+    return /社區$/.test(n) ? n : n+"社區";
+  }
+  /* 訪客歡迎詞（依目前語系；{comm} 帶入社區顯示名稱） */
+  function visitorWelcome(){
+    var tpl=T("greet.visitor.welcome","歡迎您蒞臨{comm}，有什麼能為您服務？");
+    return tpl.replace(/\{comm\}/g, commTitle());
+  }
 
-  /* ============ 語音朗讀（台灣中文語調） ============ */
-  var TW_VOICE = null;
-  function pickTwVoice(){
+  /* ============ 語音朗讀（依目前語系選用對應語音） ============ */
+  // 各語系偏好的語音名稱（依序嘗試）；找不到時退回該語言任一語音
+  var VOICE_PREF = {
+    zh:["Yating","Meijia","HsiaoChen","HsiaoYu","Hanhan","Zhiwei"],
+    en:["Google US English","Microsoft Aria","Microsoft Zira","Samantha","Aria","Jenny"],
+    ja:["Google 日本語","Microsoft Nanami","Microsoft Haruka","Kyoko","Nanami","Aoi","Ayumi"],
+    ko:["Google 한국어","Microsoft SunHi","Microsoft Heami","Yuna","Sora"]
+  };
+  var VOICE_CACHE = {};
+  function langTag(){
+    var c = curLang();
+    return (c==="en") ? "en-US" : (c==="ja") ? "ja-JP" : (c==="ko") ? "ko-KR" : "zh-TW";
+  }
+  function pickVoice(tag){
     try{
+      if(VOICE_CACHE[tag]) return VOICE_CACHE[tag];
       var vs = window.speechSynthesis.getVoices() || [];
-      for(var i=0;i<vs.length;i++){ if(/zh[-_]TW/i.test(vs[i].lang||"")){ TW_VOICE = vs[i]; return; } }
-      var pref = ["Yating","Meijia","HsiaoChen","HsiaoYu","Hanhan","Zhiwei"];
-      for(var p=0;p<pref.length;p++){ for(var k=0;k<vs.length;k++){ if(String(vs[k].name||"").indexOf(pref[p])>=0){ TW_VOICE=vs[k]; return; } } }
+      var base = String(tag).substring(0,2).toLowerCase(), i, v, name;
+      // 1) 優先完全符合的地區語系（如 ja-JP / ko-KR）
+      for(i=0;i<vs.length;i++){ if(String(vs[i].lang||"").replace(/_/g,"-").toLowerCase()===String(tag).toLowerCase()){ VOICE_CACHE[tag]=vs[i]; return vs[i]; } }
+      // 2) 依偏好名稱挑選（限同語言）
+      var pref = VOICE_PREF[base] || [];
+      for(var p=0;p<pref.length;p++){ for(i=0;i<vs.length;i++){ v=vs[i]; name=String(v.name||""); if(name.indexOf(pref[p])>=0 && String(v.lang||"").toLowerCase().indexOf(base)===0){ VOICE_CACHE[tag]=v; return v; } } }
+      // 3) 同語言任一語音（優先在地端語音，免連網）
+      var any=null;
+      for(i=0;i<vs.length;i++){ v=vs[i]; if(String(v.lang||"").toLowerCase().indexOf(base)===0){ if(v.localService){ VOICE_CACHE[tag]=v; return v; } if(!any) any=v; } }
+      if(any){ VOICE_CACHE[tag]=any; return any; }
     }catch(e){}
+    return null;
   }
   if("speechSynthesis" in window){
-    pickTwVoice();
-    window.speechSynthesis.onvoiceschanged = pickTwVoice;
+    pickVoice(langTag());
+    window.speechSynthesis.onvoiceschanged = function(){ VOICE_CACHE={}; pickVoice(langTag()); };
+  }
+  var voiceMissingNotified = {};
+  // 依目前語系檢查是否有可用語音；若裝置未安裝該語言語音，於對話區提示安裝（每語系每次工作階段僅提示一次）
+  function warnVoiceMissing(tag){
+    if(!tag || tag==="zh-TW") return;   // 中文為主語系且多數裝置內建：不提示
+    if(voiceMissingNotified[tag]) return;
+    var vs=[];
+    try{ vs = window.speechSynthesis.getVoices() || []; }catch(e){}
+    if(!vs.length) return;              // 語音清單尚未載入（Android 常見）：暫不判定，避免誤判
+    var base=String(tag).substring(0,2).toLowerCase();
+    for(var i=0;i<vs.length;i++){ if(String(vs[i].lang||"").toLowerCase().indexOf(base)===0) return; }   // 已有該語言語音
+    voiceMissingNotified[tag]=true;
+    var nm=(base==="ja")?"日本語":(base==="ko")?"한국어":(base==="en")?"English":tag;
+    var msg=T("voice.missing","此裝置未安裝「{lang}」語音，發音可能不標準。請至系統設定 → 文字轉語音（TTS）下載安裝「{lang}」語音資料。").replace(/\{lang\}/g, nm);
+    try{ if(msgsEl) addNote(msg); }catch(e){}
+  }
+  var lastSpokenNorm="";
+  function stopSpeaking(){ try{ if(window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){} }
+  /* 暫停／接續朗讀：說「暫停／等等」暫停，說「繼續／繼續說／繼續播放」接續未播完的內容 */
+  function pauseSpeaking(){ try{ var s=window.speechSynthesis; if(s && s.speaking && !s.paused) s.pause(); }catch(e){} }
+  function resumeSpeaking(){
+    try{ var s=window.speechSynthesis; if(!s || !s.paused) return; s.resume();
+      setTimeout(function(){ try{ if(s.paused && s.speaking) s.resume(); }catch(e){} }, 250);   // Chrome 偶發 resume() 後仍停住：補一次
+    }catch(e){}
+  }
+  var PAUSE_CMD=/暫停|等等|等一下|先停|停一下|停一停|先停一下|停止播放|暫緩|稍等|pause|wait/i;
+  var RESUME_CMD=/繼續|繼續說|繼續播放|繼續講|接著說|接續|恢復|resume|continue|goon/i;
+  function isPauseCmd(s){
+    var n=String(s||"").replace(/[\s，,。、！!？?；;：:]/g,"");
+    return n.length>0 && n.length<=6 && PAUSE_CMD.test(n);   // 僅短指令視為控制詞，避免誤攔長句
+  }
+  function isResumeCmd(s){
+    var n=String(s||"").replace(/[\s，,。、！!？?；;：:]/g,"");
+    return n.length>0 && n.length<=6 && RESUME_CMD.test(n);
+  }
+  function looksLikeEcho(s){
+    var n=String(s||"").replace(/[\s，,。、！!？?；;：:]/g,"");
+    if(!n) return true;
+    return lastSpokenNorm.indexOf(n)>=0;   // 辨識文字為 AI 朗讀內容的一部分 → 視為自身語音回音，忽略
   }
   function speak(text){
     if(chatSilent) return;   // 喚醒畫面 AI 對話方塊階段：暫不播放任何語音提示音
@@ -1110,11 +1247,17 @@
     try{
       var synth = window.speechSynthesis;
       var t = String(text||"").replace(/<[^>]+>/g," ").replace(/・/g,"，").replace(/\{comm\}|\{unit\}/g,"");
+      lastSpokenNorm = t.replace(/[\s，,。、！!？?；;：:]/g,"");
+      var tag = langTag();
+      warnVoiceMissing(tag);      // 裝置未安裝該語言語音時提示安裝
+      var voice = pickVoice(tag);
       var doSpeak = function(){
         var u = new SpeechSynthesisUtterance(t);
-        if(!TW_VOICE) pickTwVoice();
-        if(TW_VOICE) u.voice = TW_VOICE;
-        u.lang="zh-TW"; u.rate = 0.96; u.pitch = 1.06;
+        if(!voice) voice = pickVoice(tag);
+        if(voice) u.voice = voice;
+        u.lang = tag;
+        u.rate = (tag==="zh-TW") ? 0.96 : 0.98;
+        u.pitch = 1.06;
         u.volume = (typeof voiceVol === "number") ? voiceVol : 1;
         synth.speak(u);
       };
@@ -1270,6 +1413,8 @@
           if(a.ticket){ addNote(T("msg.ticket","已為您建立工單，管理中心上班後會優先回覆您")); }
           else if(a.identify){ switchIdentity(); }
           else if(a.map){ window.open("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent((curLang()!=="zh"?"":("附近的")) + (a.query||(curLang()!=="zh"?"convenience store":"便利商店"))),"_blank"); }
+          else if(a.url){ window.open(a.url,"_blank"); }
+          else if(a.joke){ kbJoke(); }
           else if(a.page){ location.href = a.page; }   // 實際開啟該服務頁面
         });
         box.appendChild(b);
@@ -1387,7 +1532,7 @@
     btnSend=_chatRefs.btnSend; btnMic=_chatRefs.btnMic; tilesEl=_chatRefs.tilesEl;
   }
   function showGateChat(){ var el=$("gateChatWrap"); if(el) el.classList.add("show"); }
-  function hideGateChat(){ var el=$("gateChatWrap"); if(el) el.classList.remove("show"); var gc=$("gateChat"); if(gc) gc.classList.remove("grid-on"); setGateActionMode(false); }
+  function hideGateChat(){ var el=$("gateChatWrap"); if(el) el.classList.remove("show"); var gc=$("gateChat"); if(gc) gc.classList.remove("grid-on"); setGateActionMode(false); stopGateVoice(); }
 
   function initGateVideo(){
     gateBgVideo = $("gateBgVideo");
@@ -1431,6 +1576,7 @@
   function hideHud(){ var h=$("sbHud"); if(h) h.classList.remove("show"); }
   function toStandby(){
     phase="standby"; role=null; unit=""; renderRole();
+    stopGatePhaseVoice();                                                     // 停止身分確認頁語音選擇
     hideGateChat(); unbindGateChat(); chatSilent=false; roleSelecting=false;   // 重置喚醒畫面對話方塊
     hideGateQr();                                                             // 收起住戶 QR 掃描頁並關閉鏡頭
     clearIdleTimer(); setGateLeaveMode();                                     // 停止閒置計時、離開鈕還原為「離開」
@@ -1455,6 +1601,7 @@
     playGateVideo();
     if(withVoice) speak(T("msg.wake","我是語薇，有什麼能為您服務？"));   // 與 aiv-002.mp4 同時開始播放
     syncStandbyMedia();   // 進入喚醒畫面 → 停止廣告影片、播放背景音樂
+    startGatePhaseVoice();   // 身分確認頁語音：說「住戶」／「訪客」等同按下按鈕
   }
   function toChat(){
     phase="chat"; stopWakeListen();
@@ -1474,13 +1621,13 @@
   }
 
   /* 選定身分：訪客／住戶按鈕先往右側飛出，稍候 AI 對話方塊再由瀏覽器右上外垂直飛入右側 */
-  function selectRole(){
+  function selectRole(opt){
     if(roleSelecting) return;
     roleSelecting = true;
     stopWakeListen();
     hideGateRoles();    // 兩顆按鈕先往右側飛出
     hideGateChat();     // 先收起對話方塊，待按鈕飛出後再飛入
-    setTimeout(function(){ roleSelecting=false; toGateChat(); }, 820);   // 等按鈕飛出後，對話方塊才飛入
+    setTimeout(function(){ roleSelecting=false; toGateChat(opt); }, 820);   // 等按鈕飛出後，對話方塊才飛入（opt.voice：進入後要播報的歡迎詞）
   }
 
   /* 標題列身分文字：住戶顯示「<戶號>-<子戶號>住戶」；否則回退社區名 */
@@ -1527,8 +1674,9 @@
      opt.voice：QR 掃碼確認後要放行語音並播報的歡迎詞（例如「歡迎您<戶號>住戶，有什麼能為您服務?」） */
   function toGateChat(opt){
     phase="chat"; stopWakeListen();
+    stopGatePhaseVoice();              // 離開身分確認頁：停止身分選擇語音
     var withVoice = !!(opt && opt.voice);
-    chatSilent = !withVoice;           // 一般進場暫不播放語音；QR 確認後放行語音
+    chatSilent = false;                // 文字／語音輸入後，AI 回覆同時以語音播報
     bindGateChat();                    // 對話元素改指向浮動面板
     showHud();
     syncStandbyMedia();
@@ -1545,6 +1693,7 @@
     greetEl.textContent = g;
     addAI(g, null, role);              // 顯示 AI 招呼語
     showGateChat();                    // 對話方塊由瀏覽器右上方外垂直飛入、停靠右側
+    startGateVoice();                  // 進入住戶／訪客頁即開啟麥克風（語音直接顯示於輸入框，語畢自動送出）
     if(withVoice) speak(opt.voice);    // QR 確認後：語音播報歡迎詞
     resetIdleTimer();                  // 開始閒置計時（無操作則自動登出）
   }
@@ -1569,7 +1718,7 @@
     // 無戶號輸入框：先顯示住戶 QR 掃描預覽頁，掃描本人 QR code 完成身分確認
     showGateQr();
   }
-  function enterVisitor(){ role="visitor"; unit=""; selectRole(); }
+  function enterVisitor(){ role="visitor"; unit=""; selectRole({ voice: visitorWelcome() }); }   // 點「訪客」後播報：歡迎您蒞臨<社區名稱>社區，有什麼能為您服務？
   function switchIdentity(){ toGate(); }
 
   /* ============ 住戶 QR 掃描（身分確認） ============ */
@@ -1643,7 +1792,7 @@
   function showGateQr(){
     if(roleSelecting) return;
     stopWakeListen();
-    qrScanActive=true;    // 掃描頁顯示期間不叫回訪客／住戶按鈕（按鈕已向右飛出）
+    qrScanActive=true;    // 掃描頁顯示期間不叫回訪客／住戶按鈕（按鈕已向右飛出）；語音持續收音以辨識「返回」
     hideGateRoles();     // 收回訪客／住戶按鈕
     hideGateChat();
     var el=$("gateQr");
@@ -1781,6 +1930,171 @@
     tick();
   }
 
+  /* ============ 內建知識庫：農曆節氣／笑話／自我介紹／一般問答（免金鑰，可離線） ============ */
+  var KB_JOKES = {
+    zh:[ "為什麼電腦會感冒？因為它沒把窗戶（Windows）關好。",
+         "老師問小明：你的作業呢？小明說：在書包裡。老師問：那書包呢？小明說：在家裡。老師問：那你呢？小明說：我在這裡啊。",
+         "為什麼數學書總是很憂鬱？因為它的問題太多了。",
+         "有一隻北極熊走著走著，突然說：好冷喔。因為牠住北極，是熊裡面最冷的。",
+         "客人：老闆，這碗湯裡有蒼蠅！老闆：沒關係，蒼蠅不算錢。" ],
+    en:[ "Why did the computer catch a cold? Because it left its Windows open!",
+         "Why was the math book sad? Because it had too many problems.",
+         "Why don't scientists trust atoms? Because they make up everything!" ],
+    ja:[ "なぜパソコンは風邪をひいたの？Windowsを開けっぱなしにしたからです。",
+         "数学の本はなぜ悲しそうなの？問題が多すぎるからです。" ],
+    ko:[ "컴퓨터가 왜 감기에 걸렸을까요? 창문(Windows)을 열어 두었기 때문이에요.",
+         "수학책은 왜 슬플까요? 문제가 너무 많아서요." ]
+  };
+  var KB_ANIMALS=[["鼠","牛","虎","兔","龍","蛇","馬","羊","猴","雞","狗","豬"],
+    ["Rat","Ox","Tiger","Rabbit","Dragon","Snake","Horse","Goat","Monkey","Rooster","Dog","Pig"],
+    ["ネズミ","ウシ","トラ","ウサギ","タツ","ヘビ","ウマ","ヒツジ","サル","トリ","イヌ","イノシシ"],
+    ["쥐","소","호랑이","토끼","용","뱀","말","양","원숭이","닭","개","돼지"]];
+  var KB_GAN="甲乙丙丁戊己庚辛壬癸", KB_ZHI="子丑寅卯辰巳午未申酉戌亥";
+  var KB_TERMS=[["小寒","大寒","立春","雨水","驚蟄","春分","清明","穀雨","立夏","小滿","芒種","夏至","小暑","大暑","立秋","處暑","白露","秋分","寒露","霜降","立冬","小雪","大雪","冬至"],
+    ["Minor Cold","Major Cold","Start of Spring","Rain Water","Awakening of Insects","Spring Equinox","Clear and Bright","Grain Rain","Start of Summer","Grain Full","Grain in Ear","Summer Solstice","Minor Heat","Major Heat","Start of Autumn","End of Heat","White Dew","Autumn Equinox","Cold Dew","Frost's Descent","Start of Winter","Minor Snow","Major Snow","Winter Solstice"]];
+  /* 農曆資料表（1900–2100，標準演算法） */
+  var lunarInfo=[0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
+    0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,
+    0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,
+    0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,
+    0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,
+    0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,
+    0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,
+    0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,
+    0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,
+    0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x055c0,0x0ab60,0x096d5,0x092e0,
+    0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,
+    0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,
+    0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,
+    0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,
+    0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,
+    0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,
+    0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,
+    0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,
+    0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,
+    0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252,
+    0x0d520];
+  function kbLeapMonth(y){ return lunarInfo[y-1900] & 0xf; }
+  function kbLeapDays(y){ return kbLeapMonth(y) ? ((lunarInfo[y-1900] & 0x10000) ? 30 : 29) : 0; }
+  function kbMonthDays(y,m){ return (lunarInfo[y-1900] & (0x10000>>m)) ? 30 : 29; }
+  function kbYearDays(y){ var i,sum=348; for(i=0x8000;i>0x8;i>>=1){ sum+=(lunarInfo[y-1900]&i)?1:0; } return sum+kbLeapDays(y); }
+  function solarToLunar(y,m,d){
+    var offset=Math.floor((Date.UTC(y,m-1,d)-Date.UTC(1900,0,31))/86400000);
+    var i,temp=0;
+    for(i=1900;i<2101 && offset>0;i++){ temp=kbYearDays(i); offset-=temp; }
+    if(offset<0){ offset+=temp; i--; }
+    var year=i, leap=kbLeapMonth(year), isLeap=false;
+    for(i=1;i<13 && offset>0;i++){
+      if(leap>0 && i===(leap+1) && !isLeap){ --i; isLeap=true; temp=kbLeapDays(year); }
+      else { temp=kbMonthDays(year,i); }
+      if(isLeap && i===(leap+1)) isLeap=false;
+      offset-=temp;
+    }
+    if(offset===0 && leap>0 && i===leap+1){ if(isLeap){ isLeap=false; } else { isLeap=true; --i; } }
+    if(offset<0){ offset+=temp; --i; }
+    return { y:year, m:i, d:offset+1, leap:isLeap };
+  }
+  var KB_CN_MON=["正","二","三","四","五","六","七","八","九","十","十一","十二"];
+  var KB_CN_D=["一","二","三","四","五","六","七","八","九","十"];
+  function kbCnDay(d){
+    if(d===10) return "初十"; if(d===20) return "二十"; if(d===30) return "三十";
+    if(d<1||d>30) return String(d);
+    if(d<10) return "初"+KB_CN_D[d-1];
+    if(d<20) return "十"+KB_CN_D[d-11];
+    return "廿"+KB_CN_D[d-21];
+  }
+  var KB_TERM_INFO=[0,21208,42467,63836,85337,107014,128867,150921,173149,195551,218072,240693,263343,285989,308563,331033,353350,375494,397447,419210,440795,462224,483532,504758];
+  function kbTermDay(y,n){
+    var off=31556925974.7*(y-1900)+KB_TERM_INFO[n]*60000;
+    var dt=new Date(off+Date.UTC(1900,0,6,2,5));
+    return dt.getUTCDate();
+  }
+  function kbCurrentTerm(date){
+    var y=date.getFullYear(), cur=-1;
+    for(var n=0;n<24;n++){
+      var day=kbTermDay(y,n);
+      if(new Date(y,Math.floor(n/2),day).getTime()<=date.getTime()) cur=n;
+    }
+    return cur<0 ? 23 : cur;
+  }
+  function kbLangIdx(){ var m={zh:0,en:1,ja:2,ko:3}, i=m[curLang()]; return (i==null)?0:i; }
+  function kbIntent(text){
+    var n=String(text||"").replace(/[\s,，。、！!？?；;：:]/g,"");
+    if(!n) return null;
+    if(/你是誰|自我介紹|介紹一下你|介紹自己|你叫什麼|你的名字|你是什麼|你會什麼|你能做什麼|你會做什麼|whoareyou|selfintro|自己紹介|あなたは誰|자기소개|누구세요/i.test(n)) return {type:"intro"};
+    if(/笑話|說笑|講笑|好笑|趣味|joke|ジョーク|농담/i.test(n)) return {type:"joke"};
+    if(/農曆|陰曆|舊曆|農民曆|節氣|生肖|屬什麼|lunar|旧暦|음력|절기|띠/i.test(n)) return {type:"lunar"};
+    return null;
+  }
+  function kbJoke(){
+    var lang=curLang(), arr=KB_JOKES[lang]; if(!arr||!arr.length) arr=KB_JOKES.zh;
+    var j=arr[Math.floor(Math.random()*arr.length)];
+    var head=T("kb.joke.head","好的，說個笑話給您聽：");
+    addAI(esc(head)+"<br>"+esc(j), [{label:T("kb.joke.more","再來一則"), joke:true}]);
+    speak(head+" "+j);
+  }
+  function kbLunar(){
+    var now=new Date(), lp=solarToLunar(now.getFullYear(), now.getMonth()+1, now.getDate());
+    var li=kbLangIdx();
+    var solar=T("kb.date.fmt","{y}年{m}月{d}日").replace(/\{y\}/g,now.getFullYear()).replace(/\{m\}/g,now.getMonth()+1).replace(/\{d\}/g,now.getDate());
+    var lunarStr;
+    if(curLang()==="zh"){
+      lunarStr=(lp.leap?"閏":"")+KB_CN_MON[lp.m-1]+"月"+kbCnDay(lp.d);
+    }else{
+      lunarStr=(lp.leap?T("kb.lunar.leap","leap "):"")+T("kb.lunar.val","month {m}, day {d}").replace(/\{m\}/g,lp.m).replace(/\{d\}/g,lp.d);
+    }
+    var ai=((lp.y-4)%12+12)%12;
+    var animal=KB_ANIMALS[li][ai]||KB_ANIMALS[0][ai];
+    var gz=KB_GAN[((lp.y-4)%10+10)%10]+KB_ZHI[ai];
+    var tIdx=kbCurrentTerm(now);
+    var term=(li===0||li===2)?KB_TERMS[0][tIdx]:KB_TERMS[1][tIdx];
+    var html=T("kb.lunar.head","今天是 {solar}，農曆是 {lunar}。").replace(/\{solar\}/g,solar).replace(/\{lunar\}/g,lunarStr)
+      +"<br>"+T("kb.lunar.gz","生肖屬{animal}，歲次{gz}年。").replace(/\{animal\}/g,animal).replace(/\{gz\}/g,gz)
+      +"<br>"+T("kb.lunar.term","目前節氣：{term}。").replace(/\{term\}/g,term);
+    addAI(html, null);
+    speak(html.replace(/<br>/g,"，"));
+  }
+  function kbAnswer(kbi, text){
+    if(!kbi) return;
+    if(kbi.type==="intro"){ var m=fmt(T("kb.intro","您好，我是西北語薇，西北保全為社區打造的 AI 智慧客服。我 24 小時全年無休，可協助您查詢包裹、繳費、公告、公設預約、訪客登記、天氣時間等社區服務，也可以陪您聊天、講笑話、回答日常問題。請直接說出您的需求，或點選畫面上的按鈕。")); addAI(m, [{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]); speak(m); return; }
+    if(kbi.type==="joke"){ kbJoke(); return; }
+    if(kbi.type==="lunar"){ kbLunar(); return; }
+  }
+  function kbFallback(){
+    var fb=T("fb."+role, FALLBACK[role]);
+    addAI(fb, role==="visitor" ? [{label:T("msg.switchResident","切換為住戶"), identify:true},{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]
+                                : [{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]);
+    speak(fb);
+  }
+  function kbLookup(text){
+    var q=String(text||"").trim();
+    var n=q.replace(/[\s,，。、！!？?；;：:]/g,"");
+    if(n.length<3){ kbFallback(); return; }
+    var lang={zh:"zh",en:"en",ja:"ja",ko:"ko"}[curLang()]||"zh";
+    var row=addTypingRow();
+    var api="https://"+lang+".wikipedia.org/w/api.php?action=query&format=json&origin=*&list=search&srlimit=1&srsearch="+encodeURIComponent(q);
+    fetch(api).then(function(r){ return r.json(); }).then(function(d){
+      var hit=d&&d.query&&d.query.search&&d.query.search[0];
+      if(!hit){ removeRow(row); kbWikiNone(q); return null; }
+      var title=hit.title;
+      var rest="https://"+lang+".wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(title.replace(/ /g,"_"));
+      return fetch(rest).then(function(r){ return r.json(); }).then(function(s){
+        removeRow(row);
+        var ex=s&&s.extract;
+        if(!ex){ kbWikiNone(q); return; }
+        if(ex.length>320) ex=ex.slice(0,320)+"…";
+        var html=T("kb.wiki.head","為您查到「{q}」的相關資訊：").replace(/\{q\}/g,esc(q))+"<br>"+esc(ex);
+        addAI(html, [{label:T("kb.wiki.more","看更多"), url:"https://"+lang+".wikipedia.org/wiki/"+encodeURIComponent(title)}]);
+        speak(ex);
+      });
+    }).catch(function(){ removeRow(row); kbFallback(); });
+  }
+  function kbWikiNone(q){
+    var m=T("kb.wiki.none","抱歉，目前查不到「{q}」的可靠資訊。").replace(/\{q\}/g,esc(q));
+    addAI(m, [{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]);
+    speak(T("kb.wiki.none","抱歉，目前查不到「{q}」的可靠資訊。").replace(/\{q\}/g,q));
+  }
+
   /* ============ 對話處理（含社區與身分權限） ============ */
   function match(text){
     var t=String(text||"").replace(/[\s,，。、！!？?；;：:]/g,"").toLowerCase();
@@ -1792,13 +2106,24 @@
 
   function handle(text, preset){
     if(phase!=="chat") return;
+    var kbi = preset ? null : kbIntent(text);   // 自我介紹／笑話／農曆節氣：優先於服務目錄
     var s = preset || match(text);
     addMe(text);
-    showTyping(function(){
-      if(!role){
+    if(!role){
+      showTyping(function(){
         addAI(T("msg.needId","請先確認您的身分，我才能提供對應的服務。"), [{label:T("msg.confirmId","確認身分"), identify:true}]);
-        return;
-      }
+      });
+      return;
+    }
+    if(kbi){ showTyping(function(){ kbAnswer(kbi, text); }); return; }
+    if(!s){   // 無服務命中：先排除寒暄／找真人，再改用內建知識庫／網路查詢
+      var nk=String(text||"").replace(/[\s,，。、！!？?；;：:]/g,"");
+      var small=(nk.length<=6 && /^(你好|您好|哈囉|嗨|早安|午安|晚安|謝謝|感謝|再見|掰掰|哈哈|ok|好的|嗯|喔|哦)/i.test(nk));
+      var human=/找真人|轉真人|轉接真人|接人工|人工客服|客服人員/.test(nk);
+      if(small || human){ kbFallback(); return; }
+      kbLookup(text); return;
+    }
+    showTyping(function(){
       var c=getComm(comm);
       if(s && c.enabled.indexOf(s.id)<0){
         var m1=fmt(T("msg.notOffered","「{x}」目前未在 <b>{comm}</b> 提供。<br>若您需要這項服務，我可以幫您轉交管理中心。").replace(/\{x\}/g, svcLabel(s)));
@@ -1806,19 +2131,13 @@
         speak(T("msg.notOfferedSpoken","這項服務目前未在本社區提供。"));
         return;
       }
-      if(!s){
-        var fb=T("fb."+role, FALLBACK[role]);
-        addAI(fb, role==="visitor" ? [{label:T("msg.switchResident","切換為住戶"), identify:true},{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]
-                                    : [{label:T("msg.findHuman","找真人（建立工單）"), ticket:true}]);
-        speak(fb); return;
-      }
       if(s.scope==="resident" && role!=="resident"){
         var msg=fmt(T("msg.residentOnly","「{x}」屬於<b>住戶專屬服務</b>（涉及個人資料），需要先確認住戶身分。<br>若您是住戶，請完成驗證後再為您查詢。").replace(/\{x\}/g, svcLabel(s)));
         addAI(msg, [{label:T("msg.switchResidentVerify","切換為住戶並驗證"), identify:true}]);
         speak(T("msg.residentSpoken","這項服務需要住戶身分，請先完成驗證。"));
         return;
       }
-      if(s.dyn){ renderDyn(s); return; }   // 改以 Firestore 真實資料回覆（公告／包裹／繳費／目前時間）
+      if(s.dyn){ renderDyn(s, text); return; }   // 改以 Firestore 真實資料／即時天氣回覆
       var rp=fmt(svcReply(s));
       addAI(rp, s.action ? [svcAction(s)] : null);
       speak(rp);
@@ -1858,6 +2177,78 @@
     var wd=T("date.wd."+d.getDay(), WD[d.getDay()]);
     var s=T("svc.weather.now","現在時間：{time}（{wd}）。").replace(/\{time\}/g,hhmm).replace(/\{wd\}/g,wd);
     return fmt(s);
+  }
+  /* 天氣代碼（Open-Meteo weather_code）→ 各語系描述：[zh,en,jp,kr] */
+  var WX_CODE = {
+    0:["晴","Clear","晴れ","맑음"], 1:["晴時多雲","Mainly clear","晴れ時々曇り","대체로 맑음"],
+    2:["多雲","Partly cloudy","晴れ時々曇り","구름 조금"], 3:["陰","Overcast","曇り","흐림"],
+    45:["霧","Fog","霧","안개"], 48:["霧","Fog","霧","안개"],
+    51:["小雨","Light drizzle","小雨","약한 이슬비"], 53:["雨","Drizzle","雨","이슬비"], 55:["大雨","Heavy drizzle","強い雨","강한 이슬비"],
+    61:["小雨","Light rain","小雨","약한 비"], 63:["雨","Rain","雨","비"], 65:["大雨","Heavy rain","大雨","폭우"],
+    66:["凍雨","Freezing rain","着氷性の雨","어는 비"], 67:["凍雨","Freezing rain","着氷性の雨","어는 비"],
+    71:["小雪","Light snow","小雪","약한 눈"], 73:["雪","Snow","雪","눈"], 75:["大雪","Heavy snow","大雪","폭설"],
+    77:["雪粒","Snow grains","霧雪","싸락눈"], 80:["陣雨","Rain showers","にわか雨","소나기"], 81:["陣雨","Rain showers","にわか雨","소나기"],
+    82:["暴雨","Violent showers","激しいにわか雨","집중 호우"], 85:["陣雪","Snow showers","にわか雪","소낙눈"], 86:["陣雪","Snow showers","にわか雪","소낙눈"],
+    95:["雷陣雨","Thunderstorm","雷雨","뇌우"], 96:["雷陣雨伴冰雹","Thunderstorm with hail","雷雨とひょう","우박 동반 뇌우"], 99:["雷陣雨伴冰雹","Thunderstorm with hail","雷雨とひょう","우박 동반 뇌우"]
+  };
+  function wxLangIdx(){ var m={zh:0,en:1,jp:2,kr:3}, i=m[curLang()]; return (i==null)?0:i; }
+  function wxDesc(code){ var a=WX_CODE[code]; if(!a) a=["多雲","Partly cloudy","曇り","구름 조금"]; return a[wxLangIdx()]||a[0]; }
+  /* 天氣查詢：以 Open-Meteo 取得真實天氣（定位失敗時改用臺北），回覆與播報同一段文字 */
+  function weatherReply(text){
+    var idx=wxLangIdx(), t=String(text||"");
+    var r=0;
+    if(/未來|一週|一周|這週|這周|這幾天|接下來|往後/.test(t)) r=4;
+    else if(/大後天/.test(t)) r=3; else if(/後天/.test(t)) r=2; else if(/明天|明日|隔天/.test(t)) r=1;
+    var row=addTypingRow();
+    var fail=function(){ removeRow(row); var m=T("dyn.weather.fail","天氣資訊暫時無法取得，請稍後再試。"); addAI(m); speak(m); };
+    var show=function(say){ removeRow(row); addAI(say, null); speak(say); };
+    var dayName=["今天","明天","後天","大後天"], dayEn=["Today","Tomorrow","Day after tomorrow","In three days"],
+        dayJp=["今日","明日","明後日","3日後"], dayKr=["오늘","내일","모레","3일 후"];
+    var dayWord=function(i){ return [dayName,dayEn,dayJp,dayKr][idx][i]||dayName[i]; };
+    var load=function(lat,lon){
+      fetch("https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+
+        "&current=temperature_2m,apparent_temperature,weather_code"+
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7")
+        .then(function(res){ return res.json(); })
+        .then(function(d){
+          var cur=d&&d.current, dl=d&&d.daily;
+          var hasDaily=!!(dl&&dl.time&&dl.weather_code);
+          var rangeTxt=function(i){
+            if(!hasDaily||dl.time[i]==null) return "";
+            return T("dyn.weather.range","{desc}，氣溫 {lo} 到 {hi} 度")
+              .replace(/\{desc\}/g,wxDesc(dl.weather_code[i]))
+              .replace(/\{lo\}/g,String(Math.round(dl.temperature_2m_min[i])))
+              .replace(/\{hi\}/g,String(Math.round(dl.temperature_2m_max[i])));
+          };
+          if(r===4){
+            var parts=[];
+            for(var i=1;i<=3;i++){ var x=rangeTxt(i); if(x) parts.push(dayWord(i)+x); }
+            if(parts.length){ show(T("dyn.weather.futureHead","未來三天天氣：")+parts.join("；")+"。"); } else fail();
+            return;
+          }
+          if(r>0){ var y=rangeTxt(r); if(y) show(T("dyn.weather.day","{day}天氣{desc}，氣溫 {lo} 到 {hi} 度。").replace(/\{day\}/g,dayWord(r)).replace(/\{desc\}/g,wxDesc(hasDaily?dl.weather_code[r]:0)).replace(/\{lo\}/g,hasDaily?String(Math.round(dl.temperature_2m_min[r])):"").replace(/\{hi\}/g,hasDaily?String(Math.round(dl.temperature_2m_max[r])):"")); else fail(); return; }
+          if(!cur){ var z=rangeTxt(0); if(z) show(dayWord(0)+z+"。"); else fail(); return; }
+          var say=T("dyn.weather.today","今天天氣{desc}，現在氣溫約 {t} 度，體感 {f} 度。")
+            .replace(/\{desc\}/g,wxDesc(cur.weather_code))
+            .replace(/\{t\}/g,String(Math.round(cur.temperature_2m)))
+            .replace(/\{f\}/g,String(Math.round(cur.apparent_temperature)));
+          if(hasDaily&&dl.time[0]!=null){
+            say+=T("dyn.weather.todayRange","今天氣溫 {lo} 到 {hi} 度。")
+              .replace(/\{lo\}/g,String(Math.round(dl.temperature_2m_min[0])))
+              .replace(/\{hi\}/g,String(Math.round(dl.temperature_2m_max[0])));
+          }
+          show(say);
+        })
+        .catch(function(){ fail(); });
+    };
+    try{
+      if(navigator.geolocation){
+        navigator.geolocation.getCurrentPosition(
+          function(pos){ load(pos.coords.latitude,pos.coords.longitude); },
+          function(){ load(25.033,121.5654); },
+          { timeout:4000, maximumAge:600000 });
+      } else { load(25.033,121.5654); }
+    }catch(e){ load(25.033,121.5654); }
   }
   /* 依 dyn 類型向 Firestore 取真實資料；無雲端可用時回傳 null */
   function fetchDynData(s){
@@ -1918,8 +2309,12 @@
     }
     return null;
   }
-  function renderDyn(s){
-    if(s.dyn==="time"){ var t=weatherText(); addAI(t, null); speak(t); return; }
+  function renderDyn(s, text){
+    if(s.dyn==="time"){ var t0=weatherText(); addAI(t0, null); speak(t0); return; }
+    if(s.dyn==="wt"){   // 依詢問內容分流：問天氣給天氣、問時間給時間
+      if(/天氣|下雨|陣雨|雷雨|溫度|氣溫|紫外線|濕度|會不會冷|會不會熱|起風|風大|颳風|天気|気温|날씨|기온|weather|rain|temperature|forecast|humid|uv/i.test(String(text||""))){ weatherReply(text); return; }
+      var t=weatherText(); addAI(t, null); speak(t); return;
+    }
     var p=null;
     try{ p=fetchDynData(s); }catch(e){ p=null; }
     if(!p){ addAI(T("dyn.offline","目前無法取得即時資料，請稍後再試或洽管理中心。")); return; }
@@ -1951,7 +2346,16 @@
 
   /* ============ 語音：待機喚醒詞 & 對話輸入 ============ */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var WAKE_WORDS=["西北語薇","西北","語薇","西北語威","語威","你好","打開","開啟"];
+  var WAKE_WORDS=["西北語薇","西北語威","西北","語薇","語威","打開","開啟","喚醒","啟動","你好"];
+  /* 同音／近似字詞（語音辨識常出現同音字）：
+     語薇＝語威、宇薇、宇威、雨薇、雨威、玉薇、玉威、余薇、于威…；
+     西北＝西貝、希北、西百…；喚醒動作＝打開、開啟、喚醒、啟動、起床、起來、開始… */
+  var WAKE_RE=/(西北|西貝|希北|西百|希貝|喜北|語薇|語威|宇薇|宇威|雨薇|雨威|玉薇|玉威|余薇|余威|于薇|于威|禹薇|禹威|羽薇|羽威|育薇|育威|予薇|予威|与薇|与威|嶼薇|嶼威|瑀薇|瑀威|打開|開啟|開起|喚醒|啟動|起床|起來|開始)/;
+  function isWakeWord(n){
+    if(!n) return false;
+    for(var k=0;k<WAKE_WORDS.length;k++){ if(n.indexOf(WAKE_WORDS[k])>=0) return true; }
+    return WAKE_RE.test(n);
+  }
   var wakeRec=null, wakeListening=false, waking=false;
   function tryWakeListen(){
     if(!SR || wakeListening) return;
@@ -1962,10 +2366,15 @@
         var t="";
         for(var i=ev.resultIndex;i<ev.results.length;i++){ t+=ev.results[i][0].transcript; }
         var n=t.replace(/[\s，,。、！!？?；;：:]/g,"");
-        for(var k=0;k<WAKE_WORDS.length;k++){ if(n.indexOf(WAKE_WORDS[k])>=0){ wake(); return; } }
+        if(isWakeWord(n)){ wake(); return; }
       };
       wakeRec.onend=function(){ wakeListening=false; if(phase==="standby" && !waking) try{ wakeRec.start(); wakeListening=true; }catch(e){} };
-      wakeRec.onerror=function(){ wakeListening=false; };
+      wakeRec.onerror=function(e){
+        wakeListening=false;
+        var err=String(e && e.error || "");
+        if(err==="not-allowed" || err==="service-not-allowed") return;   // 未授權麥克風：停止重試
+        if(phase==="standby" && !waking){ setTimeout(function(){ if(phase==="standby" && !waking && !wakeListening) tryWakeListen(); }, 400); }
+      };
       wakeRec.start(); wakeListening=true;
     }catch(e){ wakeListening=false; }
   }
@@ -1985,6 +2394,129 @@
     });
   }else{
     btnMic.addEventListener("click", function(){ addNote(T("msg.noSpeech","此瀏覽器不支援語音輸入，請改用文字輸入")); });
+  }
+
+  /* ============ 住戶／訪客對話頁語音輸入 ============
+     進入對話頁即自動開啟麥克風：說話時即時把辨識文字顯示在輸入框（#gcInput），
+     講完（最終結果）自動送出。AI 朗讀期間暫停收音，避免辨識到 AI 自己的聲音。 */
+  var gcRec=null, gcVoiceOn=false;
+  function aiSpeaking(){
+    try{ return !!(window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)); }
+    catch(e){ return false; }
+  }
+  function growChatInput(){
+    if(!inputEl) return;
+    inputEl.style.height="auto";
+    inputEl.style.height=Math.min(inputEl.scrollHeight,120)+"px";
+  }
+  /* 語音指令：說「離開」／「登出」等同按下離開鈕；說「按鈕」等同按下九宮格切換鈕 */
+  function runChatVoiceCommand(v){
+    var n=String(v||"").replace(/[\s，,。、！!？?；;：:]/g,"");
+    if(!n) return false;
+    if(/離開|登出|退出/.test(n)){ var lv=$("gateLeave"); if(lv){ lv.click(); return true; } }
+    if(/按鈕/.test(n)){ var ac=$("gateAction"); if(ac){ ac.click(); return true; } }
+    return false;
+  }
+  function startGateVoice(){
+    if(!SR || gcVoiceOn) return;
+    gcVoiceOn=true;
+    try{
+      gcRec = gcRec || new SR();
+      gcRec.lang="zh-TW"; gcRec.continuous=true; gcRec.interimResults=true;
+      gcRec.onresult=function(ev){
+        var interim="", fin="";
+        for(var i=ev.resultIndex;i<ev.results.length;i++){
+          var r=ev.results[i], txt=(r[0] && r[0].transcript) ? r[0].transcript : "";
+          if(r.isFinal) fin+=txt; else interim+=txt;
+        }
+        if(!inputEl) return;
+        if(aiSpeaking()){
+          // AI 朗讀中：使用者插話時，立即停止目前回覆朗讀，即時記錄並改以插話內容詢問後回覆。
+          // 僅在取得「最終」辨識結果、且非 AI 自身語音回音時才中斷，避免雜訊或自我觸發。
+          var cut=fin.trim();
+          if(!cut){ resetIdleTimer(); return; }        // 尚無完整語句：等最終結果
+          if(isPauseCmd(cut)){ pauseSpeaking(); inputEl.value=""; growChatInput(); resetIdleTimer(); return; }   // 「暫停／等等」：暫停目前朗讀
+          if(isResumeCmd(cut)){ resumeSpeaking(); inputEl.value=""; growChatInput(); resetIdleTimer(); return; } // 「繼續／繼續說／繼續播放」：接續未播完的內容
+          if(looksLikeEcho(cut)){ resetIdleTimer(); return; }   // 疑似 AI 自己的語音：忽略
+          stopSpeaking();                               // 停止目前回覆
+          if(runChatVoiceCommand(cut)){ inputEl.value=""; growChatInput(); resetIdleTimer(); return; }
+          inputEl.value=cut; growChatInput();
+          send();                                       // 即時記錄插話並送出詢問
+          resetIdleTimer();
+          return;
+        }
+        if(interim){ inputEl.value=interim; growChatInput(); }
+        if(fin){
+          var v=fin.trim();
+          if(v && (isPauseCmd(v)||isResumeCmd(v))){ inputEl.value=""; growChatInput(); resetIdleTimer(); return; }   // 無朗讀時的暫停／續播指令：忽略，不當訊息送出
+          if(v && runChatVoiceCommand(v)){ inputEl.value=""; growChatInput(); resetIdleTimer(); return; }   // 指令：不當訊息送出
+          inputEl.value=v; growChatInput();
+          if(v) send();   // 語畢：自動送出
+        }
+        resetIdleTimer();
+      };
+      gcRec.onend=function(){
+        if(!gcVoiceOn || phase!=="chat") return;
+        setTimeout(function(){ if(gcVoiceOn && phase==="chat"){ try{ gcRec.start(); }catch(e){} } }, 250);
+      };
+      gcRec.onerror=function(e){
+        var err=String(e && e.error || "");
+        if(err==="not-allowed" || err==="service-not-allowed") gcVoiceOn=false;   // 未授權麥克風：停止重試
+      };
+      gcRec.start();
+    }catch(e){ gcVoiceOn=false; }
+  }
+  function stopGateVoice(){
+    gcVoiceOn=false;
+    try{ if(gcRec) gcRec.stop(); }catch(e){}
+  }
+
+  /* ============ 身分確認頁語音選擇 ============
+     喚醒後進入身分確認頁，說「住戶」／「訪客」或「我是住戶」「我是訪客」等，
+     等同按下對應按鈕（呼叫 enterResident()／enterVisitor()）。 */
+  var gateRec=null, gateVoiceOn=false;
+  var GATE_RES_WORDS=["住戶","住家","我住這裡","我住這","居民","我是住戶"];
+  var GATE_VIS_WORDS=["訪客","不是住戶","非住戶","訪客身分","我是訪客","外來訪客"];
+  function gateRolesVisible(){
+    var el=$("gateRoles");
+    return !!(el && el.classList.contains("show"));
+  }
+  function startGatePhaseVoice(){
+    if(!SR || gateVoiceOn) return;
+    gateVoiceOn=true;
+    try{
+      gateRec = gateRec || new SR();
+      gateRec.lang="zh-TW"; gateRec.continuous=true; gateRec.interimResults=true;
+      gateRec.onresult=function(ev){
+        if(aiSpeaking()) return;   // AI 朗讀中：忽略收音，避免自我觸發
+        var t="";
+        for(var i=ev.resultIndex;i<ev.results.length;i++){ t+=(ev.results[i][0] && ev.results[i][0].transcript) || ""; }
+        var n=String(t).replace(/[\s，,。、！!？?；;：:]/g,"");
+        if(!n) return;
+        if(phase!=="gate" || roleSelecting) return;
+        if(qrScanActive){   // QR 掃描頁：說「返回」等同按下返回鈕（回到喚醒後的身分確認頁）
+          if(/返回|回去|上一頁|回上頁|上一步|取消/.test(n)){ var b=$("gqBack"); if(b) b.click(); }
+          return;
+        }
+        if(!gateRolesVisible()) return;
+        var k;
+        for(k=0;k<GATE_VIS_WORDS.length;k++){ if(n.indexOf(GATE_VIS_WORDS[k])>=0){ enterVisitor(); return; } }
+        for(k=0;k<GATE_RES_WORDS.length;k++){ if(n.indexOf(GATE_RES_WORDS[k])>=0){ enterResident(); return; } }
+      };
+      gateRec.onend=function(){
+        if(!gateVoiceOn || phase!=="gate") return;
+        setTimeout(function(){ if(gateVoiceOn && phase==="gate"){ try{ gateRec.start(); }catch(e){} } }, 250);
+      };
+      gateRec.onerror=function(e){
+        var err=String(e && e.error || "");
+        if(err==="not-allowed" || err==="service-not-allowed") gateVoiceOn=false;   // 未授權麥克風：停止重試
+      };
+      gateRec.start();
+    }catch(e){ gateVoiceOn=false; }
+  }
+  function stopGatePhaseVoice(){
+    gateVoiceOn=false;
+    try{ if(gateRec) gateRec.stop(); }catch(e){}
   }
 
   /* ============ 本社區服務設定（每頁僅對應一個社區，設定獨立） ============ */
