@@ -1104,6 +1104,32 @@
   ];
   function catalogById(id){ for(var i=0;i<CATALOG.length;i++){ if(CATALOG[i].id===id) return CATALOG[i]; } return null; }
 
+  /* 各服務的多語系關鍵詞（英／日／韓）：非中文語系時，使用者以該語言詢問也能命中對應服務，
+     避免落入網路查詢造成答非所問。詞語已去除空白並轉小寫，與 match() 的正規化一致。 */
+  var CATALOG_WORDS_I18N = {
+    visitor:["visitor","guest","registerguest","visitregistration","来訪","ビジター","訪問者","방문객","방문등록","손님"],
+    guide:["howtoget","howdoiget","whereis","directions","whichbuilding","guide","行き方","案内","どこ","가는길","길안내","어디"],
+    bulletin:["announcement","notice","news","bulletin","お知らせ","通知","공지","소식"],
+    community:["garbage","recycl","openinghours","rules","regulation","ゴミ","リサイクル","営業時間","規則","쓰레기","분리수거","운영시간","규정"],
+    nearby:["nearby","pharmacy","conveniencestore","clinic","restaurant","bank","map","近く","薬局","コンビニ","病院","レストラン","銀行","地図","근처","약국","편의점","병원","식당","은행","지도"],
+    weather:["weather","rain","temperature","humidity","uv","whattime","thetime","whatdate","todaydate","曜日","天気","気温","湿度","何時","日付","날씨","기온","습도","몇시","날짜"],
+    sos:["sos","helpme","emergency","ambulance","fire","police","救急","火事","警察","緊急","助けて","응급","화재","경찰","긴급","도와"],
+    parcel:["parcel","package","mail","letter","delivery","courier","荷物","小包","宅配","郵便","受け取り","택배","소포","우편"],
+    fee:["fee","payment","bill","managementfee","utility","料金","支払","管理費","請求","요금","납부","관리비","고지서"],
+    myunit:["myunit","unitnumber","whichunit","mycommunity","wheredoilive","住戸","部屋番号","세대","내세대","몇호"],
+    facility:["facility","reserve","booking","gym","pool","meetingroom","施設","予約","ジム","プール","시설","예약","헬스장","수영장"],
+    parking:["parking","carspace","駐車","駐車場","주차","주차장"],
+    meter:["meter","reading","watermeter","electricmeter","gasmeter","メーター","検針","水道","電気","가스","계량","검침"],
+    repair:["repair","broken","clean","leak","maintenance","故障","修理","壊れ","掃除","汚い","수리","고장","청소","누수"],
+    intercom:["intercom","managementoffice","manager","インターホン","管理室","관리사무소","인터폰","관리실"]
+  };
+  function serviceWords(s){
+    var ws=s.words.slice();
+    var extra=CATALOG_WORDS_I18N[s.id];
+    if(extra){ for(var j=0;j<extra.length;j++){ var w=String(extra[j]||"").replace(/[\s,，。、！!？?；;：:]/g,"").toLowerCase(); if(w) ws.push(w); } }
+    return ws;
+  }
+
   /* ============ 各社區清單（僅由 Firestore 載入；無示範資料） ============ */
   var ALL_SERVICE_IDS = CATALOG.map(function(s){ return s.id; });
   var COMMUNITIES = [];   // 由 watchCommunities() 依 Firestore communities 填入
@@ -2100,7 +2126,7 @@
     var t=String(text||"").replace(/[\s,，。、！!？?；;：:]/g,"").toLowerCase();
     if(!t) return null;
     var hit=null, hitLen=0;
-    CATALOG.forEach(function(s){ s.words.forEach(function(w){ if(t.indexOf(w)>=0 && w.length>hitLen){ hit=s; hitLen=w.length; } }); });
+    CATALOG.forEach(function(s){ serviceWords(s).forEach(function(w){ if(w && t.indexOf(w)>=0 && w.length>hitLen){ hit=s; hitLen=w.length; } }); });
     return hit;
   }
 
@@ -2118,8 +2144,8 @@
     if(kbi){ showTyping(function(){ kbAnswer(kbi, text); }); return; }
     if(!s){   // 無服務命中：先排除寒暄／找真人，再改用內建知識庫／網路查詢
       var nk=String(text||"").replace(/[\s,，。、！!？?；;：:]/g,"");
-      var small=(nk.length<=6 && /^(你好|您好|哈囉|嗨|早安|午安|晚安|謝謝|感謝|再見|掰掰|哈哈|ok|好的|嗯|喔|哦)/i.test(nk));
-      var human=/找真人|轉真人|轉接真人|接人工|人工客服|客服人員/.test(nk);
+      var small=(nk.length<=14 && /^(你好|您好|哈囉|嗨|早安|午安|晚安|謝謝|感謝|再見|掰掰|哈哈|好的|嗯|喔|哦|hello|hi|hey|thanks|thankyou|goodmorning|goodafternoon|goodevening|goodbye|bye|okay|ok|こんにちは|おはよう|こんばんは|ありがとう|さようなら|안녕하세요|안녕|감사합니다|고맙습니다|잘가)/i.test(nk));
+      var human=/找真人|轉真人|轉接真人|接人工|人工客服|客服人員|真人|realperson|talktoahuman|human|agent|operator|担当者|オペレーター|상담원|직원/i.test(nk);
       if(small || human){ kbFallback(); return; }
       kbLookup(text); return;
     }
@@ -2346,22 +2372,28 @@
 
   /* ============ 語音：待機喚醒詞 & 對話輸入 ============ */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var WAKE_WORDS=["西北語薇","西北語威","西北","語薇","語威","打開","開啟","喚醒","啟動","你好"];
+  /* 喚醒詞（多語系）：中文品牌詞／動作詞＋各語系對應的「打開、喚醒」等詞句 */
+  var WAKE_WORDS=["西北語薇","西北語威","西北","語薇","語威","打開","開啟","喚醒","啟動","你好",
+    "open","wakeup","start","activate","hello",
+    "オープン","開いて","起動","起きて","ウェイク","こんにちは","もしもし",
+    "오픈","열어","시작","일어나","웨이크","안녕하세요","여보세요"];
   /* 同音／近似字詞（語音辨識常出現同音字）：
      語薇＝語威、宇薇、宇威、雨薇、雨威、玉薇、玉威、余薇、于威…；
-     西北＝西貝、希北、西百…；喚醒動作＝打開、開啟、喚醒、啟動、起床、起來、開始… */
-  var WAKE_RE=/(西北|西貝|希北|西百|希貝|喜北|語薇|語威|宇薇|宇威|雨薇|雨威|玉薇|玉威|余薇|余威|于薇|于威|禹薇|禹威|羽薇|羽威|育薇|育威|予薇|予威|与薇|与威|嶼薇|嶼威|瑀薇|瑀威|打開|開啟|開起|喚醒|啟動|起床|起來|開始)/;
+     西北＝西貝、希北、西百…；喚醒動作＝打開、開啟、喚醒、啟動、起床、起來、開始…；
+     多語系動作＝open/wake/start…、オープン/開いて…、오픈/열어…（不分大小寫） */
+  var WAKE_RE=/(西北|西貝|希北|西百|希貝|喜北|語薇|語威|宇薇|宇威|雨薇|雨威|玉薇|玉威|余薇|余威|于薇|于威|禹薇|禹威|羽薇|羽威|育薇|育威|予薇|予威|与薇|与威|嶼薇|嶼威|瑀薇|瑀威|打開|開啟|開起|喚醒|啟動|起床|起來|開始|open|wake|start|activate|オープン|開いて|起動|起きて|ウェイク|오픈|열어|시작|일어나|웨이크|안녕|여보세요)/i;
   function isWakeWord(n){
     if(!n) return false;
-    for(var k=0;k<WAKE_WORDS.length;k++){ if(n.indexOf(WAKE_WORDS[k])>=0) return true; }
-    return WAKE_RE.test(n);
+    var s=String(n), l=s.toLowerCase();
+    for(var k=0;k<WAKE_WORDS.length;k++){ var w=String(WAKE_WORDS[k]); if(s.indexOf(w)>=0 || l.indexOf(w.toLowerCase())>=0) return true; }
+    return WAKE_RE.test(l);
   }
   var wakeRec=null, wakeListening=false, waking=false;
   function tryWakeListen(){
     if(!SR || wakeListening) return;
     try{
       wakeRec = wakeRec || new SR();
-      wakeRec.lang="zh-TW"; wakeRec.continuous=true; wakeRec.interimResults=true;
+      wakeRec.lang=langTag(); wakeRec.continuous=true; wakeRec.interimResults=true;   // 喚醒辨識語言跟隨目前語系，可聽取該語系的喚醒詞
       wakeRec.onresult=function(ev){
         var t="";
         for(var i=ev.resultIndex;i<ev.results.length;i++){ t+=ev.results[i][0].transcript; }
@@ -2382,7 +2414,7 @@
 
   // 對話語音輸入
   if(SR){
-    var rec=new SR(); rec.lang="zh-TW";
+    var rec=new SR(); rec.lang=langTag();
     var listening=false;
     rec.onend=function(){ listening=false; btnMic.classList.remove("rec"); };
     rec.onerror=function(){ listening=false; btnMic.classList.remove("rec"); addNote(T("msg.speechFail","語音輸入失敗，請改用文字輸入")); };
@@ -2390,7 +2422,7 @@
     btnMic.addEventListener("click", function(){
       if(phase!=="chat"){ return; }
       if(listening){ rec.stop(); return; }
-      try{ rec.start(); listening=true; btnMic.classList.add("rec"); addNote(T("msg.speechAsk","請說出您的問題…")); }catch(e){}
+      try{ rec.lang=langTag(); rec.start(); listening=true; btnMic.classList.add("rec"); addNote(T("msg.speechAsk","請說出您的問題…")); }catch(e){}
     });
   }else{
     btnMic.addEventListener("click", function(){ addNote(T("msg.noSpeech","此瀏覽器不支援語音輸入，請改用文字輸入")); });
@@ -2422,7 +2454,7 @@
     gcVoiceOn=true;
     try{
       gcRec = gcRec || new SR();
-      gcRec.lang="zh-TW"; gcRec.continuous=true; gcRec.interimResults=true;
+      gcRec.lang=langTag(); gcRec.continuous=true; gcRec.interimResults=true;   // 辨識語言跟隨目前語系（非中文語系亦可正確辨識）
       gcRec.onresult=function(ev){
         var interim="", fin="";
         for(var i=ev.resultIndex;i<ev.results.length;i++){
@@ -3272,6 +3304,10 @@
       document.addEventListener("i18n:change", function(){
         renderFace(); renderRole(); setCommTexts();
         if(phase==="chat") renderServices();
+        // 語系切換：語音辨識語言同步切換，重啟辨識器以套用新語言（onend 會以新語系自動重啟）
+        if(gcVoiceOn){ try{ gcRec.lang=langTag(); gcRec.stop(); }catch(e){} }
+        // 待機畫面若正在收音：切換語系後重啟喚醒辨識，以套用該語系的喚醒詞辨識語言
+        if(phase==="standby" && wakeListening){ try{ wakeRec.lang=langTag(); wakeRec.stop(); }catch(e){} }
         if(settings.classList.contains("show")){ renderCfgList(); setCloudStatus(); }
         /* 喚醒畫面對話方塊：招呼語泡泡、標題列身分與九宮格內容隨語系同步翻譯 */
         refreshGreetBubbles();
