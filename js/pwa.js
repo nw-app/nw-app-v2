@@ -1625,11 +1625,202 @@
     }
   }
 
+  /* ===== 平板／手機 PWA 權限引導（首次進入引導一次） ===== */
+  const PERM_GUIDE_KEY = "nw_pwa_perm_guide_v1";
+  const PERM_ITEMS = ["notifications", "microphone", "camera", "geolocation"];
+
+  function isTouchMobile() {
+    try {
+      const ua = String((navigator && navigator.userAgent) || "");
+      const hasTouch = Number((navigator && navigator.maxTouchPoints) || 0) > 0 || "ontouchstart" in window;
+      const mobileUa = /iPhone|iPod|iPad|Android|Tablet|Mobi|Mobile|Windows Phone|webOS|BlackBerry/i.test(ua);
+      const ipadDesktop = /Macintosh/i.test(ua) && Number((navigator && navigator.maxTouchPoints) || 0) > 1;
+      return hasTouch && (mobileUa || ipadDesktop);
+    } catch {
+      return false;
+    }
+  }
+
+  function permGuideDone() {
+    try { return localStorage.getItem(PERM_GUIDE_KEY) === "1"; } catch { return false; }
+  }
+
+  function markPermGuideDone() {
+    try { localStorage.setItem(PERM_GUIDE_KEY, "1"); } catch {}
+  }
+
+  function permLabel(name) {
+    if (name === "microphone") return "麥克風";
+    if (name === "camera") return "攝影機";
+    if (name === "notifications") return "通知";
+    if (name === "geolocation") return "定位";
+    return name;
+  }
+
+  async function queryPermState(name) {
+    try {
+      if (!navigator.permissions || typeof navigator.permissions.query !== "function") return "unknown";
+      const st = await navigator.permissions.query({ name });
+      return (st && st.state) || "unknown";
+    } catch {
+      return "unknown";
+    }
+  }
+
+  async function requestOnePermission(name) {
+    try {
+      if (name === "microphone" || name === "camera") {
+        const md = navigator.mediaDevices;
+        if (!md || typeof md.getUserMedia !== "function") return "unsupported";
+        const constraints = name === "microphone" ? { audio: true } : { video: { facingMode: "environment" } };
+        const stream = await md.getUserMedia(constraints);
+        try { stream.getTracks().forEach((t) => t.stop()); } catch {}
+        return "granted";
+      }
+      if (name === "geolocation") {
+        if (!navigator.geolocation) return "unsupported";
+        return await new Promise((resolve) => {
+          let settled = false;
+          const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+          try {
+            navigator.geolocation.getCurrentPosition(
+              () => done("granted"),
+              (err) => done(err && err.code === 1 ? "denied" : "prompt"),
+              { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+            );
+          } catch { done("prompt"); }
+          setTimeout(() => done("prompt"), 9000);
+        });
+      }
+    } catch (e) {
+      const n = String((e && e.name) || "");
+      if (n === "NotAllowedError" || n === "SecurityError") return "denied";
+      if (n === "NotFoundError" || n === "OverconstrainedError") return "unsupported";
+      return "prompt";
+    }
+    return "prompt";
+  }
+
+  function ensurePermPanel() {
+    let el = document.getElementById("pwaPermGuide");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "pwaPermGuide";
+    el.className = "pwa-perm";
+    el.hidden = true;
+    el.innerHTML = `
+      <div class="pwa-perm-hd">
+        <div class="pwa-perm-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.6-7 10-4-1.4-7-5.4-7-10V6l7-3z"/><path d="M9.3 12.2l1.9 1.9 3.4-3.8"/></svg>
+        </div>
+        <div class="pwa-perm-meta">
+          <div class="pwa-perm-title">開啟應用程式權限</div>
+          <div class="pwa-perm-sub">允許後語音、掃碼、通知與定位功能才能正常運作</div>
+        </div>
+      </div>
+      <ul class="pwa-perm-list">
+        <li data-perm="microphone"><span class="dot"></span>麥克風（語音互動）</li>
+        <li data-perm="camera"><span class="dot"></span>攝影機（QR 掃碼）</li>
+        <li data-perm="notifications"><span class="dot"></span>通知（即時訊息）</li>
+        <li data-perm="geolocation"><span class="dot"></span>定位（附近資訊）</li>
+      </ul>
+      <div class="pwa-perm-ft">
+        <button class="btn" type="button" data-perm-action="later">稍後</button>
+        <button class="btn btn-primary" type="button" data-perm-action="allow">允許</button>
+      </div>
+    `;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function setPermItemState(panel, name, state) {
+    if (!panel || state !== "granted" && state !== "denied") return;
+    const li = panel.querySelector(`.pwa-perm-list li[data-perm="${name}"]`);
+    if (li) li.setAttribute("data-state", state);
+  }
+
+  async function runPermissionRequests(panel, notifPromise) {
+    const allowBtn = panel.querySelector('[data-perm-action="allow"]');
+    const laterBtn = panel.querySelector('[data-perm-action="later"]');
+    if (allowBtn) allowBtn.disabled = true;
+    if (laterBtn) laterBtn.disabled = true;
+    try {
+      for (const name of PERM_ITEMS) {
+        // 通知已在點擊（使用者手勢）當下同步請求，這裡僅等待結果
+        if (name === "notifications") {
+          if (notifPromise) {
+            let r = "default";
+            try { r = await notifPromise; } catch {}
+            setPermItemState(panel, name, r === "granted" ? "granted" : r === "denied" ? "denied" : "prompt");
+          } else if ("Notification" in window && Notification.permission !== "default") {
+            setPermItemState(panel, name, Notification.permission);
+          }
+          continue;
+        }
+        const cur = await queryPermState(name);
+        if (cur === "granted" || cur === "denied") { setPermItemState(panel, name, cur); continue; }
+        if (allowBtn) allowBtn.textContent = `正在請求「${permLabel(name)}」…`;
+        const res = await requestOnePermission(name);
+        setPermItemState(panel, name, res);
+      }
+    } finally {
+      markPermGuideDone();
+      if (allowBtn) { allowBtn.textContent = "完成"; allowBtn.disabled = false; }
+      if (laterBtn) laterBtn.disabled = false;
+      setTimeout(() => { panel.hidden = true; }, 900);
+    }
+  }
+
+  function initPermissionGuide() {
+    if (!isTouchMobile()) return;
+    if (permGuideDone()) return;
+    if (!(window.isSecureContext || isLocalhost())) return;
+
+    const panel = ensurePermPanel();
+    if (!panel) return;
+
+    // 已授權／已拒絕者先行標示
+    PERM_ITEMS.forEach(async (name) => {
+      if (name === "notifications") {
+        if ("Notification" in window && Notification.permission !== "default") {
+          setPermItemState(panel, name, Notification.permission);
+        }
+        return;
+      }
+      const st = await queryPermState(name);
+      if (st === "granted" || st === "denied") setPermItemState(panel, name, st);
+    });
+
+    panel.addEventListener("click", (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest("[data-perm-action]") : null;
+      if (!btn) return;
+      const action = btn.getAttribute("data-perm-action");
+      if (action === "allow") {
+        // 通知需在使用者手勢有效時同步請求，故在此立即觸發
+        let notifPromise = null;
+        try {
+          if ("Notification" in window && Notification.permission === "default") {
+            notifPromise = Notification.requestPermission();
+          }
+        } catch {}
+        runPermissionRequests(panel, notifPromise);
+        return;
+      }
+      markPermGuideDone();
+      panel.hidden = true;
+    });
+
+    // 標記為已引導：僅在首次進入顯示一次
+    markPermGuideDone();
+    panel.hidden = false;
+  }
+
   window.addEventListener("load", () => {
     updateForcePortrait();
     updateOrientationLock();
     initProfileModal();
     window.nwConfirm = confirmDialog;
+    initPermissionGuide();
 
     // 为 iOS 设备显示安装提示
     showIOSInstallPrompt();

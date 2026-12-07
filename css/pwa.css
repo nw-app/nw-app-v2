@@ -1911,3 +1911,76 @@ html.force-portrait-rotate .pwa-install {
     padding: 8px 8px;
   }
 }
+
+/* ===== 平板／手機 PWA 權限引導面板 ===== */
+.pwa-perm[hidden] { display: none; }
+.pwa-perm {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(17, 24, 39, 0.14);
+  border-radius: 18px;
+  box-shadow: 0 18px 60px rgba(17, 24, 39, 0.28);
+  backdrop-filter: blur(10px);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  max-width: 520px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+.pwa-perm-hd { display: flex; gap: 10px; align-items: center; }
+.pwa-perm-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(211, 47, 47, 0.1);
+  color: #d32f2f;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+.pwa-perm-meta { min-width: 0; }
+.pwa-perm-title { font-weight: 900; letter-spacing: 0.2px; color: #1f2937; }
+.pwa-perm-sub {
+  font-size: calc(12px * var(--fs, 1));
+  color: rgba(31, 41, 55, 0.7);
+  line-height: 1.5;
+}
+.pwa-perm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pwa-perm-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: calc(13px * var(--fs, 1));
+  color: #1f2937;
+}
+.pwa-perm-list .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  flex: 0 0 auto;
+}
+.pwa-perm-list li[data-state="granted"] .dot { background: #22c55e; }
+.pwa-perm-list li[data-state="denied"] .dot { background: #ef4444; }
+.pwa-perm-ft { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.pwa-perm .btn {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(17, 24, 39, 0.12);
+  background: #fff;
+  color: rgba(31, 41, 55, 0.92);
+  cursor: pointer;
+  font-family: inherit;
+}
+.pwa-perm .btn-primary {
+  background: #d32f2f;
+  color: #fff;
+  border-color: transparent;
+}
+.pwa-perm .btn:disabled { opacity: 0.6; cursor: default; }
