@@ -121,12 +121,19 @@
               '<div class="stream-help">請於 Tapo App → 進階設定 → 相機帳號 建立專用帳密。辨識車牌建議使用 <b>stream1</b>（高畫質）。</div>' +
             '</div>' +
             '<div class="lpr-pane hidden" data-role="camStep3">' +
-              '<div class="field-grid"><div><label for="lprWzHost">go2rtc 主機位址</label><input data-role="wzHost" type="text" autocomplete="off" placeholder="例如 192.168.1.10:1984" /></div></div>' +
-              '<div class="stream-help">瀏覽器無法直讀 RTSP，需以 <b>go2rtc</b> 轉為 HLS。填入執行 go2rtc 的主機（含連接埠，預設 <code>:1984</code>），例如 <code>192.168.1.10:1984</code>。</div>' +
+              '<div class="field-grid two">' +
+                '<div><label for="lprWzHost">go2rtc 主機位址</label><input data-role="wzHost" type="text" autocomplete="off" placeholder="例如 192.168.1.10:1984" /></div>' +
+                '<div><label for="lprWzSrc">go2rtc 串流名稱</label><input data-role="wzSrc" type="text" autocomplete="off" value="tapo_c230" placeholder="tapo_c230" /></div>' +
+              '</div>' +
+              '<div class="stream-help">瀏覽器無法直讀 RTSP，需以 <b>go2rtc</b> 轉為 HLS。主機填執行 go2rtc 的位址（含連接埠，預設 <code>:1984</code>）；<b>串流名稱</b>必須與 <code>go2rtc.yaml</code> 內 <code>streams:</code> 的鍵名一致（HLS 網址的 <code>src</code> 會用它）。</div>' +
               '<div class="lane-toolbar" style="margin-top:8px;">' +
                 '<button class="cam-btn cam-btn-secondary" type="button" data-role="wzDetectIp" style="min-height:40px;padding:0 14px;">' +
                   '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>' +
                   '<span>偵測本機 IP 並填入</span>' +
+                '</button>' +
+                '<button class="cam-btn cam-btn-secondary" type="button" data-role="wzTest" style="min-height:40px;padding:0 14px;">' +
+                  '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>' +
+                  '<span>測試連線</span>' +
                 '</button>' +
                 '<button class="cam-btn cam-btn-ghost" type="button" data-role="wzCopyStart" style="min-height:40px;padding:0 14px;">' +
                   '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>' +
@@ -344,7 +351,7 @@
     "camStep1", "camStep2", "camStep3", "camStep4",
     "wzName", "wzIp", "wzPort", "wzUser", "wzPass", "wzStream", "wzHost",
     "wzRtsp", "wzHls", "wzCopyRtsp", "wzCopyHls", "wzApply", "wzHint",
-    "wzDetectIp", "wzCopyStart",
+    "wzDetectIp", "wzCopyStart", "wzTest", "wzSrc",
     "wzCancel", "wzPrev", "wzNext", "wzFinish",
     "btnToggle", "btnToggleLabel", "btnFacing", "btnCapture", "btnAuto", "btnAutoLabel",
     "typeCar", "typeMoto", "progress",
@@ -534,13 +541,17 @@
       if (!v || !v.host) return "";
       return String(v.host).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
     }
+    function streamName(v) {
+      var n = v && v.src ? String(v.src).trim() : "";
+      return n || "tapo_c230";
+    }
     function buildHls(v) {
       var host = normHost(v);
-      return host ? ("http://" + host + "/api/stream.m3u8?src=tapo_c230") : "";
+      return host ? ("http://" + host + "/api/stream.m3u8?src=" + encodeURIComponent(streamName(v))) : "";
     }
     function buildSnap(v) {
       var host = normHost(v);
-      return host ? ("http://" + host + "/api/frame.jpeg?src=tapo_c230") : "";
+      return host ? ("http://" + host + "/api/frame.jpeg?src=" + encodeURIComponent(streamName(v))) : "";
     }
 
     function wizVals() {
@@ -552,6 +563,7 @@
         pass: els.wzPass ? String(els.wzPass.value || "") : "",
         stream: els.wzStream ? String(els.wzStream.value || "stream1") : "stream1",
         host: els.wzHost ? String(els.wzHost.value || "").trim() : "",
+        src: els.wzSrc ? String(els.wzSrc.value || "").trim() : "",
       };
     }
     function wizHint(msg) { if (els.wzHint) els.wzHint.textContent = String(msg || ""); }
@@ -596,6 +608,7 @@
       if (els.wzPass) els.wzPass.value = cam.pass || "";
       if (els.wzStream) els.wzStream.value = cam.stream || "stream1";
       if (els.wzHost) els.wzHost.value = cam.host || "";
+      if (els.wzSrc) els.wzSrc.value = cam.src || "tapo_c230";
       if (els.wzApply) els.wzApply.checked = false;
       wizState.step = 1;
       wizRefresh();
@@ -625,7 +638,7 @@
       if (!v.user) { wizState.step = 2; renderWizard(); wizHint("請輸入相機帳號。"); return; }
       var list = loadCams();
       var id = wizState.editId || genCamId();
-      var record = { id: id, name: v.name, ip: v.ip, port: v.port || "554", user: v.user, pass: v.pass, stream: v.stream || "stream1", host: v.host };
+      var record = { id: id, name: v.name, ip: v.ip, port: v.port || "554", user: v.user, pass: v.pass, stream: v.stream || "stream1", host: v.host, src: v.src || "tapo_c230" };
       var found = false;
       for (var i = 0; i < list.length; i++) if (list[i].id === id) { list[i] = record; found = true; }
       if (!found) list.push(record);
@@ -784,10 +797,66 @@
     }
 
     function hlsFailMsg(prefix) {
-      return prefix + "。請依序檢查：①go2rtc 是否已啟動（可直接在瀏覽器開 HLS 網址測試）" +
-        "②主機 IP／:1984 是否正確且同網段 " +
-        "③go2rtc 的 streams 名稱需為 tapo_c230（HLS 網址 src 要對得上）" +
+      return prefix + "。請依序檢查：①go2rtc 是否已啟動（可直接在瀏覽器開 HLS 網址測試，或回步驟 3 按「測試連線」）" +
+        "②go2rtc 主機 IP／:1984 是否正確且同網段 " +
+        "③「go2rtc 串流名稱」需與 go2rtc.yaml 的 streams 鍵名一致（HLS 網址 src 要對得上）" +
         "④go2rtc 需回應 CORS 標頭。";
+    }
+
+    function sourceReady() {
+      onSourceReady();
+      setProgress("HLS 串流已連線。點擊「擷取辨識」或開啟自動辨識。", false);
+      return true;
+    }
+
+    // 以 hls.js（MSE）播放；成功回 true
+    function playViaHls(v) {
+      return new Promise(function (res) {
+        try {
+          if (state.hls) { try { state.hls.destroy(); } catch (_e) {} state.hls = null; }
+          var hls = new window.Hls({ lowLatencyMode: true, liveDurationInfinity: true });
+          state.hls = hls;
+          var done = false;
+          var finish = function (ok) {
+            if (done) return; done = true;
+            if (!ok && state.hls) { try { state.hls.destroy(); } catch (_e2) {} state.hls = null; }
+            res(ok);
+          };
+          hls.on(window.Hls.Events.MANIFEST_PARSED, function () { finish(true); });
+          hls.on(window.Hls.Events.ERROR, function (_evt, data) { if (data && data.fatal) finish(false); });
+          hls.loadSource(state.streamUrl);
+          hls.attachMedia(v);
+          setTimeout(function () { finish(false); }, 8000);
+        } catch (_e3) { res(false); }
+      }).then(function (ok) {
+        if (!ok) return false;
+        return v.play().then(function () { return true; }).catch(function () { return true; });
+      });
+    }
+
+    // 以瀏覽器原生播放 m3u8；withCors 決定是否加 crossorigin 屬性
+    function playViaNative(v, withCors) {
+      return new Promise(function (res) {
+        var done = false;
+        var timer = null;
+        var onMeta = function () { cleanup(); finish(true); };
+        var onErr = function () { cleanup(); finish(false); };
+        var cleanup = function () {
+          if (timer) clearTimeout(timer);
+          v.removeEventListener("loadedmetadata", onMeta);
+          v.removeEventListener("error", onErr);
+        };
+        var finish = function (r) { if (done) return; done = true; res(r); };
+        v.addEventListener("loadedmetadata", onMeta);
+        v.addEventListener("error", onErr);
+        if (withCors) v.setAttribute("crossorigin", "anonymous");
+        else v.removeAttribute("crossorigin");
+        v.src = state.streamUrl;
+        timer = setTimeout(function () { cleanup(); finish(false); }, 8000);
+      }).then(function (ok) {
+        if (!ok) return false;
+        return v.play().then(function () { return true; }).catch(function () { return true; });
+      });
     }
 
     async function startHls() {
@@ -796,43 +865,42 @@
       if (!v) return false;
       try {
         v.classList.remove("hidden");
-        v.setAttribute("crossorigin", "anonymous");
         v.muted = true;
-        if (v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl")) {
-          v.src = state.streamUrl;
-          var okNative = await new Promise(function (res) {
-            var done = false;
-            var finish = function (r) { if (done) return; done = true; res(r); };
-            v.addEventListener("loadedmetadata", function () { finish(true); }, { once: true });
-            v.addEventListener("error", function () { finish(false); }, { once: true });
-            setTimeout(function () { finish(false); }, 6000);
-          });
-          if (!okNative) { setProgress(hlsFailMsg("原生 HLS 無法載入"), true); return false; }
-          try { await v.play(); } catch (_e) {}
-        } else {
-          await new Promise(function (res, rej) { loadHlsScript(function (err) { err ? rej(err) : res(); }); });
-          if (!window.Hls || !window.Hls.isSupported()) {
-            setProgress("此瀏覽器不支援 HLS 播放，請改用其他來源類型。", true);
-            return false;
-          }
-          if (state.hls) { try { state.hls.destroy(); } catch (_e) {} }
-          var hls = new window.Hls({ lowLatencyMode: true, liveDurationInfinity: true });
-          state.hls = hls;
-          var parsed = await new Promise(function (res) {
-            var done = false;
-            var finish = function (r) { if (done) return; done = true; res(r); };
-            hls.on(window.Hls.Events.MANIFEST_PARSED, function () { finish(true); });
-            hls.on(window.Hls.Events.ERROR, function (_evt, data) { if (data && data.fatal) finish(false); });
-            hls.loadSource(state.streamUrl);
-            hls.attachMedia(v);
-            setTimeout(function () { finish(false); }, 6000);
-          });
-          if (!parsed) { setProgress(hlsFailMsg("hls.js 無法載入串流"), true); return false; }
-          try { await v.play(); } catch (_e) {}
+
+        // 先嘗試載入 hls.js（離線或 CDN 失敗也不阻塞，會退回原生）
+        await new Promise(function (res) { loadHlsScript(function () { res(); }); });
+        var canMse = !!(window.Hls && window.Hls.isSupported());
+        var ua = String(navigator.userAgent || "");
+        var isSafari = /safari/i.test(ua) && !/chrome|chromium|crios|edg|android/i.test(ua);
+        var canNative = !!(v.canPlayType && v.canPlayType("application/vnd.apple.mpegurl"));
+
+        // 1) 非 Safari 且有 MSE → 優先 hls.js（最可靠，且畫布不會被污染）
+        if (canMse && !isSafari) {
+          if (await playViaHls(v)) return sourceReady();
+          if (canNative && await playViaNative(v, true)) return sourceReady();
+          setProgress(hlsFailMsg("hls.js 無法載入串流"), true);
+          return false;
         }
-        onSourceReady();
-        setProgress("HLS 串流已連線。點擊「擷取辨識」或開啟自動辨識。", false);
-        return true;
+
+        // 2) Safari / iOS → 原生優先；失敗再去掉 CORS 屬性重試，最後退回 hls.js
+        if (canNative) {
+          if (await playViaNative(v, true)) return sourceReady();
+          // 去掉 crossorigin 再試（可播放但畫布可能被污染，導致擷取辨識失敗）
+          if (await playViaNative(v, false)) return sourceReady();
+          if (canMse && await playViaHls(v)) return sourceReady();
+          setProgress(hlsFailMsg("原生 HLS 無法載入"), true);
+          return false;
+        }
+
+        // 3) 只有 MSE
+        if (canMse) {
+          if (await playViaHls(v)) return sourceReady();
+          setProgress(hlsFailMsg("hls.js 無法載入串流"), true);
+          return false;
+        }
+
+        setProgress("此瀏覽器不支援 HLS 播放，請改用其他來源類型（例如 JPEG 快照）。", true);
+        return false;
       } catch (err) {
         setProgress("HLS 播放失敗：" + (err && err.message ? err.message : "未知錯誤") + "（" +
           "請確認網址可連線且回應 CORS 標頭）", true);
@@ -1480,7 +1548,24 @@
       if (els.wzCopyStart) els.wzCopyStart.addEventListener("click", function () {
         copyText(GO2RTC_STEPS, function () { wizHint("已複製 go2rtc 啟動步驟，可貼到記事本／PowerShell。"); });
       });
-      var fields = [els.wzName, els.wzIp, els.wzPort, els.wzUser, els.wzPass, els.wzStream, els.wzHost];
+      if (els.wzTest) els.wzTest.addEventListener("click", function () {
+        var url = buildHls(wizVals());
+        if (!url) { wizHint("請先填入 go2rtc 主機位址。"); return; }
+        wizHint("測試中：" + url);
+        var ac = (typeof AbortController !== "undefined") ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ac) ac.abort(); }, 6000);
+        fetch(url, { method: "GET", mode: "cors", cache: "no-store", signal: ac ? ac.signal : undefined })
+          .then(function (r) {
+            clearTimeout(timer);
+            if (r.ok) wizHint("連線成功（HTTP " + r.status + "）：go2rtc 正常。請按「下一步」完成後套用。");
+            else wizHint("連線失敗（HTTP " + r.status + "）：請確認「串流名稱」與 go2rtc.yaml 的 streams 鍵名一致。");
+          })
+          .catch(function () {
+            clearTimeout(timer);
+            wizHint("無法連線：" + url + "。請確認 go2rtc 已啟動、主機 IP／埠正確且同網段（若被 CORS 擋也會顯示此訊息）。");
+          });
+      });
+      var fields = [els.wzName, els.wzIp, els.wzPort, els.wzUser, els.wzPass, els.wzStream, els.wzHost, els.wzSrc];
       for (var i = 0; i < fields.length; i++) {
         var f = fields[i];
         if (!f) continue;
