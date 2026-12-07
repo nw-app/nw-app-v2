@@ -444,6 +444,7 @@
       eventFilter: "all",
       stream: null,
       hls: null,
+      hlsErr: "",
       snapTimer: null,
       facing: "environment",
       cameraOn: false,
@@ -708,6 +709,17 @@
       } catch (_e) { finish(""); }
     }
 
+    // 單次連線探測；mode 可為 "cors"（可讀取狀態）或 "no-cors"（判斷主機是否可達）
+    function probeUrl(url, mode) {
+      return new Promise(function (resolve) {
+        var ac = (typeof AbortController !== "undefined") ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ac) ac.abort(); }, 6000);
+        fetch(url, { method: "GET", mode: mode, cache: "no-store", signal: ac ? ac.signal : undefined })
+          .then(function (r) { clearTimeout(timer); resolve({ ok: true, status: r.status, type: r.type }); })
+          .catch(function (e) { clearTimeout(timer); resolve({ ok: false, name: (e && e.name) || "", message: (e && e.message) || "" }); });
+      });
+    }
+
     function renderCamList() {
       if (!els.camList) return;
       var cams = loadCams();
@@ -803,31 +815,80 @@
         "④go2rtc 需回應 CORS 標頭。";
     }
 
+    // 由 go2rtc HLS 網址推導出對應的 JPEG 快照網址（非 go2rtc 網址則回空字串）
+    function go2rtcSnapUrl(url) {
+      var u = String(url || "");
+      if (u.indexOf("/api/stream.m3u8") < 0) return "";
+      return u.replace("/api/stream.m3u8", "/api/frame.jpeg");
+    }
+
+    // HLS 播放失敗後的處理：go2rtc 網址自動退回 JPEG 快照，確保一定看得到畫面
+    function afterHlsFail(label) {
+      var snap = go2rtcSnapUrl(state.streamUrl);
+      if (snap) {
+        setStreamConfig({ streamType: "snapshot", streamUrl: snap }, true);
+        startSnapshot();
+        setProgress("HLS 無法播放，已自動改用 JPEG 快照模式顯示畫面" +
+          (state.hlsErr ? ("（錯誤：" + state.hlsErr + "）") : "") + "。", false);
+        return true;
+      }
+      setProgress(hlsFailMsg(label) + (state.hlsErr ? ("（錯誤：" + state.hlsErr + "）") : ""), true);
+      return false;
+    }
+
     function sourceReady() {
       onSourceReady();
       setProgress("HLS 串流已連線。點擊「擷取辨識」或開啟自動辨識。", false);
       return true;
     }
 
-    // 以 hls.js（MSE）播放；成功回 true
+    // 以 hls.js（MSE）播放；成功＝實際解出畫面才算連線成功
+    // 註：go2rtc 的 HLS 為 0.5 秒短切片、清單常只有 2 段，
+    //     故關閉 lowLatencyMode 並把 liveSyncDurationCount 設為 1，避免 hls.js 一直等待而不出畫面。
     function playViaHls(v) {
       return new Promise(function (res) {
         try {
           if (state.hls) { try { state.hls.destroy(); } catch (_e) {} state.hls = null; }
-          var hls = new window.Hls({ lowLatencyMode: true, liveDurationInfinity: true });
+          var Hls = window.Hls;
+          var hls = new Hls({
+            lowLatencyMode: false,
+            liveDurationInfinity: true,
+            liveSyncDurationCount: 1,
+            liveMaxLatencyDurationCount: 4,
+            maxBufferLength: 4,
+            maxMaxBufferLength: 10,
+            backBufferLength: 0,
+            manifestLoadingTimeOut: 10000,
+            manifestLoadingMaxRetry: 3,
+            levelLoadingTimeOut: 10000,
+            fragLoadingTimeOut: 20000,
+            fragLoadingMaxRetry: 6,
+          });
           state.hls = hls;
+          state.hlsErr = "";
           var done = false;
+          var poll = null;
           var finish = function (ok) {
             if (done) return; done = true;
+            if (poll) clearInterval(poll);
             if (!ok && state.hls) { try { state.hls.destroy(); } catch (_e2) {} state.hls = null; }
             res(ok);
           };
-          hls.on(window.Hls.Events.MANIFEST_PARSED, function () { finish(true); });
-          hls.on(window.Hls.Events.ERROR, function (_evt, data) { if (data && data.fatal) finish(false); });
+          // 真正成功＝已解出畫面（有影像尺寸）
+          poll = setInterval(function () {
+            if (v.videoWidth > 0 && v.readyState >= 2) finish(true);
+          }, 250);
+          hls.on(Hls.Events.ERROR, function (_evt, data) {
+            if (data && data.fatal) {
+              state.hlsErr = String(data.details || data.type || "unknown");
+              finish(false);
+            }
+          });
           hls.loadSource(state.streamUrl);
           hls.attachMedia(v);
-          setTimeout(function () { finish(false); }, 8000);
-        } catch (_e3) { res(false); }
+          setTimeout(function () { try { v.play().catch(function () {}); } catch (_e3) {} }, 300);
+          setTimeout(function () { finish(false); }, 15000);
+        } catch (_e4) { res(false); }
       }).then(function (ok) {
         if (!ok) return false;
         return v.play().then(function () { return true; }).catch(function () { return true; });
@@ -878,8 +939,7 @@
         if (canMse && !isSafari) {
           if (await playViaHls(v)) return sourceReady();
           if (canNative && await playViaNative(v, true)) return sourceReady();
-          setProgress(hlsFailMsg("hls.js 無法載入串流"), true);
-          return false;
+          return afterHlsFail("hls.js 無法播放串流");
         }
 
         // 2) Safari / iOS → 原生優先；失敗再去掉 CORS 屬性重試，最後退回 hls.js
@@ -888,15 +948,13 @@
           // 去掉 crossorigin 再試（可播放但畫布可能被污染，導致擷取辨識失敗）
           if (await playViaNative(v, false)) return sourceReady();
           if (canMse && await playViaHls(v)) return sourceReady();
-          setProgress(hlsFailMsg("原生 HLS 無法載入"), true);
-          return false;
+          return afterHlsFail("原生 HLS 無法播放");
         }
 
         // 3) 只有 MSE
         if (canMse) {
           if (await playViaHls(v)) return sourceReady();
-          setProgress(hlsFailMsg("hls.js 無法載入串流"), true);
-          return false;
+          return afterHlsFail("hls.js 無法播放串流");
         }
 
         setProgress("此瀏覽器不支援 HLS 播放，請改用其他來源類型（例如 JPEG 快照）。", true);
@@ -1549,21 +1607,26 @@
         copyText(GO2RTC_STEPS, function () { wizHint("已複製 go2rtc 啟動步驟，可貼到記事本／PowerShell。"); });
       });
       if (els.wzTest) els.wzTest.addEventListener("click", function () {
-        var url = buildHls(wizVals());
+        var v = wizVals();
+        var url = buildHls(v);
         if (!url) { wizHint("請先填入 go2rtc 主機位址。"); return; }
+        var host = normHost(v);
         wizHint("測試中：" + url);
-        var ac = (typeof AbortController !== "undefined") ? new AbortController() : null;
-        var timer = setTimeout(function () { if (ac) ac.abort(); }, 6000);
-        fetch(url, { method: "GET", mode: "cors", cache: "no-store", signal: ac ? ac.signal : undefined })
-          .then(function (r) {
-            clearTimeout(timer);
-            if (r.ok) wizHint("連線成功（HTTP " + r.status + "）：go2rtc 正常。請按「下一步」完成後套用。");
-            else wizHint("連線失敗（HTTP " + r.status + "）：請確認「串流名稱」與 go2rtc.yaml 的 streams 鍵名一致。");
-          })
-          .catch(function () {
-            clearTimeout(timer);
-            wizHint("無法連線：" + url + "。請確認 go2rtc 已啟動、主機 IP／埠正確且同網段（若被 CORS 擋也會顯示此訊息）。");
+        probeUrl(url, "cors").then(function (r) {
+          if (r.ok) {
+            if (r.status >= 200 && r.status < 400) wizHint("連線成功（HTTP " + r.status + "）：go2rtc 正常。請按「下一步」完成後套用。");
+            else wizHint("go2rtc 有回應，但狀態為 HTTP " + r.status + "：請確認「go2rtc 串流名稱」與 go2rtc.yaml 的 streams 鍵名一致（或 yaml 內的 RTSP 來源可連線）。");
+            return;
+          }
+          // CORS 或網路失敗 → 改用 no-cors 判斷主機是否可達
+          probeUrl(url, "no-cors").then(function (r2) {
+            if (r2.ok) {
+              wizHint("主機可連線，但回應被 CORS 阻擋。go2rtc 內建會送出 Access-Control-Allow-Origin，若你經過反向代理或改埠轉發，請補上該標頭。");
+            } else {
+              wizHint("無法連線到 " + host + "。請①在瀏覽器新分頁開 http://" + host + "/ 看是否出現 go2rtc 頁面（連不上＝go2rtc 未啟動或 IP／防火牆問題）②確認瀏覽裝置與 go2rtc 在同網段。");
+            }
           });
+        });
       });
       var fields = [els.wzName, els.wzIp, els.wzPort, els.wzUser, els.wzPass, els.wzStream, els.wzHost, els.wzSrc];
       for (var i = 0; i < fields.length; i++) {

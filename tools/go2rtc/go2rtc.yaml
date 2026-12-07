@@ -13,7 +13,7 @@
 
 streams:
   # stream1 = 高畫質、stream2 = 低畫質；辨識車牌建議用 stream1。
-  tapo_c230: rtsp://攝影機帳號:攝影機密碼@192.168.1.50:554/stream1
+  tapo_c230: rtsp://nw-a001-001:aa760761@192.168.0.61:554/stream1
 
 # HTTP API：提供 HLS（.m3u8）與 JPEG 快照端點，瀏覽器才讀得到畫面。
 api:

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nwapp-v922";
+const CACHE_VERSION = "nwapp-v924";
 const IS_LOCALHOST = ["localhost", "127.0.0.1"].includes(String(self.location && self.location.hostname || "").trim().toLowerCase());
 const PRECACHE = Array.from(new Set([
   "./",
@@ -12,7 +12,7 @@ const PRECACHE = Array.from(new Set([
   "./photo/xibei-baby.png",
   "./parking.html?v=8",
   "./parking-view.html?v=12",
-  "./lane-recognize.html?v=8",
+  "./lane-recognize.html?v=9",
   "./facility.html?v=8",
   "./parcel.html?v=8",
   "./vote-member.html?v=2",
@@ -66,7 +66,7 @@ const PRECACHE = Array.from(new Set([
   "./js/parking.js?v=32",
   "./js/parking-view.js?v=12",
   "./js/lpr-core.js?v=1",
-  "./js/lane-recognize.js?v=6",
+  "./js/lane-recognize.js?v=8",
   "./js/facility.js?v=9",
   "./js/parcel.js?v=20",
   "./js/vote-member.js?v=2",

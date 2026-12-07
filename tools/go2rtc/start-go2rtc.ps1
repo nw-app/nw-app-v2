@@ -18,9 +18,17 @@ if (-not (Test-Path -LiteralPath $config)) {
   exit 1
 }
 
-$exe = Join-Path $root "go2rtc.exe"
-if (-not (Test-Path -LiteralPath $exe)) {
-  Write-Host "[資訊] 找不到 go2rtc.exe，正在下載最新版本..." -ForegroundColor Yellow
+function Resolve-Go2rtcExe {
+  $p = Join-Path $root "go2rtc.exe"
+  if (Test-Path -LiteralPath $p) { return $p }
+  $found = Get-ChildItem -LiteralPath $root -Filter "go2rtc*.exe" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($found) { return $found.FullName }
+  return $null
+}
+
+$exe = Resolve-Go2rtcExe
+if (-not $exe) {
+  Write-Host "[資訊] 找不到 go2rtc 執行檔，正在下載最新版本..." -ForegroundColor Yellow
   $url = "https://github.com/AlexxIT/go2rtc/releases/latest/download/go2rtc_win64.zip"
   $zip = Join-Path $root "go2rtc_win64.zip"
   try {
@@ -32,11 +40,12 @@ if (-not (Test-Path -LiteralPath $exe)) {
     Write-Host ("請改為手動下載：" + $url) -ForegroundColor Red
     exit 1
   }
-  if (-not (Test-Path -LiteralPath $exe)) {
-    Write-Host "[錯誤] 解壓縮後仍找不到 go2rtc.exe。" -ForegroundColor Red
+  $exe = Resolve-Go2rtcExe
+  if (-not $exe) {
+    Write-Host "[錯誤] 解壓縮後仍找不到 go2rtc 執行檔。" -ForegroundColor Red
     exit 1
   }
-  Write-Host "[完成] go2rtc.exe 已就緒。" -ForegroundColor Green
+  Write-Host "[完成] go2rtc 已就緒。" -ForegroundColor Green
   Write-Host ""
 }
 
@@ -44,7 +53,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
 $ip = ""
 try {
   $ip = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop |
-    Where-Object { $_.IPAddress -notlike "127.*" -and $_.PrefixOrigin -ne "WellKnown" } |
+    Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" -and $_.PrefixOrigin -ne "WellKnown" } |
     Select-Object -First 1 -ExpandProperty IPAddress)
 } catch {}
 if (-not $ip) { $ip = "本機IP" }
