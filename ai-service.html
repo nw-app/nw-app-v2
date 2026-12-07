@@ -1243,7 +1243,17 @@
     var msg=T("voice.missing","此裝置未安裝「{lang}」語音，發音可能不標準。請至系統設定 → 文字轉語音（TTS）下載安裝「{lang}」語音資料。").replace(/\{lang\}/g, nm);
     try{ if(msgsEl) addNote(msg); }catch(e){}
   }
-  var lastSpokenNorm="";
+  /* 近期 AI 朗讀內容（供回音比對）：避免系統把自己的朗讀聲誤收為使用者語音 */
+  var spokenEcho=[];            // [{n:正規化文字, t:時間}]
+  var ECHO_WINDOW_MS=15000;     // 回音比對時間窗（毫秒）
+  function pushSpokenEcho(t){
+    var n=String(t||"").replace(/[\s，,。、！!？?；;：:]/g,"");
+    if(!n) return;
+    var now=Date.now();
+    spokenEcho.push({n:n, t:now});
+    while(spokenEcho.length && now-spokenEcho[0].t>ECHO_WINDOW_MS) spokenEcho.shift();   // 淘汰過期項目
+    if(spokenEcho.length>20) spokenEcho.splice(0, spokenEcho.length-20);
+  }
   function stopSpeaking(){ try{ if(window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){} }
   /* 暫停／接續朗讀：說「暫停／等等」暫停，說「繼續／繼續說／繼續播放」接續未播完的內容 */
   function pauseSpeaking(){ try{ var s=window.speechSynthesis; if(s && s.speaking && !s.paused) s.pause(); }catch(e){} }
@@ -1262,10 +1272,27 @@
     var n=String(s||"").replace(/[\s，,。、！!？?；;：:]/g,"");
     return n.length>0 && n.length<=6 && RESUME_CMD.test(n);
   }
+  /* 計算 a 的字元有多少比例出現在 b 中（用於容忍辨識誤差的回音比對） */
+  function charOverlapRatio(a, b){
+    if(!a) return 1;
+    if(!b) return 0;
+    var set={}, i, hit=0;
+    for(i=0;i<b.length;i++) set[b.charAt(i)]=1;
+    for(i=0;i<a.length;i++){ var c=a.charAt(i); if(set[c]){ hit++; set[c]=0; } }
+    return hit/a.length;
+  }
   function looksLikeEcho(s){
     var n=String(s||"").replace(/[\s，,。、！!？?；;：:]/g,"");
     if(!n) return true;
-    return lastSpokenNorm.indexOf(n)>=0;   // 辨識文字為 AI 朗讀內容的一部分 → 視為自身語音回音，忽略
+    var speaking=aiSpeaking();                                      // 朗讀進行中：不設時間窗，避免長句後段漏判
+    var now=Date.now();
+    for(var i=spokenEcho.length-1;i>=0;i--){                        // 與朗讀內容比對 → 視為自身語音回音
+      var e=spokenEcho[i];
+      if(!speaking && now-e.t>ECHO_WINDOW_MS) continue;             // 非朗讀中：僅比對近期殘響，避免誤擋使用者語音
+      if(e.n.indexOf(n)>=0) return true;                            // 完整包含於朗讀內容
+      if(n.length>=3 && charOverlapRatio(n, e.n)>=0.8) return true; // 高度重疊（至少 3 字才比對，避免短詞誤判）
+    }
+    return false;
   }
   function speak(text){
     if(chatSilent) return;   // 喚醒畫面 AI 對話方塊階段：暫不播放任何語音提示音
@@ -1273,7 +1300,7 @@
     try{
       var synth = window.speechSynthesis;
       var t = String(text||"").replace(/<[^>]+>/g," ").replace(/・/g,"，").replace(/\{comm\}|\{unit\}/g,"");
-      lastSpokenNorm = t.replace(/[\s，,。、！!？?；;：:]/g,"");
+      pushSpokenEcho(t);          // 記錄朗讀內容，供麥克風回音比對
       var tag = langTag();
       warnVoiceMissing(tag);      // 裝置未安裝該語言語音時提示安裝
       var voice = pickVoice(tag);
@@ -1285,6 +1312,7 @@
         u.rate = (tag==="zh-TW") ? 0.96 : 0.98;
         u.pitch = 1.06;
         u.volume = (typeof voiceVol === "number") ? voiceVol : 1;
+        u.onend = function(){ pushSpokenEcho(t); };   // 朗讀結束時刷新時間戳，涵蓋結束後的殘響
         synth.speak(u);
       };
       // Chrome 在 cancel() 後立即 speak() 會重複開頭字，故先取消並稍作延遲再朗讀
@@ -2477,13 +2505,15 @@
           resetIdleTimer();
           return;
         }
-        if(interim){ inputEl.value=interim; growChatInput(); }
+        if(interim){ if(!looksLikeEcho(interim)){ inputEl.value=interim; growChatInput(); } }   // 近期自身語音殘響：不顯示
         if(fin){
           var v=fin.trim();
-          if(v && (isPauseCmd(v)||isResumeCmd(v))){ inputEl.value=""; growChatInput(); resetIdleTimer(); return; }   // 無朗讀時的暫停／續播指令：忽略，不當訊息送出
-          if(v && runChatVoiceCommand(v)){ inputEl.value=""; growChatInput(); resetIdleTimer(); return; }   // 指令：不當訊息送出
+          if(!v){ resetIdleTimer(); return; }
+          if(looksLikeEcho(v)){ inputEl.value=""; growChatInput(); resetIdleTimer(); return; }   // 近期 AI 自身語音的殘響：不當使用者語音
+          if(isPauseCmd(v)||isResumeCmd(v)){ inputEl.value=""; growChatInput(); resetIdleTimer(); return; }   // 無朗讀時的暫停／續播指令：忽略，不當訊息送出
+          if(runChatVoiceCommand(v)){ inputEl.value=""; growChatInput(); resetIdleTimer(); return; }   // 指令：不當訊息送出
           inputEl.value=v; growChatInput();
-          if(v) send();   // 語畢：自動送出
+          send();   // 語畢：自動送出
         }
         resetIdleTimer();
       };

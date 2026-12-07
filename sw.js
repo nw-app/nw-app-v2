@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nwapp-v911";
+const CACHE_VERSION = "nwapp-v912";
 const IS_LOCALHOST = ["localhost", "127.0.0.1"].includes(String(self.location && self.location.hostname || "").trim().toLowerCase());
 const PRECACHE = Array.from(new Set([
   "./",
@@ -81,8 +81,8 @@ const PRECACHE = Array.from(new Set([
   "./js/live-shared.js?v=2",
   "./js/activity-shared.js?v=2",
   "./js/live-meeting.js?v=27",
-  "./js/pwa.js?v=16",
-  "./css/pwa.css?v=5",
+  "./js/pwa.js?v=17",
+  "./css/pwa.css?v=6",
   "./css/pwa.css",
   "./js/firebase-config.js",
   "./js/pdf-viewer-launcher.js?v=3",
