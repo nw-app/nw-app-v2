@@ -1,0 +1,23 @@
+# go2rtc 設定範本 — 車道辨識（TP-Link Tapo C230）
+#
+# 使用步驟：
+#   1. Tapo App：相機設定 → 進階設定 → 相機帳號 → 建立帳號（記下帳號與密碼）。
+#   2. 查出攝影機 IP（Tapo App 裝置資訊，或路由器用戶端清單）。
+#   3. 把下方「攝影機帳號 / 攝影機密碼 / 192.168.1.50」改成你的資料並存檔。
+#   4. 雙擊 start-go2rtc.bat 啟動轉流服務。
+#   5. 於「車道辨識」頁面「影像來源」填入（來源類型選 HLS 或 JPEG 快照）：
+#        HLS：  http://本機IP:1984/api/stream.m3u8?src=tapo_c230
+#        快照：  http://本機IP:1984/api/frame.jpeg?src=tapo_c230
+#
+# 註：tapo_c230 是串流名稱，需與網址中的「?src=tapo_c230」一致。
+
+streams:
+  # stream1 = 高畫質、stream2 = 低畫質；辨識車牌建議用 stream1。
+  tapo_c230: rtsp://攝影機帳號:攝影機密碼@192.168.1.50:554/stream1
+
+# HTTP API：提供 HLS（.m3u8）與 JPEG 快照端點，瀏覽器才讀得到畫面。
+api:
+  listen: ":1984"
+
+log:
+  level: info
