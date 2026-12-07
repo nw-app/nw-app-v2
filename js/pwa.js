@@ -1641,6 +1641,12 @@
     }
   }
 
+  /* 供各頁掃碼功能共用：行動裝置（手機／平板）優先使用前鏡頭，桌機維持後鏡頭。
+     回傳 facingMode 嘗試順序（第一個為優先鏡頭，其餘為後備）。 */
+  window.nwScanFacingOrder = function () {
+    return isTouchMobile() ? ["user", "environment"] : ["environment"];
+  };
+
   function permGuideDone() {
     try { return localStorage.getItem(PERM_GUIDE_KEY) === "1"; } catch { return false; }
   }

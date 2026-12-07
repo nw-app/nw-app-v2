@@ -16,6 +16,22 @@
     });
   } catch {}
 
+  /* 掃碼鏡頭：手機／平板優先前鏡頭（沿用 pwa.js 的行動裝置偵測），優先鏡頭失敗時自動改用另一顆鏡頭 */
+  async function nwStartScannerWithFacing(scanner, options, onScan, onErr) {
+    const order = (typeof window.nwScanFacingOrder === "function") ? window.nwScanFacingOrder() : ["environment"];
+    let lastErr = null;
+    for (let i = 0; i < order.length; i++) {
+      try {
+        await scanner.start({ facingMode: order[i] }, options, onScan, onErr);
+        return;
+      } catch (e) {
+        lastErr = e;
+        try { await scanner.stop(); } catch {}
+      }
+    }
+    throw lastErr || new Error("camera-unavailable");
+  }
+
   const WORK_CATEGORIES = ["總幹事", "秘書", "清潔", "機電", "保全"];
 
   const el = {
@@ -1735,7 +1751,7 @@
       },
       aspectRatio: 1.0,
     };
-    scanner.start({ facingMode: "environment" }, cfg, async (text) => {
+    nwStartScannerWithFacing(scanner, cfg, async (text) => {
       if (!state.scanner) return;
       state.scanner = null;
       try { await scanner.stop(); } catch {}

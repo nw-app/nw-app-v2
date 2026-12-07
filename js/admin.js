@@ -20,6 +20,23 @@
     });
   } catch {}
 
+  /* 掃碼鏡頭：手機／平板優先前鏡頭（沿用 pwa.js 的行動裝置偵測），優先鏡頭失敗時自動改用另一顆鏡頭。
+     用法：await nwStartScannerWithFacing(scanner, 設定, 成功回呼, 錯誤回呼) */
+  async function nwStartScannerWithFacing(scanner, options, onScan, onErr) {
+    const order = (typeof window.nwScanFacingOrder === "function") ? window.nwScanFacingOrder() : ["environment"];
+    let lastErr = null;
+    for (let i = 0; i < order.length; i++) {
+      try {
+        await scanner.start({ facingMode: order[i] }, options, onScan, onErr);
+        return;
+      } catch (e) {
+        lastErr = e;
+        try { await scanner.stop(); } catch {}
+      }
+    }
+    throw lastErr || new Error("camera-unavailable");
+  }
+
   let __nwPushInitDone = false;
   async function initIntercomPush(user) {
     if (__nwPushInitDone) return;
@@ -248,6 +265,7 @@
     { id: "facility", name: "設施預約", desc: "時段控管、名額與審核流程", badge: "熱門", page: "#community/facility" },
     { id: "bulletin", name: "公告系統", desc: "分類公告、置頂、閱讀回覆", badge: "通知", page: "#community/bulletin" },
     { id: "parking", name: "綠色停車", desc: "電動車/節能車位管理與登記", badge: "綠能", page: "#community/parking" },
+    { id: "lane-recognize", name: "車道辨識", desc: "車道即時車牌辨識、白名單比對、放行/拒絕與進出事件紀錄", badge: "安全", page: "#community/lane-recognize" },
     { id: "clean", name: "清潔通報", desc: "環境髒亂、垃圾清理、消毒時程通報", badge: "環境", page: "#community/clean" },
     { id: "activity", name: "社區活動", desc: "活動行事曆、報名、照片與成果分享", badge: "活動", page: "#community/activity" },
     { id: "live-meeting", name: "區大直播", desc: "直播室預約、時段管理與會議記錄", badge: "直播", page: "live-meeting.html" },
@@ -882,6 +900,7 @@
     if (id === "care") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21.2c4.8 0 8.7-3.9 8.7-8.7S16.8 3.8 12 3.8 3.3 7.7 3.3 12.5 7.2 21.2 12 21.2Z" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.6v9.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.1 12.5h9.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
     if (id === "life") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z" stroke="currentColor" stroke-width="1.7"/><path d="M7 12.2a5 5 0 0 1 10 0v2.1l1.2 1.4H5.8L7 14.3v-2.1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10.2 18.2a1.8 1.8 0 0 0 3.6 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M5 19.2h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
     if (id === "parking") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 16.5 7.4 11.8A2.5 2.5 0 0 1 9.8 10h4.4a2.5 2.5 0 0 1 2.4 1.8L18 16.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M6 16.5h12v2a1.5 1.5 0 0 1-1.5 1.5H7.5A1.5 1.5 0 0 1 6 18.5v-2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.2 10.4 9.2 7.8A2 2 0 0 1 11.1 6.5h1.8a2 2 0 0 1 1.9 1.3l1 2.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9 18.2h.01M15 18.2h.01" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+    if (id === "lane-recognize") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 20.5V6.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6 8h11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6 12.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 20.5h17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="17.5" cy="8" r="1.3" stroke="currentColor" stroke-width="1.7"/></svg>`;
     if (id === "clean") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 12h4l3 4H7l3-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7.5 16 6 21.5M9.5 16 8.5 21.5M11.5 16 11 21.5M13.5 16l.5 5.5M15.5 16l1 5.5M17.5 16l2 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
     if (id === "activity") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21.2a9.2 9.2 0 1 0 0-18.4 9.2 9.2 0 0 0 0 18.4Z" stroke="currentColor" stroke-width="1.7"/><path d="M10 8.5v7l6-3.5-6-3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
     if (id === "settings") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px;"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.4 15a7.3 7.3 0 0 0 .1-1l2-1.3a.8.8 0 0 0 .1-1l-1.9-3.3a.8.8 0 0 0-.6-.4l-2.4-.4a7.8 7.8 0 0 0-.2-1.8l-.4-2.4a.8.8 0 0 0-.7-.6h-3.8a.8.8 0 0 0-.7.6l-.4 2.4c-.1.6-.2 1.2-.2 1.8l-2.4.4a.8.8 0 0 0-.6.4L2.4 11.7a.8.8 0 0 0 .1 1l2 1.3c0 .3 0 .7.1 1l-.4 2.4a.8.8 0 0 0 .7.9h3.8c.6 0 1.2.1 1.8.2l1.9 3.3a.8.8 0 0 0 .6.4.8.8 0 0 0 .7-.1l2-1.3c.3 0 .7 0 1-.1l.4 2.4a.8.8 0 0 0 .7.6h3.8a.8.8 0 0 0 .7-.6l.4-2.4Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -911,6 +930,7 @@
           m.id === "live-meeting" ? "直播" :
           m.id === "digital-signage" ? "看板" :
           m.id === "parking" ? "停車" :
+          m.id === "lane-recognize" ? "車道" :
           m.id === "company-support" ? "支援" :
           m.id === "meter-reading" ? "抄表" :
           m.id === "community-staff" ? "人員" :
@@ -5784,10 +5804,12 @@
         return list;
       };
       const openCameraStream = async () => {
+        // 手機／平板優先前鏡頭，桌機維持後鏡頭
+        const frontFirst = !!(typeof window.nwScanFacingOrder === "function" && window.nwScanFacingOrder()[0] === "user");
         const base = [
-          { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
-          { video: { facingMode: "environment" }, audio: false },
-          { video: { facingMode: "user" }, audio: false },
+          { video: { facingMode: { ideal: frontFirst ? "user" : "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+          { video: { facingMode: frontFirst ? "user" : "environment" }, audio: false },
+          { video: { facingMode: frontFirst ? "environment" : "user" }, audio: false },
           { video: true, audio: false },
         ];
         const deviceFallbacks = await getDeviceStreams();
@@ -8104,8 +8126,8 @@
         return;
       }
       try {
-        await scanner.start(
-          { facingMode: "environment" },
+        await nwStartScannerWithFacing(
+          scanner,
           {
             fps: 30,
             qrbox: (w, h) => {
@@ -8121,37 +8143,11 @@
             if (!t) return;
             stopScanner().finally(() => processToken(t));
           },
-          (errorMessage) => {
-            // 忽略解码错误不显示，但不影响
-          }
+          () => {}
         );
         setStatus("", false);
       } catch (e) {
-        try {
-          // 如果环境摄像头失败，尝试使用任意可用的摄像头
-          await scanner.start(
-            { facingMode: "user" },
-            {
-              fps: 30,
-              qrbox: (w, h) => {
-                const size = Math.min(w, h) * 0.9;
-                return { width: size, height: size };
-              },
-              aspectRatio: 1.0,
-              disableFlip: false,
-              experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-            },
-            (decodedText) => {
-              const t = String(decodedText || "").trim();
-              if (!t) return;
-              stopScanner().finally(() => processToken(t));
-            },
-            () => {}
-          );
-          setStatus("", false);
-        } catch (e2) {
-          setStatus("相機啟動失敗，請確認已允許相機權限。", true);
-        }
+        setStatus("相機啟動失敗，請確認已允許相機權限。", true);
       }
     };
 
@@ -8447,8 +8443,8 @@
         return;
       }
       try {
-        await scanner.start(
-          { facingMode: "environment" },
+        await nwStartScannerWithFacing(
+          scanner,
           {
             fps: 30,
             qrbox: (w, h) => {
@@ -8468,30 +8464,7 @@
         );
         setStatus("", false);
       } catch (e) {
-        try {
-          await scanner.start(
-            { facingMode: "user" },
-            {
-              fps: 30,
-              qrbox: (w, h) => {
-                const size = Math.min(w, h) * 0.9;
-                return { width: size, height: size };
-              },
-              aspectRatio: 1.0,
-              disableFlip: false,
-              experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-            },
-            (decodedText) => {
-              const t = String(decodedText || "").trim();
-              if (!t) return;
-              stopScanner().finally(() => processToken(t));
-            },
-            () => {}
-          );
-          setStatus("", false);
-        } catch (e2) {
-          setStatus("相機啟動失敗，請確認已允許相機權限。", true);
-        }
+        setStatus("相機啟動失敗，請確認已允許相機權限。", true);
       }
     };
 
@@ -11697,8 +11670,8 @@
         return;
       }
       try {
-        await scanner.start(
-          { facingMode: "environment" },
+        await nwStartScannerWithFacing(
+          scanner,
           {
             fps: 20,
             qrbox: (w, h) => {
@@ -14633,18 +14606,17 @@
       };
 
       try {
-        // 請求後置鏡頭並指定高解析度
-        await scanner.start(
-          { facingMode: "environment" }, 
+        // 手機／平板優先前鏡頭，桌機維持後鏡頭，並指定高解析度
+        await nwStartScannerWithFacing(
+          scanner,
           {
             ...config,
             videoConstraints: {
-              facingMode: "environment",
               width: { ideal: 1920 },
               height: { ideal: 1920 },
               aspectRatio: { exact: 1.0 }
             }
-          }, 
+          },
           onScanSuccess
         );
         setStatus("", false);
@@ -23992,8 +23964,8 @@
       setStatus("啟動相機中...", false);
       try {
         scanner = new Html5Qrcode("careCheckinQrReader");
-        await scanner.start(
-          { facingMode: "environment" },
+        await nwStartScannerWithFacing(
+          scanner,
           {
             fps: 20,
             qrbox: (w, h) => {
@@ -31649,6 +31621,75 @@
     }, 500);
   }
 
+  let __laneRecognizeInstance = null;
+  function stopLaneRecognize() {
+    if (__laneRecognizeInstance && typeof __laneRecognizeInstance.destroy === "function") {
+      try { __laneRecognizeInstance.destroy(); } catch {}
+    }
+    __laneRecognizeInstance = null;
+  }
+
+  function renderLaneRecognizeModule() {
+    stopLaneRecognize();
+    const cid = resolveActiveCommunityId();
+    const community = state.communities.find((c) => c && c.id === cid) || null;
+    const communityKey = String((community && (community.username || community.id)) || cid || "").trim();
+    const openHref = `lane-recognize.html?c=${encodeURIComponent(communityKey)}`;
+    const tabs = [
+      { id: "camera", label: "即時辨識" },
+      { id: "events", label: "事件紀錄" },
+      { id: "whitelist", label: "白名單" },
+      { id: "lanes", label: "車道設定" },
+    ];
+    let activeTab = "camera";
+    if (subnavEl) {
+      subnavEl.innerHTML = tabs
+        .map((t, i) => `<button class="btn btn-sm${i === 0 ? " btn-primary" : ""}" type="button" data-lane-recognize-tab="${t.id}">${t.label}</button>`)
+        .join("");
+      subnavEl.querySelectorAll("[data-lane-recognize-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeTab = String(btn.getAttribute("data-lane-recognize-tab") || "").trim();
+          subnavEl.querySelectorAll("[data-lane-recognize-tab]").forEach((b) => {
+            b.classList.toggle("btn-primary", b === btn);
+          });
+          if (__laneRecognizeInstance && typeof __laneRecognizeInstance.switchTab === "function") {
+            __laneRecognizeInstance.switchTab(activeTab);
+          }
+        });
+      });
+    }
+    contentEl.innerHTML = `
+      <section class="card parcel-page">
+        <div class="card-hd">
+          <div class="left">
+            <div class="chip" aria-hidden="true">${iconSvg("lane-recognize")}</div>
+            <div style="min-width:0;">
+              <h2>車道辨識</h2>
+              <p>車道即時車牌辨識、白名單比對、放行／拒絕與進出事件紀錄</p>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <a class="btn btn-sm" target="_blank" rel="noopener noreferrer" href="${openHref}">另開視窗</a>
+            <a class="tag red manual-btn" data-manual="lane-recognize" href="${manualViewerHref("lane-recognize", "車道辨識")}" target="_blank" rel="noopener" title="開啟 車道辨識 操作手冊" aria-label="開啟 車道辨識 操作手冊">手冊</a>
+          </div>
+        </div>
+        <div class="card-bd">
+          <div id="laneRecognizeHost"></div>
+        </div>
+      </section>
+    `;
+    const host = document.getElementById("laneRecognizeHost");
+    if (host && window.NwLaneRecognize && typeof window.NwLaneRecognize.mount === "function") {
+      __laneRecognizeInstance = window.NwLaneRecognize.mount(host, { communityId: cid, db });
+      if (__laneRecognizeInstance && activeTab !== "camera" && typeof __laneRecognizeInstance.switchTab === "function") {
+        __laneRecognizeInstance.switchTab(activeTab);
+      }
+    } else if (host) {
+      host.innerHTML = '<div style="padding:24px;color:#d00;">車道辨識模組尚未載入，請稍後再試。</div>';
+    }
+    updateFooterActiveNav();
+  }
+
   function renderModule(moduleId) {
     clearPageHeader();
     const layoutEl = document.querySelector(".layout");
@@ -31672,6 +31713,7 @@
     if (moduleId !== "duty" && typeof window.__nwDutyCleanup === "function") {
       try { window.__nwDutyCleanup(); } catch {}
     }
+    if (moduleId !== "lane-recognize") stopLaneRecognize();
     const gate = getButtonConfig(moduleId);
     if (gate && gate.enabled === false) {
       toast("此功能未開放（示意）");
@@ -31721,6 +31763,10 @@
     }
     if (moduleId === "parking") {
       renderParkingModule();
+      return;
+    }
+    if (moduleId === "lane-recognize") {
+      renderLaneRecognizeModule();
       return;
     }
     if (moduleId === "activity") {

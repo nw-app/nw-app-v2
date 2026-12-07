@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>車道辨識｜社區系統</title>
+    <link rel="icon" type="image/svg+xml" href="logo.svg?v=4" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#d32f2f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="icon-192.png?v=2" />
+    <link rel="stylesheet" href="css/parcel.css?v=3" />
+    <link rel="stylesheet" href="css/ads-footer.css?v=16" />
+    <link rel="stylesheet" href="css/pwa.css" />
+    <link rel="stylesheet" href="css/lane-recognize.css?v=2" />
+  </head>
+  <body>
+    <div class="parcel-layout" id="pvLayout">
+      <header class="parcel-hd" id="pvHeader">
+        <div class="parcel-hd-content">
+          <div class="parcel-title" id="pvTitle">車道辨識</div>
+        </div>
+      </header>
+
+      <div class="parcel-midtop">
+        <div class="parcel-tabs" id="pvTabs">
+          <button class="tab-btn active" type="button" data-lane-tab="camera">即時辨識</button>
+          <button class="tab-btn" type="button" data-lane-tab="events">事件紀錄</button>
+          <button class="tab-btn" type="button" data-lane-tab="whitelist">白名單</button>
+          <button class="tab-btn" type="button" data-lane-tab="lanes">車道設定</button>
+        </div>
+      </div>
+
+      <main class="parcel-bd">
+        <div id="laneRecognizeHost"></div>
+      </main>
+
+      <footer class="parcel-ft"></footer>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.5/dist/tesseract.min.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script src="js/lpr-core.js?v=1"></script>
+    <script src="js/lane-recognize.js?v=5"></script>
+    <script src="js/ads-footer.js?v=16"></script>
+    <script src="js/pwa.js?v=18"></script>
+    <script>
+      (function () {
+        function boot() {
+          if (!window.NwLaneRecognize) return;
+          var host = document.getElementById("laneRecognizeHost");
+          if (!host) return;
+          var instance = window.NwLaneRecognize.mount(host, {});
+          if (!instance) return;
+          var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-lane-tab]"));
+          tabs.forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              tabs.forEach(function (b) { b.classList.toggle("active", b === btn); });
+              instance.switchTab(String(btn.getAttribute("data-lane-tab") || "camera"));
+            });
+          });
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+        else boot();
+      })();
+    </script>
+  </body>
+</html>
