@@ -117,6 +117,9 @@
       { id: "fees", label: "收費管理" }, { id: "bookings", label: "已預約項目" },
       { id: "history", label: "歷史預約" }, { id: "listings", label: "車位管理" },
     ] },
+    { id: "parking-space", label: "車位管理", desc: "社區所有停車位管理（汽車/機車/自行車），與住戶造冊、財報、綠色停車連通", tabs: [
+      { id: "car", label: "汽車" }, { id: "settings", label: "設定" },
+    ] },
     { id: "clean", label: "清潔通報", desc: "環境髒亂、垃圾清理、消毒時程通報", tabs: [] },
     { id: "activity", label: "社區活動", desc: "活動行事曆、報名、照片與成果分享", tabs: [
       { id: "video", label: "影片" }, { id: "photo", label: "相片" },
@@ -500,6 +503,7 @@
     { id: "facility", name: "設施預約", defaultUrl: "#community/facility" },
     { id: "bulletin", name: "公告系統", defaultUrl: "#community/bulletin" },
     { id: "parking", name: "綠色停車", defaultUrl: "#community/parking" },
+    { id: "parking-space", name: "車位管理", defaultUrl: "#community/parking-space" },
     { id: "meter-reading", name: "抄表紀錄", defaultUrl: "#community/meter-reading" },
   ];
 

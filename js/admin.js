@@ -265,6 +265,7 @@
     { id: "facility", name: "設施預約", desc: "時段控管、名額與審核流程", badge: "熱門", page: "#community/facility" },
     { id: "bulletin", name: "公告系統", desc: "分類公告、置頂、閱讀回覆", badge: "通知", page: "#community/bulletin" },
     { id: "parking", name: "綠色停車", desc: "電動車/節能車位管理與登記", badge: "綠能", page: "#community/parking" },
+    { id: "parking-space", name: "車位管理", desc: "社區所有停車位管理（汽車/機車/自行車），與住戶造冊、財報、綠色停車連通", badge: "車位", page: "#community/parking-space" },
     { id: "lane-recognize", name: "車道辨識", desc: "車道即時車牌辨識、白名單比對、放行/拒絕與進出事件紀錄", badge: "安全", page: "#community/lane-recognize" },
     { id: "clean", name: "清潔通報", desc: "環境髒亂、垃圾清理、消毒時程通報", badge: "環境", page: "#community/clean" },
     { id: "activity", name: "社區活動", desc: "活動行事曆、報名、照片與成果分享", badge: "活動", page: "#community/activity" },
@@ -900,6 +901,7 @@
     if (id === "care") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21.2c4.8 0 8.7-3.9 8.7-8.7S16.8 3.8 12 3.8 3.3 7.7 3.3 12.5 7.2 21.2 12 21.2Z" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.6v9.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.1 12.5h9.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
     if (id === "life") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Z" stroke="currentColor" stroke-width="1.7"/><path d="M7 12.2a5 5 0 0 1 10 0v2.1l1.2 1.4H5.8L7 14.3v-2.1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10.2 18.2a1.8 1.8 0 0 0 3.6 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M5 19.2h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;
     if (id === "parking") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 16.5 7.4 11.8A2.5 2.5 0 0 1 9.8 10h4.4a2.5 2.5 0 0 1 2.4 1.8L18 16.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M6 16.5h12v2a1.5 1.5 0 0 1-1.5 1.5H7.5A1.5 1.5 0 0 1 6 18.5v-2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.2 10.4 9.2 7.8A2 2 0 0 1 11.1 6.5h1.8a2 2 0 0 1 1.9 1.3l1 2.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9 18.2h.01M15 18.2h.01" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+    if (id === "parking-space") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 4.5h11A2 2 0 0 1 19.5 6.5v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 17V7.2h2.9a2.9 2.9 0 0 1 0 5.8H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     if (id === "lane-recognize") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 20.5V6.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6 8h11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6 12.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 20.5h17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="17.5" cy="8" r="1.3" stroke="currentColor" stroke-width="1.7"/></svg>`;
     if (id === "clean") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 12h4l3 4H7l3-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7.5 16 6 21.5M9.5 16 8.5 21.5M11.5 16 11 21.5M13.5 16l.5 5.5M15.5 16l1 5.5M17.5 16l2 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
     if (id === "activity") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21.2a9.2 9.2 0 1 0 0-18.4 9.2 9.2 0 0 0 0 18.4Z" stroke="currentColor" stroke-width="1.7"/><path d="M10 8.5v7l6-3.5-6-3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
@@ -930,6 +932,7 @@
           m.id === "live-meeting" ? "直播" :
           m.id === "digital-signage" ? "看板" :
           m.id === "parking" ? "停車" :
+          m.id === "parking-space" ? "車位" :
           m.id === "lane-recognize" ? "車道" :
           m.id === "company-support" ? "支援" :
           m.id === "meter-reading" ? "抄表" :
@@ -3995,6 +3998,21 @@
               <tbody id="residentParkingTbody80"></tbody>
             </table>
           </div>
+          <div class="table-wrap" style="margin-top:16px;">
+            <div class="status" style="margin-bottom:8px;">車位管理（連通「車位管理」模組，僅供檢視）</div>
+            <table class="units-table" id="residentSpaceLinkTable80">
+              <thead>
+                <tr>
+                  <th style="width: 150px;">車位類別</th>
+                  <th style="width: 160px;">車位編號</th>
+                  <th style="width: 120px;">性質</th>
+                  <th style="width: 120px;">使用人</th>
+                  <th>使用期間</th>
+                </tr>
+              </thead>
+              <tbody id="residentSpaceLinkTbody80"></tbody>
+            </table>
+          </div>
         </div>
         <div class="modal-ft">
           <button class="btn btn-sm" type="button" id="btnAddParkingRow80">新增</button>
@@ -4214,8 +4232,47 @@
       oldDetach();
     };
 
+    const spaceLinkTbody = modal.querySelector("#residentSpaceLinkTbody80");
+    const renderLinkedSpaces = (list) => {
+      if (!spaceLinkTbody) return;
+      if (!list || !list.length) {
+        spaceLinkTbody.innerHTML = `<tr><td colspan="5"><div class="status">此住戶尚無車位管理資料。</div></td></tr>`;
+        return;
+      }
+      spaceLinkTbody.innerHTML = list.map((s) => {
+        const period = [String(s.startDate || ""), String(s.endDate || "")].filter(Boolean).join(" ～ ") || "－";
+        const ut = String(s.userType || "");
+        const userType = ut === "renter" ? "承租人" : (ut === "owner" ? "區權人" : "");
+        return `<tr>
+          <td>${escapeHtml(s.category || "汽車")}</td>
+          <td>${escapeHtml(s.spaceNo || "")}</td>
+          <td>${escapeHtml(s.nature || "")}</td>
+          <td>${escapeHtml(userType)}</td>
+          <td>${escapeHtml(period)}</td>
+        </tr>`;
+      }).join("");
+    };
+    const loadLinkedSpaces = async () => {
+      if (!residentUid) return;
+      try {
+        const col = db.collection("communities").doc(communityId).collection("parkingSpaces");
+        const [byUser, byOwner] = await Promise.all([
+          col.where("userUid", "==", residentUid).limit(200).get(),
+          col.where("ownerUid", "==", residentUid).limit(200).get(),
+        ]);
+        const map = new Map();
+        (byUser && byUser.docs ? byUser.docs : []).forEach((d) => map.set(d.id, d.data() || {}));
+        (byOwner && byOwner.docs ? byOwner.docs : []).forEach((d) => map.set(d.id, d.data() || {}));
+        renderLinkedSpaces(Array.from(map.values()));
+      } catch (e) {
+        if (spaceLinkTbody) {
+          spaceLinkTbody.innerHTML = `<tr><td colspan="5"><div class="status">讀取車位管理資料失敗。</div></td></tr>`;
+        }
+      }
+    };
+
     modal.hidden = false;
-    await load();
+    await Promise.all([load(), loadLinkedSpaces()]);
   }
 
   function ensureResidentControlModal80() {
@@ -21313,6 +21370,7 @@
     stopDashboardClock();
     const layoutEl = document.querySelector(".layout");
     if (layoutEl) layoutEl.classList.remove("visitor-main-lock");
+    if (layoutEl) layoutEl.classList.remove("lane-recognize-main-lock");
     if (subnavEl) subnavEl.innerHTML = "";
     stopVisitorsSubscription();
     contentEl.innerHTML = `
@@ -30862,7 +30920,7 @@
           <div class="left">
             <div class="chip" aria-hidden="true">${iconSvg("parking")}</div>
             <div style="min-width:0;">
-              <h2>車位管理</h2>
+              <h2>綠色停車</h2>
               <p>住戶開放上架車位一覽、預約審核與處理</p>
             </div>
           </div>
@@ -31636,12 +31694,13 @@
     const communityKey = String((community && (community.username || community.id)) || cid || "").trim();
     const openHref = `lane-recognize.html?c=${encodeURIComponent(communityKey)}`;
     const tabs = [
+      { id: "viewer", label: "影像畫面" },
       { id: "camera", label: "即時辨識" },
       { id: "events", label: "事件紀錄" },
       { id: "whitelist", label: "白名單" },
       { id: "lanes", label: "車道設定" },
     ];
-    let activeTab = "camera";
+    let activeTab = "viewer";
     if (subnavEl) {
       subnavEl.innerHTML = tabs
         .map((t, i) => `<button class="btn btn-sm${i === 0 ? " btn-primary" : ""}" type="button" data-lane-recognize-tab="${t.id}">${t.label}</button>`)
@@ -31681,7 +31740,7 @@
     const host = document.getElementById("laneRecognizeHost");
     if (host && window.NwLaneRecognize && typeof window.NwLaneRecognize.mount === "function") {
       __laneRecognizeInstance = window.NwLaneRecognize.mount(host, { communityId: cid, db });
-      if (__laneRecognizeInstance && activeTab !== "camera" && typeof __laneRecognizeInstance.switchTab === "function") {
+      if (__laneRecognizeInstance && activeTab !== "viewer" && typeof __laneRecognizeInstance.switchTab === "function") {
         __laneRecognizeInstance.switchTab(activeTab);
       }
     } else if (host) {
@@ -31694,6 +31753,8 @@
     clearPageHeader();
     const layoutEl = document.querySelector(".layout");
     if (layoutEl) layoutEl.classList.toggle("visitor-main-lock", moduleId === "visitor");
+    // 車道辨識：讓區塊填滿 main 並以單頁顯示（不上下捲動）
+    if (layoutEl) layoutEl.classList.toggle("lane-recognize-main-lock", moduleId === "lane-recognize");
     if (moduleId !== "visitor") stopVisitorsSubscription();
     if (moduleId !== "visitor") stopVisitorElevatorCardsSubscription();
     if (moduleId !== "visitor") stopVisitorElevatorCardConfigSubscription();
@@ -31706,6 +31767,9 @@
     if (moduleId !== "activity") stopActivitySubscription();
     if (moduleId !== "finance" && typeof window.__nwFinanceCleanup === "function") {
       try { window.__nwFinanceCleanup(); } catch {}
+    }
+    if (moduleId !== "parking-space" && typeof window.__nwParkingSpaceCleanup === "function") {
+      try { window.__nwParkingSpaceCleanup(); } catch {}
     }
     if (moduleId !== "clean" && typeof window.__nwCleanCleanup === "function") {
       try { window.__nwCleanCleanup(); } catch {}
@@ -31874,6 +31938,33 @@
         });
       } else {
         contentEl.innerHTML = `<div style="padding:24px;color:#d00;">財報系統模組尚未載入，請稍後再試。</div>`;
+      }
+      updateFooterActiveNav();
+      return;
+    }
+    if (moduleId === "parking-space") {
+      if (subnavEl) subnavEl.innerHTML = "";
+      const cid = String(resolveActiveCommunityId() || "").trim() || "default";
+      const cname = (state.communities.find((c) => c.id === cid) || {}).name || "";
+      const profile = state.currentAdminProfile || state.currentUserProfile || {};
+      const currentUser = (typeof auth !== "undefined" && auth && auth.currentUser) ? auth.currentUser : null;
+      const uidStr = currentUser ? String(currentUser.uid || "") : "";
+      const displayName = String(profile.displayName || profile.name || (currentUser && currentUser.displayName) || "").trim();
+      const roleRaw = String(state.currentUserRole || profile.role || "").trim().toLowerCase();
+      let role = "viewer";
+      if (roleRaw === "admin" || roleRaw === "super_admin" || roleRaw === "community_admin") role = "admin";
+      else if (roleRaw === "community" || roleRaw === "manager" || roleRaw === "management") role = "manager";
+      else if (roleRaw === "finance" || roleRaw === "財務" || roleRaw === "財務人員") role = "finance";
+      if (window.NwParkingSpace && window.NwParkingSpace.UI) {
+        window.NwParkingSpace.UI.renderAdminPage(contentEl, {
+          communityId: cid,
+          communityName: cname,
+          role,
+          uid: uidStr,
+          name: displayName,
+        });
+      } else {
+        contentEl.innerHTML = `<div style="padding:24px;color:#d00;">車位管理模組尚未載入，請稍後再試。</div>`;
       }
       updateFooterActiveNav();
       return;

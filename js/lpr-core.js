@@ -270,6 +270,7 @@
   //  - gray      : 灰階 + 自動對比 (一般路燈/陰影)
   //  - bw        : 灰階 + Otsu 二值化 (白底黑字或黑底白字反轉)
   //  - enhance2x : 灰階 + 雙線性放大 2x + 對比增強 + 輕度銳化 (Tesseract 最佳字元大小 30-50px)
+  //  - enhance3x : 灰階 + 雙線性放大 3x + 對比增強 + 輕度銳化 (低解析度／遠距離車牌補強)
   function preprocessImage(dataUrl, pipelineName, callback) {
     var img = new Image();
     img.crossOrigin = "anonymous";
@@ -333,6 +334,22 @@
       // v309 準確率 3：銳化強度 +30% (5x → 6.5x，數字 3/8、0/6、1/7 邊緣更清晰
       unsharp(dctx, dst.width, dst.height, 6.5);
       return dst.toDataURL("image/png");
+    }
+
+    if (name === "enhance3x") {
+      // 低解析度／遠距離車牌：放大 3x 讓字元高度更接近 Tesseract 最佳區間
+      stretchContrast(gray, 1.6);
+      writeBackGray(px, gray, w, h);
+      sctx.putImageData(data, 0, 0);
+      var dst3 = document.createElement("canvas");
+      dst3.width = w * 3; dst3.height = h * 3;
+      var dctx3 = dst3.getContext("2d");
+      if (!dctx3) return src.toDataURL("image/png");
+      dctx3.imageSmoothingEnabled = true;
+      dctx3.imageSmoothingQuality = "high";
+      dctx3.drawImage(src, 0, 0, dst3.width, dst3.height);
+      unsharp(dctx3, dst3.width, dst3.height, 6.5);
+      return dst3.toDataURL("image/png");
     }
     return src.toDataURL("image/png");
   }
@@ -434,12 +451,12 @@
     });
   }
 
-  async function createOCRWorker(loggerFn) {
+  async function createOCRWorker(loggerFn, whitelistOverride) {
     var worker = await Tesseract.createWorker("eng", 1, { logger: loggerFn || function () {} });
     // 關鍵：只允許車牌會出現的字元 (A-Z 與 0-9)，大幅排除雜訊
     var letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     var digits = "0123456789";
-    var whitelist = letters + digits + "-";
+    var whitelist = whitelistOverride || (letters + digits + "-");
     try {
       await worker.setParameters({
         tessedit_char_whitelist: whitelist,
@@ -481,6 +498,111 @@
     }
   }
 
+  // 以指定白名單 OCR 單張圖（純字母 or 純數字）
+  async function runOCRWithWhitelist(dataUrl, whitelist, progressLabel, logger) {
+    if (typeof Tesseract === "undefined") return null;
+    var worker = null;
+    try {
+      worker = await promiseWithTimeout(
+        createOCRWorker(logger, whitelist),
+        OCR_TIMEOUT_MS,
+        progressLabel + " 逾時"
+      );
+      var res = await promiseWithTimeout(
+        worker.recognize(dataUrl),
+        OCR_TIMEOUT_MS,
+        progressLabel + " 逾時"
+      );
+      try { await worker.terminate(); } catch {}
+      worker = null;
+      _warm = true;
+      return res.data;
+    } catch (err) {
+      try { if (worker) await worker.terminate(); } catch {}
+      return null;
+    } finally {
+      try { if (worker) await worker.terminate(); } catch {}
+    }
+  }
+
+  // 將車牌圖切成左右兩半：左半用純字母白名單 OCR、右半用純數字白名單 OCR。
+  // 從根本消除 O↔0、I↔1、B↔8 等字母/數字混淆，大幅提升台灣車牌辨識率。
+  // splitRatios: 左側寬度佔比（車牌左側通常為字母區）
+  // 0.33≈2-4 牌、0.40≈3-4 牌(略偏左)、0.50≈3-3 機車牌
+  var SPLIT_RATIOS = [0.33, 0.40, 0.50];
+  async function runSplitOCR(dataUrl, onProgress) {
+    var LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    var DIGITS = "0123456789";
+    var img = new Image();
+    img.crossOrigin = "anonymous";
+    await new Promise(function (resolve, reject) {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+    var W = img.naturalWidth || img.width;
+    var H = img.naturalHeight || img.height;
+    if (!W || !H) return [];
+    // 只建立 2 個 worker（字母、數字各一），重複使用以節省載入語言資料的時間
+    var letterWorker = null, digitWorker = null;
+    try {
+      letterWorker = await createOCRWorker(function () {}, LETTERS);
+      digitWorker = await createOCRWorker(function () {}, DIGITS);
+    } catch (_e) {
+      try { if (letterWorker) await letterWorker.terminate(); } catch {}
+      try { if (digitWorker) await digitWorker.terminate(); } catch {}
+      return [];
+    }
+    var results = [];
+    try {
+      for (var ri = 0; ri < SPLIT_RATIOS.length; ri++) {
+        var ratio = SPLIT_RATIOS[ri];
+        var lw = Math.max(8, Math.round(W * ratio));
+        var rw = W - lw;
+        if (rw < 8) continue;
+        // 左半（字母區）
+        var lc = document.createElement("canvas");
+        lc.width = lw; lc.height = H;
+        var lctx = lc.getContext("2d");
+        if (!lctx) continue;
+        lctx.imageSmoothingEnabled = true;
+        lctx.imageSmoothingQuality = "high";
+        lctx.drawImage(img, 0, 0, lw, H, 0, 0, lw, H);
+        // 右半（數字區）
+        var rc = document.createElement("canvas");
+        rc.width = rw; rc.height = H;
+        var rctx = rc.getContext("2d");
+        if (!rctx) continue;
+        rctx.imageSmoothingEnabled = true;
+        rctx.imageSmoothingQuality = "high";
+        rctx.drawImage(img, lw, 0, rw, H, 0, 0, rw, H);
+        onProgress("分開辨識 (" + (ri + 1) + "/" + SPLIT_RATIOS.length + ") ...", true);
+        var lData = lc.toDataURL("image/png");
+        var rData = rc.toDataURL("image/png");
+        var lRes = null, rRes = null;
+        try { lRes = await letterWorker.recognize(lData); } catch (_eL) {}
+        try { rRes = await digitWorker.recognize(rData); } catch (_eR) {}
+        var lText = ((lRes && lRes.data && lRes.data.text) || "").replace(/[^A-Z]/g, "");
+        var rText = ((rRes && rRes.data && rRes.text) || "").replace(/[^0-9]/g, "");
+        var lConf = lRes && lRes.data && typeof lRes.data.confidence === "number" ? lRes.data.confidence : 0;
+        var rConf = rRes && rRes.data && typeof rRes.data.confidence === "number" ? rRes.data.confidence : 0;
+        var conf = (lConf + rConf) / 2;
+        // 組合：字母-數字（台灣車牌左側字母、右側數字）
+        if (lText.length >= 2 && rText.length >= 2) {
+          results.push({ text: lText + "-" + rText, confidence: conf, side: "LR" });
+        }
+        // 也嘗試反過來：數字-字母（舊型 4-2 車牌）
+        if (rText.length >= 2 && lText.length >= 2) {
+          results.push({ text: rText + "-" + lText, confidence: conf, side: "RL" });
+        }
+      }
+    } finally {
+      try { if (letterWorker) await letterWorker.terminate(); } catch {}
+      try { if (digitWorker) await digitWorker.terminate(); } catch {}
+    }
+    return results;
+  }
+
   // 預熱 OCR 模組 (首次載入語言資料較久)
   async function warmup(onProgress) {
     onProgress = typeof onProgress === "function" ? onProgress : function () {};
@@ -517,13 +639,13 @@
     }
     _busy = true;
     try {
-      // 產生 4 種預處理圖 (original 優先作為最穩健基線；命中即可提早中斷節省時間)
+      // 僅保留辨識度最高的 2 組「高解析」管線：放大 2x / 3x + 對比增強 + 銳化
+      // （Tesseract 最佳字元高度 30-50px，放大後數字圓弧/尖角最清晰）
       var processed = {};
-      var pipelines = ["original", "enhance2x", "bw", "gray"];
-      onProgress("正在做圖像預處理並辨識 (1/" + pipelines.length + ")...", true);
+      var pipelines = ["enhance2x", "enhance3x"];
+      onProgress("正在做高解析圖像前處理並辨識 (1/" + pipelines.length + ")...", true);
       for (var i = 0; i < pipelines.length; i++) {
         var name = pipelines[i];
-        if (name === "original") { processed[name] = originalDataUrl; continue; }
         processed[name] = await new Promise(function (resolve) {
           preprocessImage(originalDataUrl, name, function (e, d) { resolve(e ? null : d); });
         });
@@ -552,6 +674,20 @@
           }
           if (perfect) break;
         } catch (eOcr) { /* 繼續其他 pipeline */ }
+      }
+
+      // 英文與數字分開辨識：將車牌圖切成字母區與數字區，分別以純字母／純數字白名單 OCR。
+      // 這能從根本消除 O↔0、I↔1、B↔8 等字母/數字混淆，是台灣車牌高正確率的關鍵。
+      if (!perfect) {
+        try {
+          onProgress("正在進行英文/數字分開辨識...", true);
+          var splitRes = await runSplitOCR(processed.enhance2x || originalDataUrl, onProgress);
+          for (var si = 0; si < splitRes.length; si++) {
+            var sr = splitRes[si];
+            var sAgg = aggregateCandidates(sr.text, sr.confidence, "split-" + sr.side, type);
+            for (var sj = 0; sj < sAgg.length; sj++) allCandidates.push(sAgg[sj]);
+          }
+        } catch (_eSplit) { /* 分開辨識失敗不影響主流程 */ }
       }
 
       // 用台灣車牌規則 + OCR 信心度 選出最佳
@@ -589,6 +725,29 @@
           }
         }
       }
+      // 英文與數字分開：把整行的字母與數字分別抽出，再以「字母-數字」「數字-字母」組合嘗試
+      // 解決 OCR 把 O 看成 0、I 看成 1、B 看成 8 等混淆後，位置仍可對應的情況
+      var onlyLetters = l.replace(/[^A-Z]/g, "");
+      var onlyDigits = l.replace(/[^0-9]/g, "");
+      if (onlyLetters.length >= 2 && onlyDigits.length >= 2) {
+        // 字母在前、數字在後（台灣車牌主流）
+        rawSeeds.push(onlyLetters + "-" + onlyDigits);
+        // 數字在前、字母在後（舊型 4-2 車牌）
+        rawSeeds.push(onlyDigits + "-" + onlyLetters);
+        // 也嘗試字母/數字截短到常見長度（3-4、2-4、4-2 等）
+        var letterLens = [2, 3];
+        var digitLens = [2, 3, 4];
+        for (var ll = 0; ll < letterLens.length; ll++) {
+          var ln = letterLens[ll];
+          if (onlyLetters.length < ln) continue;
+          for (var dl = 0; dl < digitLens.length; dl++) {
+            var dn = digitLens[dl];
+            if (onlyDigits.length < dn) continue;
+            rawSeeds.push(onlyLetters.slice(0, ln) + "-" + onlyDigits.slice(0, dn));
+            rawSeeds.push(onlyDigits.slice(0, dn) + "-" + onlyLetters.slice(0, ln));
+          }
+        }
+      }
     });
 
     // 對每個 seed: 正規化 → 嘗試每條規則 → 套用字元校正 → 重新比對規則算分
@@ -600,6 +759,8 @@
       if (!norm) continue;
       var noDash = stripDash(norm);
       if (noDash.length < 4 || noDash.length > 9) continue;
+      // 台灣車牌必含至少一個英文字母；全數字字串必為攝影機 OSD 日期時間戳，直接排除
+      if (!/[A-Z]/.test(noDash)) continue;
 
       // 針對每條規則: 嘗試依格式長度切 dash → 校正字母/數字區 → 重新評分
       for (var r = 0; r < TW_RULES.length; r++) {
@@ -628,8 +789,9 @@
           //   - 完全不呼叫 scoreTypeBonus (v305~v307 加減法造成連續惡化, 全數撤銷)
           //   - edits 扣分權重回到 v304 的 -2.5 (v307 的 -2.0 刪除)
           var finalScore = match.score - edits * 2.5 + (ocrConfidence || 0) * 0.40;
-          // pipeline 加權: enhance2x=5 (放大 2x 後字元大小接近 Tesseract 最佳) / original=3 / bw=2 / gray=0
+          // pipeline 加權: enhance2x=5 (放大 2x 後字元大小接近 Tesseract 最佳) / enhance3x=4 / original=3 / bw=2 / gray=0
           if (pipeline === "enhance2x") finalScore += 5;
+          else if (pipeline === "enhance3x") finalScore += 4;
           else if (pipeline === "original") finalScore += 3;
           else if (pipeline === "bw") finalScore += 2;
           // 使用者目前選擇的車種加成 (car/moto)

@@ -8,7 +8,8 @@
 }
 .lpr-root .camera-wrap {
   position: relative;
-  width: 100%;
+  width: 50%;
+  margin-right: auto;
   background: #000;
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -595,4 +596,189 @@
   margin-left: auto;
 }
 .lpr-root .lpr-modal-ft .cam-btn { min-height: 42px; padding: 0 18px; }
+
+/* ---- 影像畫面：攝影機名稱子子分頁 ---- */
+.lpr-root .lpr-live-block { margin-bottom: 8px; }
+.lpr-root .lpr-cam-subtabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 12px;
+  -webkit-overflow-scrolling: touch;
+}
+.lpr-root .lpr-cam-subtabs-empty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 6px 2px;
+}
+.lpr-root .lpr-cam-subtab {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+.lpr-root .lpr-cam-subtab.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(211, 47, 47, 0.28);
+}
+
+/* ---------------------------------------------------------------------------
+ * 影像畫面：上方（攝影機名稱子分頁，左右水平排列）／下方（即時影像，水平置中），
+ *           並讓區塊依 main 響應式填滿、不上下捲動。
+ * ------------------------------------------------------------------------- */
+.lpr-root .lpr-viewer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+/* 上方：攝影機子分頁左右水平排列 */
+.lpr-root .lpr-viewer .lpr-cam-subtabs {
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 2px 2px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.lpr-root .lpr-viewer .lpr-cam-subtab {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+}
+/* 下方：三等份欄位（即時畫面／擷取畫面／車牌資訊） */
+.lpr-root .lpr-viewer [data-role="viewerLiveSlot"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.lpr-root .lpr-viewer .lpr-live-block {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 0;
+}
+.lpr-root .lpr-viewer .lpr-live-block > .pv-section-label { display: none; }
+.lpr-root .lpr-viewer .lpr-live-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.lpr-root .lpr-live-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lpr-root .lpr-col-title {
+  font-weight: 900;
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lpr-root .lpr-col-title::before {
+  content: "";
+  width: 4px;
+  height: 13px;
+  background: var(--brand);
+  border-radius: 999px;
+}
+.lpr-root .lpr-viewer .camera-wrap,
+.lpr-root .lpr-viewer .lpr-shot-wrap {
+  position: relative;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  margin: 0;
+  background: #000;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.lpr-root .lpr-viewer .camera-wrap video,
+.lpr-root .lpr-viewer .camera-wrap img,
+.lpr-root .lpr-viewer .camera-wrap canvas,
+.lpr-root .lpr-viewer .lpr-shot-wrap img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+.lpr-root .lpr-col-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.lpr-root .lpr-info-wrap {
+  position: relative;
+  min-height: 120px;
+}
+.lpr-root .lpr-info-wrap .lpr-col-empty { color: var(--muted); }
+.lpr-root .lpr-viewer .decision-card { margin-top: 0; }
+
+/* 後台內嵌：讓車道辨識區塊填滿 main 可用高度，內容以單頁顯示（不上下捲動） */
+.layout.lane-recognize-main-lock .frame-bd { overflow: hidden; }
+.layout.lane-recognize-main-lock #content {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+}
+.layout.lane-recognize-main-lock #content > .card.parcel-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.layout.lane-recognize-main-lock #content > .card.parcel-page > .card-bd {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.layout.lane-recognize-main-lock #laneRecognizeHost {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.layout.lane-recognize-main-lock .lpr-root {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.layout.lane-recognize-main-lock .lpr-root > .parcel-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
 

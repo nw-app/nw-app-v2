@@ -18,6 +18,7 @@
   var COL_EVENTS = "access_events";
   var COL_WHITELIST = "access_whitelist";
   var COL_LANES = "lanes";
+  var COL_CAMCFG = "lane_cameras";
   var STORAGE_COMMUNITY = "csp_active_community_v1";
   var MAX_EVENTS = 50;
   var HLS_CDN = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js";
@@ -41,7 +42,78 @@
   var STREAM_LABEL = { local: "本機／網路攝影機", hls: "HLS 串流（.m3u8）", video: "影像網址（mp4/webm）", snapshot: "JPEG 快照網址" };
 
   var MARKUP =
-    '<div class="parcel-list" data-role="cameraPanel">' +
+    // 「影像畫面」分頁：攝影機名稱按鈕（預設第一台）＋三等份欄位（即時畫面／擷取畫面／車牌資訊），影像就緒後自動掃描車牌
+    '<div class="parcel-list lpr-viewer" data-role="viewerPanel">' +
+      '<div class="lpr-cam-subtabs" data-role="camTabs"></div>' +
+      '<div data-role="viewerLiveSlot">' +
+      '<div class="lpr-live-block" data-role="liveBlock">' +
+      '<div class="pv-section-label">影像畫面</div>' +
+      '<div class="lpr-live-grid">' +
+
+        // 左：即時畫面
+        '<div class="lpr-live-col">' +
+          '<div class="lpr-col-title">即時畫面</div>' +
+          '<div class="camera-wrap" data-role="cameraWrap">' +
+            '<video data-role="video" autoplay playsinline muted></video>' +
+            '<img data-role="streamImg" class="hidden" alt="即時影像" />' +
+            '<canvas data-role="canvas" class="hidden"></canvas>' +
+            '<div class="camera-placeholder" data-role="placeholder">' +
+              '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />' +
+                '<circle cx="12" cy="13" r="4" />' +
+              '</svg>' +
+              '<div data-role="hint">請於上方選擇攝影機（預設第一台），或至「即時辨識」設定影像來源</div>' +
+            '</div>' +
+            '<div class="scan-overlay hidden" data-role="scan">' +
+              '<div class="scan-box"><div class="scan-line"></div></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        // 中：有車牌進入畫面時自動拍照的畫面
+        '<div class="lpr-live-col">' +
+          '<div class="lpr-col-title">擷取畫面</div>' +
+          '<div class="lpr-shot-wrap">' +
+            '<img data-role="capturedImg" class="hidden" alt="擷取畫面" />' +
+            '<div class="lpr-col-empty" data-role="shotEmpty">偵測到車牌時自動拍照</div>' +
+          '</div>' +
+        '</div>' +
+
+        // 右：中間拍照畫面的車牌資訊分析
+        '<div class="lpr-live-col">' +
+          '<div class="lpr-col-title">車牌資訊</div>' +
+          '<div class="lpr-info-wrap">' +
+            '<div class="lpr-col-empty" data-role="infoEmpty">尚無辨識結果</div>' +
+            '<div class="decision-card hidden" data-role="decisionCard">' +
+              '<div class="decision-card-hd">' +
+                '<div class="decision-card-title">辨識結果 <span class="plate-badge" data-role="resultBadge">汽車</span></div>' +
+              '</div>' +
+              '<div class="plate-display" data-role="plateDisplay">—</div>' +
+              '<div class="decision-status" data-role="decisionStatus">—</div>' +
+              '<div class="decision-meta" data-role="decisionMeta"></div>' +
+              '<div class="plate-input-row">' +
+                '<input data-role="plateInput" type="text" maxlength="12" autocomplete="off" placeholder="手動輸入或修正車牌" aria-label="車牌號碼" />' +
+              '</div>' +
+              '<div class="action-row" style="justify-content:stretch;">' +
+                '<button class="cam-btn cam-btn-primary" type="button" data-role="btnConfirmEvent" style="flex:1;justify-content:center;">' +
+                  '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' +
+                  '<span>寫入事件</span>' +
+                '</button>' +
+                '<button class="cam-btn cam-btn-secondary" type="button" data-role="btnCancelEvent"><span>取消</span></button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+      '</div>' +
+      '<div class="ocr-progress" data-role="progress" role="status" aria-live="polite"></div>' +
+      '</div>' +
+
+      '</div>' +
+    '</div>' +
+
+    // 「即時辨識」分頁：設定區塊（影像來源／攝影機／車道與方向）＋辨識操作
+    '<div class="parcel-list hidden" data-role="cameraPanel">' +
       '<div class="pv-section-label">影像來源</div>' +
       '<div class="stream-box">' +
         '<div class="field-grid two">' +
@@ -79,6 +151,21 @@
           '快照 <code>http://主機:1984/api/frame.jpeg?src=tapo_c230</code>。' +
           '跨來源影像需該服務回應 CORS 標頭，否則瀏覽器無法擷取畫面做辨識。' +
         '</div>' +
+      '</div>' +
+
+      '<div class="pv-section-label">車牌掃描設定</div>' +
+      '<div class="parcel-item" style="display:block;">' +
+        '<div class="field-grid two">' +
+          '<div>' +
+            '<label for="lprScanSec">掃描間隔（秒）</label>' +
+            '<input data-role="scanSec" id="lprScanSec" type="number" min="1" max="120" step="1" value="5" autocomplete="off" />' +
+          '</div>' +
+          '<div>' +
+            '<label>車牌地區</label>' +
+            '<div style="height:44px;display:flex;align-items:center;"><span class="stream-badge">台灣地區車牌</span></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="stream-help">影像就緒後，將每隔設定的秒數自動擷取一次並辨識車牌（台灣地區車牌格式），預設 5 秒、可設定 1～120 秒。</div>' +
       '</div>' +
 
       '<div class="pv-section-label">攝影機（RTSP 來源）</div>' +
@@ -181,70 +268,7 @@
         '</div>' +
       '</div>' +
 
-      '<div class="pv-section-label">影像畫面</div>' +
-      '<div class="camera-wrap" data-role="cameraWrap">' +
-        '<video data-role="video" autoplay playsinline muted></video>' +
-        '<img data-role="streamImg" class="hidden" alt="即時影像" />' +
-        '<canvas data-role="canvas" class="hidden"></canvas>' +
-        '<img data-role="capturedImg" class="hidden" alt="擷取畫面" />' +
-        '<div class="camera-placeholder" data-role="placeholder">' +
-          '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-            '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />' +
-            '<circle cx="12" cy="13" r="4" />' +
-          '</svg>' +
-          '<div data-role="hint">選擇影像來源後，點擊下方「開啟影像」開始辨識</div>' +
-        '</div>' +
-        '<div class="scan-overlay hidden" data-role="scan">' +
-          '<div class="scan-box"><div class="scan-line"></div></div>' +
-        '</div>' +
-      '</div>' +
-
-      '<div class="action-row">' +
-        '<div class="type-switch" role="group" aria-label="車輛類型">' +
-          '<button type="button" data-role="typeCar" class="active" data-type="car"><span aria-hidden="true">🚗</span> 汽車</button>' +
-          '<button type="button" data-role="typeMoto" data-type="moto"><span aria-hidden="true">🏍️</span> 機車</button>' +
-        '</div>' +
-      '</div>' +
-
-      '<div class="action-row">' +
-        '<button class="cam-btn cam-btn-secondary" type="button" data-role="btnToggle">' +
-          '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>' +
-          '<span data-role="btnToggleLabel">開啟影像</span>' +
-        '</button>' +
-        '<button class="cam-btn cam-btn-ghost" type="button" data-role="btnFacing">' +
-          '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>' +
-          '<span>翻轉鏡頭</span>' +
-        '</button>' +
-        '<button class="cam-btn cam-btn-primary" type="button" data-role="btnCapture" disabled>' +
-          '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>' +
-          '<span>擷取辨識</span>' +
-        '</button>' +
-        '<button class="cam-btn cam-btn-ghost" type="button" data-role="btnAuto" aria-pressed="false">' +
-          '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>' +
-          '<span data-role="btnAutoLabel">自動辨識：關</span>' +
-        '</button>' +
-      '</div>' +
-
-      '<div class="ocr-progress" data-role="progress" role="status" aria-live="polite"></div>' +
-
-      '<div class="decision-card hidden" data-role="decisionCard">' +
-        '<div class="decision-card-hd">' +
-          '<div class="decision-card-title">辨識結果 <span class="plate-badge" data-role="resultBadge">汽車</span></div>' +
-        '</div>' +
-        '<div class="plate-display" data-role="plateDisplay">—</div>' +
-        '<div class="decision-status" data-role="decisionStatus">—</div>' +
-        '<div class="decision-meta" data-role="decisionMeta"></div>' +
-        '<div class="plate-input-row">' +
-          '<input data-role="plateInput" type="text" maxlength="12" autocomplete="off" placeholder="手動輸入或修正車牌" aria-label="車牌號碼" />' +
-        '</div>' +
-        '<div class="action-row" style="justify-content:stretch;">' +
-          '<button class="cam-btn cam-btn-primary" type="button" data-role="btnConfirmEvent" style="flex:1;justify-content:center;">' +
-            '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' +
-            '<span>寫入事件</span>' +
-          '</button>' +
-          '<button class="cam-btn cam-btn-secondary" type="button" data-role="btnCancelEvent"><span>取消</span></button>' +
-        '</div>' +
-      '</div>' +
+      '<div data-role="cameraLiveSlot"></div>' +
 
       '<div class="pv-section-label">手動登錄事件</div>' +
       '<div class="parcel-item" style="display:block;">' +
@@ -343,8 +367,11 @@
     '</div>';
 
   var ROLES = [
-    "cameraPanel", "eventsPanel", "whitelistPanel", "lanesPanel",
+    "viewerPanel", "cameraPanel", "eventsPanel", "whitelistPanel", "lanesPanel",
+    "camTabs",
+    "liveBlock", "viewerLiveSlot", "cameraLiveSlot",
     "video", "streamImg", "canvas", "capturedImg", "cameraWrap", "placeholder", "hint", "scan",
+    "shotEmpty", "infoEmpty",
     "streamMode", "streamUrl", "btnApplyStream", "streamBadge",
     "btnAddCam", "camList",
     "camModal", "camModalMask", "camModalTitle", "camModalClose", "camSteps",
@@ -353,8 +380,7 @@
     "wzRtsp", "wzHls", "wzCopyRtsp", "wzCopyHls", "wzApply", "wzHint",
     "wzDetectIp", "wzCopyStart", "wzTest", "wzSrc",
     "wzCancel", "wzPrev", "wzNext", "wzFinish",
-    "btnToggle", "btnToggleLabel", "btnFacing", "btnCapture", "btnAuto", "btnAutoLabel",
-    "typeCar", "typeMoto", "progress",
+    "progress", "scanSec",
     "decisionCard", "resultBadge", "plateDisplay", "plateInput", "decisionStatus", "decisionMeta",
     "btnConfirmEvent", "btnCancelEvent",
     "laneSelect", "directionSelect", "manualType", "manualPlate", "manualDirection", "btnManualEvent",
@@ -445,15 +471,21 @@
       stream: null,
       hls: null,
       hlsErr: "",
+      hlsSync: null,
       snapTimer: null,
       facing: "environment",
       cameraOn: false,
       streamType: "local",
       streamUrl: "",
+      activeCamId: "",
+      cams: [],
+      camsLoaded: false,
       autoRec: false,
       autoTimer: null,
+      scanSec: 5,
       ocrBusy: false,
       ocrWarm: false,
+      prevRoiGray: null, // 上一次車牌帶狀區域灰階（供畫面變動判斷）
       currentType: "car",
       pending: null,
       authUnsub: null,
@@ -516,20 +548,63 @@
     }
 
     // ------- 攝影機清單＋Step-by-Step 新增精靈 ---------------------------------
-    //   儲存於 localStorage（依社區分開）：lpr_lane_cam_{communityId}
-    //   陣列元素：{ id, name, ip, port, user, pass, stream, host }
+    //   以 Firestore 為主要來源（communities/{cid}/lane_cameras/config），跨裝置同步；
+    //   另存 localStorage 作為離線快取：lpr_lane_cam_{communityId}
+    //   陣列元素：{ id, name, ip, port, user, pass, stream, host, src }
     var wizState = { step: 1, editId: "" };
 
     function camStoreKey() { return "lpr_lane_cam_" + (state.communityId || "default"); }
     function genCamId() { return "cam_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-    function loadCams() {
+    function normalizeCams(list) {
+      var out = (Array.isArray(list) ? list : (list && typeof list === "object" ? [list] : []))
+        .filter(function (c) { return c && typeof c === "object"; });
+      out.forEach(function (c) { if (!c.id) c.id = genCamId(); });
+      return out;
+    }
+    function camDocRef() {
+      if (!state.db || !state.communityId) return null;
+      return state.db.collection("communities").doc(state.communityId).collection(COL_CAMCFG).doc("config");
+    }
+    function readLocalCams() {
       var raw = null;
       try { raw = JSON.parse(localStorage.getItem(camStoreKey()) || "null"); } catch (_e) { raw = null; }
-      if (Array.isArray(raw)) return raw.filter(function (c) { return c && typeof c === "object"; });
-      if (raw && typeof raw === "object") return [raw]; // 相容舊版單台格式
-      return [];
+      return normalizeCams(raw);
     }
-    function saveCams(list) { try { localStorage.setItem(camStoreKey(), JSON.stringify(list || [])); } catch (_e) {} }
+    function loadCams() {
+      if (!state.camsLoaded) { state.cams = readLocalCams(); state.camsLoaded = true; }
+      return state.cams.slice();
+    }
+    function saveCams(list) {
+      state.cams = normalizeCams(list);
+      state.camsLoaded = true;
+      try { localStorage.setItem(camStoreKey(), JSON.stringify(state.cams)); } catch (_e) {}
+      var ref = camDocRef();
+      if (ref) {
+        var payload = { list: state.cams };
+        try { payload.updatedAt = firebase.firestore.FieldValue.serverTimestamp(); } catch (_e) {}
+        ref.set(payload, { merge: true }).catch(function () {});
+      }
+    }
+    // 先以本機快取立即顯示，再向雲端同步（雲端優先；雲端尚無資料時把本機清單上傳）
+    function hydrateCams() {
+      loadCams();
+      renderCamList();
+      var ref = camDocRef();
+      if (!ref) return;
+      ref.get().then(function (snap) {
+        if (state.destroyed) return;
+        var remote = snap && snap.exists && Array.isArray(snap.data().list) ? snap.data().list : null;
+        if (remote) {
+          state.cams = normalizeCams(remote);
+          state.camsLoaded = true;
+          try { localStorage.setItem(camStoreKey(), JSON.stringify(state.cams)); } catch (_e) {}
+          renderCamList();
+          autoSelectFirstCam();
+        } else if (state.cams.length) {
+          saveCams(state.cams);
+        }
+      }).catch(function () {});
+    }
 
     function buildRtsp(v) {
       v = v || {};
@@ -653,8 +728,10 @@
 
     function applyCam(cam) {
       var hls = buildHls(cam);
+      if (cam && cam.id) state.activeCamId = cam.id;
       setStreamConfig({ streamType: hls ? "hls" : "snapshot", streamUrl: hls || buildSnap(cam) }, true);
       saveLaneStream();
+      renderCamTabs();
       setProgress("已套用攝影機「" + (cam.name || cam.ip) + "」為影像來源，正在開啟影像...", true);
       return startSource();
     }
@@ -720,7 +797,32 @@
       });
     }
 
+    // 「影像畫面」分頁上方的子子分頁：以攝影機名稱列出，點選即切換該台影像
+    function renderCamTabs() {
+      if (!els.camTabs) return;
+      var cams = loadCams();
+      if (!cams.length) {
+        els.camTabs.innerHTML = '<span class="lpr-cam-subtabs-empty">尚未新增攝影機，請至「即時辨識」分頁新增 RTSP 來源。</span>';
+        return;
+      }
+      var activeId = state.activeCamId || (cams[0] && cams[0].id) || "";
+      els.camTabs.innerHTML = cams.map(function (c) {
+        var on = c.id === activeId;
+        return '<button type="button" class="lpr-cam-subtab' + (on ? " active" : "") + '" data-cam-tab="' + escapeHtml(c.id) + '">' +
+          escapeHtml(c.name || c.ip || "未命名攝影機") + '</button>';
+      }).join("");
+    }
+
+    // 預設選取第一台攝影機並自動開啟影像（僅在尚未選取攝影機且影像未開啟時）
+    function autoSelectFirstCam() {
+      if (state.destroyed || state.activeCamId || state.cameraOn) return;
+      var cams = loadCams();
+      if (!cams.length) return;
+      applyCam(cams[0]);
+    }
+
     function renderCamList() {
+      renderCamTabs();
       if (!els.camList) return;
       var cams = loadCams();
       if (!cams.length) {
@@ -758,12 +860,23 @@
 
     function onSourceReady() {
       state.cameraOn = true;
+      state.prevRoiGray = null; // 新來源就緒，重置畫面變動基準
       if (els.placeholder) els.placeholder.classList.add("hidden");
       if (els.btnToggleLabel) els.btnToggleLabel.textContent = "關閉影像";
       if (els.btnCapture) els.btnCapture.disabled = false;
       if (els.scan) els.scan.classList.remove("hidden");
       if (els.capturedImg) els.capturedImg.classList.add("hidden");
+      if (els.shotEmpty) els.shotEmpty.classList.remove("hidden");
+      if (els.decisionCard) els.decisionCard.classList.add("hidden");
+      if (els.infoEmpty) els.infoEmpty.classList.remove("hidden");
       updateStreamBadge();
+      // 影像就緒即自動開始車牌辨識（無需手動點「自動辨識」）
+      if (!state.autoRec) {
+        if (state.ocrWarm) startAutoRec();
+        else warmupTesseract().then(function () {
+          if (!state.destroyed && state.cameraOn) startAutoRec();
+        });
+      }
     }
 
     async function openCameraLocal() {
@@ -788,8 +901,8 @@
           els.video.srcObject = stream;
           try { await els.video.play(); } catch (_e) {}
         }
+        setProgress("影像已開啟。", false);
         onSourceReady();
-        setProgress("影像已開啟。請將車牌置於框內，點擊「擷取辨識」或開啟自動辨識。", false);
         return true;
       } catch (err) {
         var name = err && err.name ? err.name : "";
@@ -837,41 +950,76 @@
     }
 
     function sourceReady() {
+      setProgress("HLS 串流已連線。", false);
       onSourceReady();
-      setProgress("HLS 串流已連線。點擊「擷取辨識」或開啟自動辨識。", false);
       return true;
+    }
+
+    // 追趕直播邊緣：HLS 直播若因緩衝而落後，播放速率維持 1.0 時延遲會持續累積且不會自動追上。
+    // 定時檢查落後量，一旦過大即直接跳到接近直播邊緣（保留約 0.4 秒緩衝），把延遲壓在約 1 秒內。
+    function stopLiveEdgeSync() {
+      if (state.hlsSync) { clearInterval(state.hlsSync); state.hlsSync = null; }
+    }
+    function startLiveEdgeSync(v) {
+      stopLiveEdgeSync();
+      if (!v) return;
+      state.hlsSync = setInterval(function () {
+        try {
+          if (state.destroyed || !v || v.paused || v.ended) return;
+          var b = v.buffered;
+          if (!b || b.length === 0) return;
+          var end = b.end(b.length - 1);
+          var lag = end - v.currentTime;
+          if (lag > 2) v.currentTime = Math.max(0, end - 0.4);
+        } catch (_e) {}
+      }, 2000);
     }
 
     // 以 hls.js（MSE）播放；成功＝實際解出畫面才算連線成功
     // 註：go2rtc 的 HLS 為 0.5 秒短切片、清單常只有 2 段，
     //     故關閉 lowLatencyMode 並把 liveSyncDurationCount 設為 1，避免 hls.js 一直等待而不出畫面。
+    //     另以 maxLiveSyncPlaybackRate（自動加速追趕）與「追趕直播邊緣」抑制延遲累積。
     function playViaHls(v) {
       return new Promise(function (res) {
         try {
+          stopLiveEdgeSync();
           if (state.hls) { try { state.hls.destroy(); } catch (_e) {} state.hls = null; }
           var Hls = window.Hls;
+          // go2rtc 的 HLS 為極短切片（0.5 秒）且清單常僅 2 段，預設參數容易在數秒後觸發
+          // mediaError／fragParsingError 而 FATAL 凍結。以下採「寬容」參數並保留大量重試，
+          // 避免中途放棄；若仍遇媒體錯誤則嘗試 recoverMediaError() 復原。
           var hls = new Hls({
             lowLatencyMode: false,
             liveDurationInfinity: true,
             liveSyncDurationCount: 1,
-            liveMaxLatencyDurationCount: 4,
+            liveMaxLatencyDurationCount: 3,
             maxBufferLength: 4,
-            maxMaxBufferLength: 10,
+            maxMaxBufferLength: 8,
             backBufferLength: 0,
-            manifestLoadingTimeOut: 10000,
-            manifestLoadingMaxRetry: 3,
-            levelLoadingTimeOut: 10000,
+            maxLiveSyncPlaybackRate: 1.5,
+            manifestLoadingTimeOut: 20000,
+            manifestLoadingMaxRetry: 20,
+            levelLoadingTimeOut: 20000,
+            levelLoadingMaxRetry: 20,
             fragLoadingTimeOut: 20000,
-            fragLoadingMaxRetry: 6,
+            fragLoadingMaxRetry: 30,
+            fragLoadingRetryDelay: 300,
+            fragLoadingMaxRetryTimeout: 8000,
+            appendErrorMaxRetry: 10,
           });
           state.hls = hls;
           state.hlsErr = "";
           var done = false;
           var poll = null;
+          var recoverCount = 0;
           var finish = function (ok) {
             if (done) return; done = true;
             if (poll) clearInterval(poll);
-            if (!ok && state.hls) { try { state.hls.destroy(); } catch (_e2) {} state.hls = null; }
+            if (ok) { startLiveEdgeSync(v); }
+            else {
+              stopLiveEdgeSync();
+              if (state.hls) { try { state.hls.destroy(); } catch (_e2) {} state.hls = null; }
+            }
             res(ok);
           };
           // 真正成功＝已解出畫面（有影像尺寸）
@@ -879,15 +1027,19 @@
             if (v.videoWidth > 0 && v.readyState >= 2) finish(true);
           }, 250);
           hls.on(Hls.Events.ERROR, function (_evt, data) {
-            if (data && data.fatal) {
-              state.hlsErr = String(data.details || data.type || "unknown");
-              finish(false);
+            if (!data || !data.fatal) return;
+            state.hlsErr = String(data.details || data.type || "unknown");
+            // 媒體錯誤（含 fragParsingError）先嘗試復原，避免直接放棄
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && recoverCount < 2) {
+              recoverCount++;
+              try { hls.recoverMediaError(); return; } catch (_e5) {}
             }
+            finish(false);
           });
           hls.loadSource(state.streamUrl);
           hls.attachMedia(v);
           setTimeout(function () { try { v.play().catch(function () {}); } catch (_e3) {} }, 300);
-          setTimeout(function () { finish(false); }, 15000);
+          setTimeout(function () { finish(false); }, 20000);
         } catch (_e4) { res(false); }
       }).then(function (ok) {
         if (!ok) return false;
@@ -915,7 +1067,8 @@
         v.src = state.streamUrl;
         timer = setTimeout(function () { cleanup(); finish(false); }, 8000);
       }).then(function (ok) {
-        if (!ok) return false;
+        if (!ok) { stopLiveEdgeSync(); return false; }
+        startLiveEdgeSync(v);
         return v.play().then(function () { return true; }).catch(function () { return true; });
       });
     }
@@ -984,8 +1137,8 @@
         });
         if (!okVideo) { setProgress("影像載入失敗：請確認網址可連線，且來源允許跨來源存取（CORS）。", true); return false; }
         try { await v.play(); } catch (_e) {}
+        setProgress("影像已載入。", false);
         onSourceReady();
-        setProgress("影像已載入。點擊「擷取辨識」或開啟自動辨識。", false);
         return true;
       } catch (err) {
         setProgress("影像載入失敗：" + (err && err.message ? err.message : "未知錯誤"), true);
@@ -996,17 +1149,27 @@
     function startSnapshot() {
       var img = els.streamImg;
       if (!img) return false;
+      // 先帶 crossorigin（來源有回 CORS 才能擷取畫布做辨識）；
+      // 若來源未回 CORS 標頭，瀏覽器會讓載入失敗，此時自動改為「僅顯示」模式。
       img.setAttribute("crossorigin", "anonymous");
       img.onerror = function () {
-        setProgress("快照讀取失敗：請確認網址可連線（例如 http://主機:1984/api/frame.jpeg?src=tapo_c230）且允許 CORS。", true);
+        var el = els.streamImg;
+        if (el && el.getAttribute("crossorigin")) {
+          el.removeAttribute("crossorigin");
+          setProgress("此快照來源未提供 CORS 標頭，已改為「僅顯示」模式（可看到畫面，但無法直接辨識）；建議改用 HLS 串流作為來源。", false);
+          loadSnapshotFrame();
+          return;
+        }
+        setProgress("快照讀取失敗：請確認網址可連線（例如 http://主機:1984/api/frame.jpeg?src=tapo_c230）。", true);
       };
       img.classList.remove("hidden");
       if (els.video) els.video.classList.add("hidden");
+      if (state.snapTimer) { clearInterval(state.snapTimer); state.snapTimer = null; }
       setProgress("正在讀取快照影像…", true);
       loadSnapshotFrame();
       state.snapTimer = setInterval(loadSnapshotFrame, 1200);
+      setProgress("快照來源已啟用（每 1.2 秒更新）。", false);
       onSourceReady();
-      setProgress("快照來源已啟用（每 1.2 秒更新）。點擊「擷取辨識」或開啟自動辨識。", false);
       return true;
     }
 
@@ -1019,6 +1182,8 @@
 
     function stopSource(clearHint) {
       stopAutoRec();
+      stopLiveEdgeSync();
+      state.prevRoiGray = null; // 來源停止，清除畫面變動基準
       if (state.snapTimer) { clearInterval(state.snapTimer); state.snapTimer = null; }
       if (state.hls) { try { state.hls.destroy(); } catch (_e) {} state.hls = null; }
       if (state.stream) {
@@ -1040,6 +1205,9 @@
       if (els.btnCapture) els.btnCapture.disabled = true;
       if (els.scan) els.scan.classList.add("hidden");
       if (els.capturedImg) els.capturedImg.classList.add("hidden");
+      if (els.shotEmpty) els.shotEmpty.classList.remove("hidden");
+      if (els.decisionCard) els.decisionCard.classList.add("hidden");
+      if (els.infoEmpty) els.infoEmpty.classList.remove("hidden");
       if (clearHint !== false && els.placeholder) els.placeholder.classList.remove("hidden");
       updateStreamBadge();
     }
@@ -1057,79 +1225,164 @@
       }
     }
 
-    // ------- 擷取 / OCR ------------------------------------------------------
-    function captureFromVideo() {
-      if (!els.canvas || !els.video) return null;
-      var v = els.video;
-      var w = v.videoWidth || 0, h = v.videoHeight || 0;
+    // ------- 車牌偵測 / 高解析擷取 -------------------------------------------
+    // 流程：影格 → 偵測車牌區域（邊緣能量＋長寬比＋畫面變動）→ 裁切車牌區域
+    //       → 放大為高解析 → 顯示於 img → OCR 分析該車牌影像。
+    var PLATE_ROI = { x: 0, y: 0, w: 1, h: 1 }; // 車牌搜尋區域＝整個畫面（畫面相對比例），避免車牌落在中央帶狀區外而漏拍
+    var PLATE_ENERGY_MIN = 14; // 搜尋區域最高邊緣能量門檻（低於視為無車牌）
+    var MOTION_MIN = 3.5;      // 畫面變動門檻（低於視為靜止，不觸發擷取）
+
+    // 取得目前影格的原始解析度畫布（影片或快照影像）
+    function grabFrameCanvas() {
+      var src, w, h;
+      if (state.streamType === "snapshot") {
+        src = els.streamImg;
+        if (!src) return null;
+        w = src.naturalWidth || 0; h = src.naturalHeight || 0;
+      } else {
+        src = els.video;
+        if (!src) return null;
+        w = src.videoWidth || 0; h = src.videoHeight || 0;
+      }
       if (!w || !h) return null;
-      try { v.pause(); } catch (_eP) {}
+      var cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      var ctx = cv.getContext("2d");
+      if (!ctx) return null;
+      try { ctx.drawImage(src, 0, 0, w, h); } catch (_e) { return null; }
+      return cv;
+    }
+
+    // 將車牌帶狀區域縮圖為灰階（供偵測與畫面變動判斷）
+    function roiGray(cv) {
+      var W = cv.width, H = cv.height;
+      var rx = Math.round(W * PLATE_ROI.x), ry = Math.round(H * PLATE_ROI.y);
+      var rw = Math.round(W * PLATE_ROI.w), rh = Math.round(H * PLATE_ROI.h);
+      if (rw < 16 || rh < 8) return null;
+      var dw = Math.max(16, Math.min(640, rw));
+      var dh = Math.max(8, Math.round(rh * (dw / rw)));
+      var sc = document.createElement("canvas");
+      sc.width = dw; sc.height = dh;
+      var sctx = sc.getContext("2d");
+      if (!sctx) return null;
+      sctx.drawImage(cv, rx, ry, rw, rh, 0, 0, dw, dh);
+      var imgData;
+      try { imgData = sctx.getImageData(0, 0, dw, dh); } catch (_e) { return null; }
+      var px = imgData.data;
+      var gray = new Uint8ClampedArray(dw * dh);
+      for (var i = 0, j = 0; i < px.length; i += 4, j++) {
+        gray[j] = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) | 0;
+      }
+      return { data: gray, w: dw, h: dh, rx: rx, ry: ry, rw: rw, rh: rh, W: W, H: H };
+    }
+
+    // 畫面變動判斷：與上一次的帶狀灰階比較平均差
+    function frameMotion(roi) {
+      var prev = state.prevRoiGray;
+      state.prevRoiGray = roi.data;
+      if (!prev || prev.length !== roi.data.length) return { motion: true, diff: 999 };
+      var sum = 0;
+      for (var i = 0; i < roi.data.length; i++) {
+        var d = roi.data[i] - prev[i];
+        sum += d < 0 ? -d : d;
+      }
+      var avg = sum / roi.data.length;
+      return { motion: avg >= MOTION_MIN, diff: avg };
+    }
+
+    // 以積分圖計算各候選矩形邊緣能量，找出最像車牌（高邊緣＋符合長寬比）的區域
+    function detectPlateBox(roi) {
+      var dw = roi.w, dh = roi.h, gray = roi.data;
+      var grad = new Float32Array(dw * dh);
+      for (var y = 1; y < dh - 1; y++) {
+        for (var x = 1; x < dw - 1; x++) {
+          var gi = y * dw + x;
+          var dx = gray[gi + 1] - gray[gi - 1];
+          var dy = gray[gi + dw] - gray[gi - dw];
+          grad[gi] = Math.abs(dx) + Math.abs(dy);
+        }
+      }
+      // 屏蔽攝影機 OSD 日期時間戳（通常在畫面頂部／底部）：
+      // 這些數字高邊緣能量且長寬比落在車牌區間，會被誤判為車牌。
+      var osdTop = Math.max(2, Math.round(dh * 0.20)); // 頂部 20%（涵蓋大型 OSD）
+      var osdBot = Math.max(2, Math.round(dh * 0.15)); // 底部 15%
+      for (var ty = 0; ty < osdTop; ty++) { for (var tx = 0; tx < dw; tx++) grad[ty * dw + tx] = 0; }
+      for (var by = dh - osdBot; by < dh; by++) { for (var bx = 0; bx < dw; bx++) grad[by * dw + bx] = 0; }
+      var iw = dw + 1;
+      var integral = new Float64Array(iw * (dh + 1));
+      for (var yy = 0; yy < dh; yy++) {
+        var rowSum = 0;
+        for (var xx = 0; xx < dw; xx++) {
+          rowSum += grad[yy * dw + xx];
+          integral[(yy + 1) * iw + (xx + 1)] = integral[yy * iw + (xx + 1)] + rowSum;
+        }
+      }
+      function regionSum(x0, y0, x1, y1) {
+        return integral[y1 * iw + x1] - integral[y0 * iw + x1] - integral[y1 * iw + x0] + integral[y0 * iw + x0];
+      }
+      var best = null, bestScore = -1;
+      for (var bwFrac = 0.06; bwFrac <= 0.60; bwFrac += 0.02) {
+        var bw = Math.round(dw * bwFrac);
+        if (bw < 16) continue;
+        for (var ar = 2.0; ar <= 5.0; ar += 0.5) {
+          var bh = Math.round(bw / ar);
+          if (bh < 6 || bh > dh * 0.7) continue;
+          var stepX = Math.max(2, Math.round(bw * 0.2));
+          var stepY = Math.max(2, Math.round(bh * 0.33));
+          for (var by = 0; by + bh <= dh; by += stepY) {
+            for (var bx = 0; bx + bw <= dw; bx += stepX) {
+              var e = regionSum(bx, by, bx + bw, by + bh) / (bw * bh);
+              if (e > bestScore) { bestScore = e; best = { x: bx, y: by, w: bw, h: bh }; }
+            }
+          }
+        }
+      }
+      if (!best) return null;
+      // 拒絕框中心落在 OSD 區域（頂部 20% 或底部 15%）的偵測結果，避免截到時間戳
+      var centerY = best.y + best.h / 2;
+      if (centerY < osdTop || centerY > dh - osdBot) return null;
+      // 縮圖座標 → 原始畫面座標（含帶狀區位移），並加上少許外擴
+      var scx = roi.rw / dw, scy = roi.rh / dh;
+      var padX = Math.round(best.w * scx * 0.06) + 4;
+      var padY = Math.round(best.h * scy * 0.12) + 3;
+      var x = Math.max(0, roi.rx + Math.round(best.x * scx) - padX);
+      var y = Math.max(0, roi.ry + Math.round(best.y * scy) - padY);
+      var w = Math.round(best.w * scx) + padX * 2;
+      var h = Math.round(best.h * scy) + padY * 2;
+      w = Math.min(w, roi.W - x); h = Math.min(h, roi.H - y);
+      if (w < 16 || h < 8) return null;
+      return { x: x, y: y, w: w, h: h, score: bestScore };
+    }
+
+    // 由原始影格裁切車牌區域並放大成高解析 JPEG（字元高度趨近 Tesseract 最佳區間）
+    function cropPlateHighRes(cv, box) {
+      if (!cv || !box || box.w < 8 || box.h < 6) return null;
       try {
-        var c = els.canvas;
         var tmp = document.createElement("canvas");
-        tmp.width = w; tmp.height = h;
+        tmp.width = box.w; tmp.height = box.h;
         var tctx = tmp.getContext("2d");
         if (!tctx) return null;
-        tctx.drawImage(v, 0, 0, w, h);
-        var cropTop = Math.round(h * 0.30), cropBottom = Math.round(h * 0.70);
-        var cropLeft = Math.round(w * 0.17), cropRight = Math.round(w * 0.83);
-        var croppedW = Math.max(10, cropRight - cropLeft);
-        var croppedH = Math.max(10, cropBottom - cropTop);
-        c.width = croppedW; c.height = croppedH;
-        var ctx2 = c.getContext("2d");
-        if (!ctx2) return null;
-        ctx2.drawImage(tmp, cropLeft, cropTop, croppedW, croppedH, 0, 0, croppedW, croppedH);
-        return c.toDataURL("image/jpeg", 0.95);
-      } catch (_e2) {
-        return null;
-      } finally {
-        try { v.play(); } catch (_ePl) {}
-      }
-    }
-
-    function captureFromImage() {
-      var img = els.streamImg, c = els.canvas;
-      if (!img || !c) return null;
-      var w = img.naturalWidth || 0, h = img.naturalHeight || 0;
-      if (!w || !h) return null;
-      try {
-        var tmp = document.createElement("canvas");
-        tmp.width = w; tmp.height = h;
-        var tctx = tmp.getContext("2d");
-        if (!tctx) return null;
-        tctx.drawImage(img, 0, 0, w, h);
-        var cropTop = Math.round(h * 0.30), cropBottom = Math.round(h * 0.70);
-        var cropLeft = Math.round(w * 0.17), cropRight = Math.round(w * 0.83);
-        var croppedW = Math.max(10, cropRight - cropLeft);
-        var croppedH = Math.max(10, cropBottom - cropTop);
-        c.width = croppedW; c.height = croppedH;
-        var ctx2 = c.getContext("2d");
-        if (!ctx2) return null;
-        ctx2.drawImage(tmp, cropLeft, cropTop, croppedW, croppedH, 0, 0, croppedW, croppedH);
-        return c.toDataURL("image/jpeg", 0.95);
-      } catch (_e2) {
-        return null;
-      }
-    }
-
-    function captureFrame() {
-      if (state.streamType === "snapshot") return captureFromImage();
-      return captureFromVideo();
-    }
-
-    function captureFrameWithRetry(maxAttempts) {
-      var n = Math.max(1, maxAttempts || 3);
-      for (var i = 0; i < n; i++) {
-        var out = captureFrame();
-        if (out) return out;
-      }
-      return null;
+        tctx.drawImage(cv, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+        // 高解析放大：確保輸出寬度至少 640px、高度至少 160px
+        var scale = Math.max(1, 640 / box.w, 160 / box.h);
+        var outW = Math.round(box.w * scale);
+        var outH = Math.round(box.h * scale);
+        var out = els.canvas || document.createElement("canvas");
+        out.width = outW; out.height = outH;
+        var octx = out.getContext("2d");
+        if (!octx) return null;
+        octx.imageSmoothingEnabled = true;
+        octx.imageSmoothingQuality = "high";
+        octx.drawImage(tmp, 0, 0, outW, outH);
+        return out.toDataURL("image/jpeg", 0.95);
+      } catch (_e) { return null; }
     }
 
     function showCaptured(dataUrl) {
       if (!els.capturedImg || !dataUrl) return;
       els.capturedImg.src = dataUrl;
       els.capturedImg.classList.remove("hidden");
+      if (els.shotEmpty) els.shotEmpty.classList.add("hidden");
     }
 
     async function warmupTesseract() {
@@ -1139,8 +1392,8 @@
       if (ok) {
         state.ocrWarm = true;
         setProgress(!state.cameraOn
-          ? "OCR 模組就緒。點擊「開啟影像」後開始掃描。"
-          : "OCR 模組就緒。請將車牌置於框內並點擊「擷取辨識」。", false);
+          ? "OCR 模組就緒，影像就緒後將自動掃描車牌。"
+          : "OCR 模組就緒，將自動掃描車牌。", false);
       }
       return ok;
     }
@@ -1176,6 +1429,7 @@
 
     function renderDecision(base) {
       if (!els.decisionCard) return;
+      if (els.infoEmpty) els.infoEmpty.classList.add("hidden");
       els.decisionCard.classList.remove("hidden", "allow", "deny");
       els.decisionCard.classList.add(base.decision === "allow" ? "allow" : "deny");
       if (els.resultBadge) {
@@ -1250,19 +1504,41 @@
       if (els.btnConfirmEvent) els.btnConfirmEvent.disabled = false;
       state.pending = null;
       if (els.decisionCard) els.decisionCard.classList.add("hidden");
+      if (els.infoEmpty) els.infoEmpty.classList.remove("hidden");
     }
 
     async function doCaptureAndRecognize() {
-      if (!state.cameraOn) { setProgress("請先點擊「開啟影像」後再進行辨識。", true); return; }
-      var dataUrl = captureFrameWithRetry(3);
-      if (!dataUrl) {
+      if (!state.cameraOn) { setProgress("影像尚未就緒，暫不進行辨識。", true); return; }
+
+      // 1) 取得目前影格（原始解析度畫布）
+      var cv = grabFrameCanvas();
+      if (!cv) {
         setProgress("尚未取得影像（畫面尚未就緒或跨來源受限）。請稍候 1~2 秒再試，或確認串流服務已回應 CORS。", true);
         return;
       }
+
+      // 2) 車牌帶狀區域縮圖，並與前一格比較判斷畫面是否有變動
+      var roi = roiGray(cv);
+      if (!roi) { setProgress("影像區域不足，暫時無法偵測車牌。", true); return; }
+      var motion = frameMotion(roi);
+
+      // 3) 偵測車牌區域（邊緣能量＋長寬比）；未達門檻視為畫面中沒有車牌
+      var box = detectPlateBox(roi);
+      if (!box || box.score < PLATE_ENERGY_MIN) {
+        setProgress(motion.motion ? "畫面變動中，尚未偵測到符合車牌特徵的區域。" : "未偵測到車牌畫面，持續監看中...", false);
+        return;
+      }
+
+      // 4) 偵測到車牌 → 自動拍照截取車牌畫面並放大為高解析，顯示於「擷取畫面」img
+      var dataUrl = cropPlateHighRes(cv, box);
+      if (!dataUrl) { setProgress("車牌區域裁切失敗，請調整攝影機畫面。", true); return; }
       showCaptured(dataUrl);
+
+      // 5) 系統依「擷取畫面的車牌圖片」進行高解析 OCR，並以台灣新式／舊式車牌編碼原則分析
+      setProgress("已擷取車牌畫面，正在進行高解析 OCR 分析（台灣新式／舊式車牌）...", false);
       var best = await runOCRAggregate(dataUrl);
       if (!best || !best.plate) {
-        setProgress("未偵測到符合台灣車牌格式的字串。可改用手動登錄事件。", true);
+        setProgress("已擷取車牌畫面，但未辨識出符合台灣車牌格式的號碼，請調整角度或光線。", true);
         return;
       }
       var d = decide(best.plate);
@@ -1279,18 +1555,22 @@
       setProgress("辨識完成：" + (best.rule ? best.rule.label : "") + " 信心度 " + (best.confidence || 0) + "%。請確認後寫入事件。", d.decision !== "allow");
     }
 
+    function scanIntervalMs() {
+      var sec = parseInt(state.scanSec, 10);
+      if (!(sec >= 1 && sec <= 120)) sec = 5;
+      return sec * 1000;
+    }
+
     function startAutoRec() {
       if (state.autoTimer) return;
-      if (!state.cameraOn) { setProgress("請先開啟影像，再啟用自動辨識。", true); return; }
+      if (!state.cameraOn) { setProgress("影像尚未就緒，稍後將自動開始掃描。", true); return; }
       state.autoRec = true;
-      if (els.btnAuto) els.btnAuto.setAttribute("aria-pressed", "true");
-      if (els.btnAutoLabel) els.btnAutoLabel.textContent = "自動辨識：開";
-      if (els.btnAuto) { els.btnAuto.classList.add("cam-btn-primary"); els.btnAuto.classList.remove("cam-btn-ghost"); }
-      setProgress("自動辨識已開啟，每 3 秒自動擷取一次。", false);
+      var sec = Math.round(scanIntervalMs() / 1000);
+      setProgress("自動車牌掃描已開啟，每 " + sec + " 秒自動擷取一次（台灣地區車牌）。", false);
       var tick = async function () {
         if (state.destroyed || !state.autoRec) return;
-        if (state.cameraOn && !state.ocrBusy && !state.pending) { await doCaptureAndRecognize(); }
-        state.autoTimer = setTimeout(tick, 3000);
+        if (state.cameraOn && !state.ocrBusy) { await doCaptureAndRecognize(); }
+        state.autoTimer = setTimeout(tick, scanIntervalMs());
       };
       state.autoTimer = setTimeout(tick, 1500);
     }
@@ -1298,9 +1578,33 @@
     function stopAutoRec() {
       state.autoRec = false;
       if (state.autoTimer) { clearTimeout(state.autoTimer); state.autoTimer = null; }
-      if (els.btnAuto) els.btnAuto.setAttribute("aria-pressed", "false");
-      if (els.btnAutoLabel) els.btnAutoLabel.textContent = "自動辨識：關";
-      if (els.btnAuto) { els.btnAuto.classList.remove("cam-btn-primary"); els.btnAuto.classList.add("cam-btn-ghost"); }
+    }
+
+    // 掃描間隔設定（儲存於本機；預設 5 秒，可設定 1～120 秒）
+    function scanSecKey() { return "lpr_scan_sec_" + (state.communityId || "default"); }
+    function loadScanSec() {
+      var n = 5;
+      try {
+        var v = parseInt(localStorage.getItem(scanSecKey()), 10);
+        if (v >= 1 && v <= 120) n = v;
+      } catch (_e) {}
+      state.scanSec = n;
+      if (els.scanSec) els.scanSec.value = String(n);
+    }
+    function saveScanSec(raw) {
+      var n = parseInt(raw, 10);
+      if (!(n >= 1 && n <= 120)) n = 5;
+      state.scanSec = n;
+      try { localStorage.setItem(scanSecKey(), String(n)); } catch (_e) {}
+      if (els.scanSec) els.scanSec.value = String(n);
+    }
+    function bindScanSec() {
+      if (!els.scanSec) return;
+      els.scanSec.addEventListener("change", function () {
+        saveScanSec(els.scanSec.value);
+        if (state.autoRec) { stopAutoRec(); startAutoRec(); }
+        setProgress("掃描間隔已設為每 " + state.scanSec + " 秒。", false);
+      });
     }
 
     // ------- 車道 CRUD --------------------------------------------------------
@@ -1378,7 +1682,7 @@
           if (els.laneSelect) els.laneSelect.value = id;
           var lane = getActiveLane();
           if (lane && lane.streamType) setStreamConfig({ streamType: lane.streamType, streamUrl: lane.streamUrl }, true);
-          switchTab("camera");
+          switchTab("viewer");
         });
       });
       els.lanesList.querySelectorAll("[data-del-lane]").forEach(function (btn) {
@@ -1558,9 +1862,13 @@
 
     // ------- 分頁 / 事件綁定 --------------------------------------------------
     function switchTab(tab) {
-      var panels = { camera: els.cameraPanel, events: els.eventsPanel, whitelist: els.whitelistPanel, lanes: els.lanesPanel };
+      var panels = { viewer: els.viewerPanel, camera: els.cameraPanel, events: els.eventsPanel, whitelist: els.whitelistPanel, lanes: els.lanesPanel };
       if (!tab || !panels[tab]) return;
       Object.keys(panels).forEach(function (k) { if (panels[k]) panels[k].classList.toggle("hidden", k !== tab); });
+      // 「影像畫面」與「即時辨識」共用同一份即時影像區塊，切換時把區塊移到目前分頁的插槽
+      var slot = tab === "viewer" ? els.viewerLiveSlot : (tab === "camera" ? els.cameraLiveSlot : null);
+      if (slot && els.liveBlock && els.liveBlock.parentNode !== slot) slot.appendChild(els.liveBlock);
+      if (tab === "viewer") { renderCamTabs(); autoSelectFirstCam(); }
       if (tab === "events") loadEvents();
       if (tab === "whitelist") loadWhitelist();
       if (tab === "lanes") loadLanes();
@@ -1579,6 +1887,18 @@
 
     function bindCameras() {
       if (els.btnAddCam) els.btnAddCam.addEventListener("click", function () { openCamWizard(""); });
+      // 「影像畫面」分頁上方的攝影機名稱子子分頁：點選切換該台影像
+      if (els.camTabs) {
+        els.camTabs.addEventListener("click", function (ev) {
+          var btn = ev.target && ev.target.closest ? ev.target.closest("[data-cam-tab]") : null;
+          if (!btn) return;
+          var id = btn.getAttribute("data-cam-tab");
+          if (!id) return;
+          var cam = null;
+          loadCams().forEach(function (c) { if (c.id === id) cam = c; });
+          if (cam) applyCam(cam);
+        });
+      }
       if (els.camModalClose) els.camModalClose.addEventListener("click", function () { closeCamWizard(); });
       if (els.camModalMask) els.camModalMask.addEventListener("click", function () { closeCamWizard(); });
       if (els.wzCancel) els.wzCancel.addEventListener("click", function () { closeCamWizard(); });
@@ -1699,6 +2019,7 @@
         els.btnCancelEvent.addEventListener("click", function () {
           state.pending = null;
           if (els.decisionCard) els.decisionCard.classList.add("hidden");
+          if (els.infoEmpty) els.infoEmpty.classList.remove("hidden");
         });
       }
       if (els.btnManualEvent) {
@@ -1740,7 +2061,10 @@
       if (!hasMD) els.hint.textContent = "此瀏覽器不支援本機攝影機，請改用影像串流來源或手動登錄事件";
     }
 
-    var onVisibility = function () { if (document.hidden && state.cameraOn) stopAutoRec(); };
+    var onVisibility = function () {
+      if (document.hidden && state.cameraOn) stopAutoRec();
+      else if (!document.hidden && state.cameraOn && !state.autoRec) startAutoRec();
+    };
     var onBeforeUnload = function () { stopSource(false); };
 
     function elInit() {
@@ -1752,12 +2076,16 @@
       state.communityId = String(opts.communityId || "").trim() || resolveCommunityId();
       state.db = opts.db || initFirebase();
       bindTypeSwitch(); bindCameraButtons(); bindLaneControls(); bindEventButtons(); bindListButtons(); bindCameras();
+      bindScanSec();
       document.addEventListener("visibilitychange", onVisibility);
       window.addEventListener("beforeunload", onBeforeUnload);
       initHintForUnsupportedMedia();
       setStreamConfig({ streamType: "local", streamUrl: "" }, true);
       updateStreamBadge();
-      renderCamList();
+      loadScanSec();
+      hydrateCams();
+      // 預設選取第一台攝影機並自動開啟影像（影像就緒後即自動掃描車牌）
+      autoSelectFirstCam();
 
       if (state.db) {
         try {

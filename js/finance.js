@@ -293,7 +293,8 @@
       ".fin-print .sign .item{border:1px solid #d1d5db;border-radius:8px;padding:6px 8px 7px;background:#fff;display:flex;flex-direction:column;}",
       ".fin-print .sign .item .k{font-size:10px;font-weight:900;color:#6b7280;letter-spacing:.3px;}",
       ".fin-print .sign .item .by{font-size:9px;font-weight:900;color:#b71c1c;min-height:22px;text-align:center;display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px;}",
-      ".fin-print .sign .item .dt{font-size:8.5px;font-weight:700;color:#9ca3af;text-align:right;}"
+      ".fin-print .sign .item .dt{font-size:8.5px;font-weight:700;color:#9ca3af;text-align:right;}",
+      ".fin-print .ff-foot{margin-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#6b7280;font-weight:800;border-top:1px solid #e5e7eb;padding-top:6px;}"
     ].join("");
     st.textContent = css;
     document.head.appendChild(st);
@@ -530,7 +531,24 @@
       if (payload && payload.pdfHeader && typeof payload.pdfHeader === "object") {
         data.pdfHeader = Model.normalizePdfHeader(payload.pdfHeader);
       }
+      // 各費用名目「帶入的車位類別」設定（未帶入時不覆寫既有值）
+      if (payload && payload.feeParkingSel && typeof payload.feeParkingSel === "object") {
+        data.feeParkingSel = Model.normalizeFeeParkingSel(payload.feeParkingSel);
+      }
       return Model.configDoc(db, cid).set(data, { merge: true });
+    },
+
+    /** 各費用名目「帶入的車位類別」：正規化為 { [費用名目]: [車位類別, ...] } */
+    normalizeFeeParkingSel: function (v) {
+      const src = (v && typeof v === "object" && !Array.isArray(v)) ? v : {};
+      const out = {};
+      Object.keys(src).forEach(function (k) {
+        const key = String(k || "").trim();
+        if (!key) return;
+        const arr = Array.isArray(src[k]) ? src[k] : [];
+        out[key] = arr.map(function (x) { return String(x || "").trim(); }).filter(Boolean);
+      });
+      return out;
     },
 
     /** PDF 抬頭設定：正規化欄位 */
@@ -651,6 +669,8 @@
         name: String(payload.name || "").trim(),
         type: String(payload.type || "").trim(),
         openingBalance: toNum(payload.openingBalance, 0),
+        openingDate: String(payload.openingDate || "").trim(),
+        accountNo: String(payload.accountNo || "").trim(),
         note: String(payload.note || "").trim(),
         order: toNum(payload.order, 0),
         updatedAt: serverTs(),
@@ -728,7 +748,8 @@
           category: String((it && it.category) || "").trim(),
           amount: toNum(it && it.amount, 0),
           startMonth: /^\d{4}-\d{2}$/.test(start) ? start : "",
-          note: String((it && it.note) || "").trim()
+          note: String((it && it.note) || "").trim(),
+          spaces: (Array.isArray(it && it.spaces) ? it.spaces : []).map(function (x) { return String(x || ""); }).filter(Boolean)
         };
       }).filter(function (it) { return it.category; });
       const data = {
@@ -1461,6 +1482,137 @@
       });
     },
 
+    /** 管理費／各費用名目清單：依「每頁筆數」切頁，回傳各頁 A4 直式 HTML（每頁皆有頁首＋欄位標題＋頁尾） */
+    buildFeeSheetPages: function (opts) {
+      const cfg = opts || {};
+      /* 每頁筆數：toNum 對於 undefined 會回傳 0（Number("")===0），故以 || 30 補回預設值 */
+      const perPage = Math.max(1, Math.floor(toNum(cfg.perPage, 0)) || 30);
+      const hdr = Export.resolvePdfHeader(cfg.pdfHeader);
+      const stamp = nowStamp();
+      const communityText = esc(cfg.communityName || "—");
+      const monthLabel = String(cfg.month || "");
+      const title = String(cfg.title || "住戶費用清單");
+      const subTab = String(cfg.subTabLabel || "");
+      const formNo = [hdr.companyCode, hdr.communityCode, hdr.feeFormCode || "FEE",
+        stamp.slice(0, 10).replace(/-/g, "")].filter(Boolean).join("-");
+      const markLines = splitTwoLines(cfg.communityName);
+      const logoHtml = hdr.logo
+        ? '<img src="' + esc(hdr.logo) + '" style="width:40px;height:40px;object-fit:contain;border-radius:8px;" alt="LOGO"/>'
+        : '<div class="mark">' + esc(markLines[0]) + '<br>' + esc(markLines[1]) + '</div>';
+      /* 每頁重複的頁首：文件抬頭＋報表標題列 */
+      const head = '<div class="doc-head">' +
+        '<div class="brand">' + logoHtml +
+        '<div class="nm">' + communityText + '<small>' + esc(hdr.subtitle) + '</small></div></div>' +
+        '<div class="doc-meta">表單編號：<b>' + esc(formNo) + '</b><br>' +
+        '匯出人：' + esc(cfg.exportedBy || "—") + '<br>列印時間：' + esc(stamp) + '</div></div>' +
+        '<div class="title"><h1>' + communityText + '　' + esc(title) + '</h1>' +
+        '<div class="sub">' + (subTab ? ("子分頁：" + esc(subTab) + "　") : "") +
+        '資料月份：' + esc(monthLabel || "—") + '　幣別：新台幣（元）</div></div>';
+
+      /* 依模式準備：欄位數、欄位標題列、資料列、摘要資訊（kv）與合計列（置於最後一頁） */
+      let cols;
+      let headRow;
+      let rowList;
+      let kvItems;
+      let secTitle;
+      let footRow;
+      if (cfg.mode === "overview") {
+        const cats = Array.isArray(cfg.cats) ? cfg.cats : [];
+        const list = Array.isArray(cfg.residents) ? cfg.residents : [];
+        cols = cats.length + 2;
+        headRow = "<tr><th>住戶</th>" +
+          cats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
+          '<th class="num">合計</th></tr>';
+        rowList = list.map(function (x) {
+          return "<tr><td>" + esc(x.label || "") + (x.committee ? "（委員）" : "") + "</td>" +
+            cats.map(function (c) {
+              const a = toNum((x.amounts || {})[c], 0);
+              return '<td class="num">' + (a ? fmtMoney(a) : "—") + "</td>";
+            }).join("") +
+            '<td class="num" style="font-weight:900;color:#15803d;">' + (x.total ? fmtMoney(x.total) : "—") + "</td></tr>";
+        });
+        kvItems = [
+          ["社區名稱", cfg.communityName || "—"],
+          ["子分頁", subTab || "總覽"],
+          ["資料月份", monthLabel || "—"],
+          ["住戶數", list.length + " 戶"],
+          ["費用名目數", cats.length + " 項"],
+          ["每月應收合計", fmtMoney(cfg.grandTotal) + " 元"]
+        ];
+        secTitle = "各住戶費用明細";
+        footRow = "<tr><td>合計（" + list.length + " 戶）</td>" +
+          cats.map(function (c) { return '<td class="num">' + fmtMoney((cfg.catTotals || {})[c]) + "</td>"; }).join("") +
+          '<td class="num" style="color:#15803d;">' + fmtMoney(cfg.grandTotal) + "</td></tr>";
+      } else {
+        const list = Array.isArray(cfg.rows) ? cfg.rows : [];
+        const amountLabel = String(cfg.amountLabel || "金額");
+        const showParking = Boolean(cfg.showParking);
+        cols = 7 + (showParking ? 1 : 0);
+        headRow = "<tr><th>編號</th><th>戶號</th><th>姓名</th>" +
+          '<th class="num">' + esc(amountLabel) + "</th><th>開始月份</th>" +
+          '<th class="num">本月已繳</th>' + (showParking ? "<th>車位編號</th>" : "") + "<th>備註</th></tr>";
+        rowList = list.map(function (x) {
+          return "<tr>" +
+            "<td>" + esc(x.unitNo || "—") + "</td>" +
+            "<td>" + esc(x.unit || "—") + "</td>" +
+            "<td>" + esc(x.name || "—") + (x.committee ? "（委員）" : "") + "</td>" +
+            '<td class="num">' + (x.amount ? fmtMoney(x.amount) : "未設定") + "</td>" +
+            "<td>" + esc(x.startMonth || "—") + "</td>" +
+            '<td class="num" style="color:#15803d;">' + (x.got ? fmtMoney(x.got) : "—") + "</td>" +
+            (showParking ? "<td>" + esc(x.parking || "—") + "</td>" : "") +
+            "<td>" + esc(x.note || "—") + "</td>" +
+            "</tr>";
+        });
+        kvItems = [
+          ["社區名稱", cfg.communityName || "—"],
+          ["子分頁", subTab || "—"],
+          ["資料月份", monthLabel || "—"],
+          ["戶數", list.length + " 戶"],
+          ["已設定戶數", String(cfg.setCount || 0)],
+          ["應收合計", fmtMoney(cfg.total) + " 元"]
+        ];
+        secTitle = amountLabel + "清單";
+        footRow = '<tr><td colspan="3">合計（' + list.length + ' 戶）</td>' +
+          '<td class="num">' + fmtMoney(cfg.total) + '</td><td></td>' +
+          '<td class="num" style="color:#15803d;">' + fmtMoney(cfg.collected) + '</td>' +
+          (showParking ? "<td></td>" : "") + "<td></td></tr>";
+      }
+
+      const kv = '<div class="kv">' + kvItems.map(function (r) {
+        return '<div class="row"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(r[1]) + '</div></div>';
+      }).join("") + "</div>";
+
+      const totalRows = rowList.length;
+      const pageCount = Math.max(1, Math.ceil(totalRows / perPage));
+      const pages = [];
+      for (let p = 0; p < pageCount; p++) {
+        const slice = rowList.slice(p * perPage, p * perPage + perPage);
+        const isLast = p === pageCount - 1;
+        const bodyHtml = slice.length
+          ? slice.join("")
+          : '<tr><td colspan="' + cols + '" class="ctr" style="color:#6b7280;">無資料</td></tr>';
+        const table = "<table><thead>" + headRow + "</thead><tbody>" + bodyHtml + "</tbody>" +
+          (isLast && totalRows ? "<tfoot>" + footRow + "</tfoot>" : "") + "</table>";
+        const sec = '<div class="sec"><h2>' + esc(secTitle) +
+          '<span class="n">本頁 ' + slice.length + " 筆</span></h2>" + table + "</div>";
+        const foot = '<div class="ff-foot"><span>第 ' + (p + 1) + " / " + pageCount + ' 頁</span>' +
+          "<span>列印時間：" + esc(stamp) + "</span></div>";
+        pages.push(head + kv + sec + foot);
+      }
+      return pages;
+    },
+
+    /** 管理費／各費用名目子分頁：下載 PDF（A4 直式、每頁 30 筆、每頁皆有頁首／頁尾、含預覽） */
+    feeSheetToPdf: function (opts) {
+      const cfg = opts || {};
+      const filename = sanitizeFilename(cfg.communityName) + "_財報系統_" +
+        sanitize(String(cfg.subTabLabel || "住戶費用")) + ".pdf";
+      return Export.exportPdfPagedHtml(Export.buildFeeSheetPages(cfg), filename, {
+        exportedBy: cfg.exportedBy || "",
+        watermark: cfg.watermark || cfg.communityName || ""
+      });
+    },
+
     /** 將指定 HTML 內容繪製成 A4 PDF 並開啟預覽（自動加註頁碼、匯出人／時間與浮水印） */
     exportPdfFromHtml: async function (innerHtml, filename, opts) {
       const cfg = opts || {};
@@ -1526,6 +1678,84 @@
         return true;
       } catch (e) {
         console.warn("[finance] pdf export failed", e);
+        Export.printFallback(printEl);
+        return false;
+      } finally {
+        if (printEl.parentNode) printEl.parentNode.removeChild(printEl);
+      }
+    },
+
+    /**
+     * 逐頁繪製成 A4 直式 PDF：每一頁 HTML 各自渲染為獨立 A4（每頁皆有頁首／頁尾），
+     * 內容過高時等比縮小以完整放入單頁，並加註浮水印後開啟預覽。
+     */
+    exportPdfPagedHtml: async function (pages, filename, opts) {
+      const cfg = opts || {};
+      const list = Array.isArray(pages) ? pages : [];
+      const h2c = window.html2canvas;
+      const printEl = document.createElement("div");
+      printEl.className = "fin-print";
+      try {
+        if (!h2c) throw new Error("html2canvas 未載入");
+        const mod = await import("https://esm.sh/jspdf@2.5.1");
+        const JsPDF = mod && (mod.jsPDF || mod.default);
+        if (!JsPDF) throw new Error("jsPDF 載入失敗");
+        const pdf = new JsPDF({ orientation: "p", unit: "mm", format: "a4" });
+        const pageW = pdf.internal.pageSize.getWidth();
+        const pageH = pdf.internal.pageSize.getHeight();
+        /* 浮水印（社區名稱）：與 exportPdfFromHtml 相同畫法，逐頁蓋印 */
+        let wmImg = "";
+        const mark = String(cfg.watermark || "").trim();
+        if (mark) {
+          const SCALE = 3;
+          const cv = document.createElement("canvas");
+          cv.width = Math.round(pageW * SCALE);
+          cv.height = Math.round(pageH * SCALE);
+          const g = cv.getContext("2d");
+          g.translate(cv.width / 2, cv.height / 2);
+          g.rotate((-28 * Math.PI) / 180);
+          g.font = "900 " + Math.round(cv.width * 0.09) + "px 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif";
+          if ("letterSpacing" in g) g.letterSpacing = Math.round(cv.width * 0.017) + "px";
+          g.fillStyle = "rgba(15,23,42,0.06)";
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillText(mark, 0, 0);
+          wmImg = cv.toDataURL("image/png");
+        }
+        let first = true;
+        for (let i = 0; i < list.length; i++) {
+          const el = document.createElement("div");
+          el.className = "fin-print";
+          el.innerHTML = list[i];
+          document.body.appendChild(el);
+          try {
+            const canvas = await h2c(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+            const imgData = canvas.toDataURL("image/jpeg", 0.92);
+            const ratio = canvas.height / canvas.width;
+            let drawW = pageW;
+            let drawH = pageW * ratio;
+            if (drawH > pageH) { drawH = pageH; drawW = pageH / ratio; }
+            const offsetX = (pageW - drawW) / 2;
+            const offsetY = (pageH - drawH) / 2;
+            if (!first) pdf.addPage();
+            first = false;
+            pdf.addImage(imgData, "JPEG", offsetX, offsetY, drawW, drawH);
+            if (wmImg) pdf.addImage(wmImg, "PNG", 0, 0, pageW, pageH);
+          } finally {
+            if (el.parentNode) el.parentNode.removeChild(el);
+          }
+        }
+        if (first) pdf.addPage();
+        const dataUri = pdf.output("datauristring");
+        if (typeof window.openPdfViewer === "function") {
+          window.openPdfViewer(dataUri, filename);
+        } else {
+          Export.downloadDataUrl(dataUri, filename);
+        }
+        return true;
+      } catch (e) {
+        console.warn("[finance] paged pdf export failed", e);
+        printEl.innerHTML = list.join("");
         Export.printFallback(printEl);
         return false;
       } finally {
@@ -2070,7 +2300,13 @@
         unsubCommunity: null,
         unsubResidents: null,
         unsubNotices: null,
-        unsubAudits: null
+        unsubAudits: null,
+        spaces: [],
+        parkingCats: [],
+        feeParkingSel: {},
+        parkingMenuEl: null,
+        spacePickerEl: null,
+        unsubSpaces: null
       };
 
       const cleanup = function () {
@@ -2085,6 +2321,15 @@
         if (state.unsubResidents) { try { state.unsubResidents(); } catch (e) { /* 忽略 */ } state.unsubResidents = null; }
         if (state.unsubNotices) { try { state.unsubNotices(); } catch (e) { /* 忽略 */ } state.unsubNotices = null; }
         if (state.unsubAudits) { try { state.unsubAudits(); } catch (e) { /* 忽略 */ } state.unsubAudits = null; }
+        if (state.unsubSpaces) { try { state.unsubSpaces(); } catch (e) { /* 忽略 */ } state.unsubSpaces = null; }
+        if (state.parkingMenuEl && state.parkingMenuEl.parentNode) {
+          state.parkingMenuEl.parentNode.removeChild(state.parkingMenuEl);
+        }
+        state.parkingMenuEl = null;
+        if (state.spacePickerEl && state.spacePickerEl.parentNode) {
+          state.spacePickerEl.parentNode.removeChild(state.spacePickerEl);
+        }
+        state.spacePickerEl = null;
       };
       window.__nwFinanceCleanup = cleanup;
 
@@ -2117,6 +2362,7 @@
           incomeTargets: cfgList("incomeTargets").slice(),
           expenseTargets: cfgList("expenseTargets").slice(),
           feeCategories: cfgList("feeCategories").slice(),
+          feeParkingSel: Model.normalizeFeeParkingSel(state.config && state.config.feeParkingSel),
           recurring: cfgList("recurring").map(function (it) { return Object.assign({}, it); }),
           notice: Object.assign({}, DEFAULT_CONFIG.notice, (state.config && state.config.notice) || {}),
           pdfHeader: Model.normalizePdfHeader(Object.assign({}, DEFAULT_CONFIG.pdfHeader, (state.config && state.config.pdfHeader) || {})),
@@ -2213,6 +2459,8 @@
               name: String(v.name || ""),
               type: String(v.type || ""),
               openingBalance: toNum(v.openingBalance, 0),
+              openingDate: String(v.openingDate || ""),
+              accountNo: String(v.accountNo || ""),
               note: String(v.note || ""),
               order: toNum(v.order, 0)
             });
@@ -2270,7 +2518,8 @@
                 category: String((it && it.category) || "").trim(),
                 amount: toNum(it && it.amount, 0),
                 startMonth: String((it && it.startMonth) || "").trim(),
-                note: String((it && it.note) || "")
+                note: String((it && it.note) || ""),
+                spaces: (Array.isArray(it && it.spaces) ? it.spaces : []).map(function (x) { return String(x || ""); }).filter(Boolean)
               };
             }).filter(function (it) { return it.category; });
             list.push({
@@ -2375,6 +2624,7 @@
             incomeTargets: v && Array.isArray(v.incomeTargets) ? v.incomeTargets.slice() : [],
             expenseTargets: v && Array.isArray(v.expenseTargets) ? v.expenseTargets.slice() : [],
             feeCategories: v && Array.isArray(v.feeCategories) ? v.feeCategories.slice() : [],
+            feeParkingSel: Model.normalizeFeeParkingSel(v && v.feeParkingSel),
             recurring: v && Array.isArray(v.recurring) ? v.recurring.map(function (it) {
               const day = toNum(it && it.day, 1);
               return {
@@ -2393,6 +2643,8 @@
             notice: Object.assign({}, DEFAULT_CONFIG.notice, (v && v.notice) || {}),
             pdfHeader: Model.normalizePdfHeader(Object.assign({}, DEFAULT_CONFIG.pdfHeader, (v && v.pdfHeader) || {}))
           };
+          /* 各費用名目已帶入的車位類別：由設定值還原（重整後仍保留） */
+          state.feeParkingSel = Object.assign({}, state.config.feeParkingSel);
           state.configUpdatedAt = v ? tsToStr(v.updatedAt) : "";
           render();
         }, function (err) {
@@ -2485,6 +2737,280 @@
         };
       };
 
+      /**
+       * 車位管理：讀取社區車位清單（communities/{cid}/parkingSpaces）。
+       * 資料來源為「車位管理」內各子分頁（各車位類別）之車位；「設定」子分頁不含車位資料，故不影響。
+       * 用於「管理費」住戶列表可選擇顯示「車位編號」欄位。
+       */
+      const subscribeSpaces = function () {
+        if (state.unsubSpaces) { try { state.unsubSpaces(); } catch (e) { /* 忽略 */ } state.unsubSpaces = null; }
+        const ref = db.collection("communities").doc(cid);
+        const u1 = ref.collection("parkingSpaces")
+          .onSnapshot(function (snap) {
+            state.spaces = (snap && snap.docs ? snap.docs : []).map(function (d) {
+              const v = (d && typeof d.data === "function") ? (d.data() || {}) : {};
+              return {
+                id: String(d.id || ""),
+                category: String(v.category || ""),
+                spaceNo: String(v.spaceNo || ""),
+                area: String(v.area || ""),
+                nature: String(v.nature || ""),
+                userUid: String(v.userUid || ""),
+                userName: String(v.userName || ""),
+                ownerUid: String(v.ownerUid || ""),
+                ownerName: String(v.ownerName || "")
+              };
+            });
+            render();
+          }, function (err) {
+            console.warn("[finance] parkingSpaces subscribe failed", err);
+          });
+        /* 車位管理設定：車位類別（子分頁）清單，供「操作」欄設定按鈕挑選帶入來源 */
+        const u2 = ref.collection("parkingSpaceConfig").doc("config")
+          .onSnapshot(function (snap) {
+            const v = (snap && snap.exists && snap.data && snap.data()) || {};
+            const custom = Array.isArray(v.categories) ? v.categories : [];
+            const out = ["汽車"];
+            custom.forEach(function (c) {
+              const s = String(c || "").trim();
+              if (s && out.indexOf(s) === -1) out.push(s);
+            });
+            state.parkingCats = out;
+            render();
+          }, function (err) {
+            console.warn("[finance] parkingSpaceConfig subscribe failed", err);
+          });
+        state.unsubSpaces = function () {
+          try { u1(); } catch (e) { /* 忽略 */ }
+          try { u2(); } catch (e) { /* 忽略 */ }
+        };
+      };
+
+      /** 車位管理可帶入的車位類別（子分頁；固定「汽車」在最前，其後為自訂類別與實際出現的類別） */
+      const parkingCategories = function () {
+        const out = [];
+        const push = function (c) {
+          const s = String(c || "").trim();
+          if (s && out.indexOf(s) === -1) out.push(s);
+        };
+        (state.parkingCats || []).forEach(push);
+        (state.spaces || []).forEach(function (s) { push(s.category); });
+        if (!out.length) out.push("汽車");
+        return out;
+      };
+
+      /** 車位顯示文字（僅車位編號；查無車位資料時顯示原始值） */
+      const spaceLabelOf = function (id) {
+        const key = String(id || "");
+        const s = (state.spaces || []).find(function (x) { return String(x.id) === key; });
+        if (!s) return key;
+        return String(s.spaceNo || "") || key;
+      };
+
+      /** 某住戶於指定費用名目所選的車位（存於費用名目的 spaces 欄位，值為車位 id） */
+      const itemSpacesOf = function (residentId, feeCat) {
+        const rec = (state.feeExtras || []).find(function (x) { return String(x.userId) === String(residentId || ""); });
+        const it = rec && Array.isArray(rec.items)
+          ? rec.items.find(function (x) { return String(x.category || "") === String(feeCat || ""); })
+          : null;
+        return it && Array.isArray(it.spaces) ? it.spaces.slice() : [];
+      };
+
+      /** 各子分頁（費用名目）獨立記錄已勾選的車位類別：{ [費用名目]: [車位類別] } */
+      const parkingSelOf = function (feeCat) {
+        const map = state.feeParkingSel || {};
+        const arr = map[String(feeCat || "")];
+        return Array.isArray(arr) ? arr : [];
+      };
+
+      /** 設定某子分頁已勾選的車位類別 */
+      const setParkingSelOf = function (feeCat, arr) {
+        const map = state.feeParkingSel || {};
+        const next = Object.assign({}, map);
+        next[String(feeCat || "")] = (arr || []).slice();
+        state.feeParkingSel = next;
+      };
+
+      /** 「車位編號」儲存格：顯示該費用名目已選車位；點選欄位即可挑選（可單選或複選；來源：車位管理該類別全部車位） */
+      const parkingCellOf = function (residentId, feeCat) {
+        const ids = itemSpacesOf(residentId, feeCat);
+        const list = ids.length
+          ? ids.map(function (id) { return '<div style="margin:2px 0;">' + esc(spaceLabelOf(id)) + "</div>"; }).join("")
+          : '<span style="color:#9ca3af;">未選擇</span>';
+        if (!canWrite) return list;
+        return '<div data-fin-space-pick="' + esc(residentId) +
+          '" data-fin-space-pick-cat="' + esc(feeCat) +
+          '" title="點選可挑選車位編號（可單選或複選；來源：車位管理）" ' +
+          'style="cursor:pointer;min-height:22px;padding:4px 6px;border:1px dashed rgba(17,24,39,.18);border-radius:8px;">' +
+          list + "</div>";
+      };
+
+      /** 點擊「車位挑選」選單以外區域時關閉 */
+      const onSpacePickerDocClick = function (e) {
+        if (state.spacePickerEl && !state.spacePickerEl.contains(e.target)) closeSpacePicker();
+      };
+
+      /** 關閉「車位挑選」選單 */
+      const closeSpacePicker = function () {
+        if (state.spacePickerEl && state.spacePickerEl.parentNode) {
+          state.spacePickerEl.parentNode.removeChild(state.spacePickerEl);
+        }
+        state.spacePickerEl = null;
+        document.removeEventListener("click", onSpacePickerDocClick, false);
+      };
+
+      /**
+       * 開啟「車位編號」挑選器：列出「車位管理」中所選車位類別的全部車位（可單選或複選）。
+       * @param anchorBtn 觸發按鈕（定位錨點）
+       * @param cats      要列出的車位類別（空陣列時列出全部）
+       * @param selected  目前已選車位 id 陣列
+       * @param onApply   按下「完成」時回呼（帶入最新選取陣列）
+       */
+      const openSpacePicker = function (anchorBtn, cats, selected, onApply) {
+        if (state.spacePickerEl) { closeSpacePicker(); return; }
+        const selCats = (Array.isArray(cats) && cats.length) ? cats : parkingCategories();
+        const list = (state.spaces || []).filter(function (s) {
+          return selCats.indexOf(s.category) !== -1;
+        }).slice().sort(function (a, b) {
+          const aa = String(a.area || ""), ba = String(b.area || "");
+          if (aa !== ba) return aa.localeCompare(ba, "zh-Hant");
+          return String(a.spaceNo || "").localeCompare(String(b.spaceNo || ""), "zh-Hant", { numeric: true });
+        });
+        const picked = (Array.isArray(selected) ? selected : []).map(String);
+        const menu = document.createElement("div");
+        menu.className = "fin-popmenu";
+        menu.style.cssText = "position:fixed;z-index:1000001;background:#fff;border:1px solid rgba(17,24,39,.14);" +
+          "border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.18);padding:8px;min-width:240px;max-width:min(86vw,340px);";
+        const rowsHtml = list.length
+          ? list.map(function (s) {
+              const on = picked.indexOf(String(s.id)) !== -1;
+              const text = [s.area, s.spaceNo].filter(Boolean).join(" ") || "（未命名）";
+              const catTag = (s.category && s.category !== "汽車")
+                ? '<span class="fin-tag" style="background:rgba(29,78,216,.12);color:#1d4ed8;margin-right:4px;">' + esc(s.category) + "</span>"
+                : "";
+              return '<label style="display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer;font-weight:700;font-size:calc(13px * var(--fs, 1));">' +
+                '<input type="checkbox" data-fin-space-id="' + esc(s.id) + '"' + (on ? " checked" : "") + ' style="width:16px;height:16px;"/>' +
+                "<span>" + catTag + esc(text) + "</span></label>";
+            }).join("")
+          : '<div style="padding:10px 8px;color:#6b7280;font-weight:700;font-size:calc(12px * var(--fs, 1));">所選車位類別尚無車位資料。</div>';
+        menu.innerHTML =
+          '<div style="padding:4px 8px 6px;font-size:calc(11px * var(--fs, 1));font-weight:900;color:#6b7280;">選擇車位編號（' + esc(selCats.join("、")) + "）</div>" +
+          '<div style="max-height:min(52vh,320px);overflow:auto;">' + rowsHtml + "</div>" +
+          '<div style="border-top:1px solid rgba(17,24,39,.08);margin:6px 0 4px;"></div>' +
+          '<div style="display:flex;gap:6px;">' +
+          '<button type="button" data-fin-space-clear="1" style="flex:1;padding:7px 8px;border:0;background:rgba(17,24,39,.05);border-radius:8px;cursor:pointer;font-weight:800;font-size:calc(12px * var(--fs, 1));color:#b91c1c;">清除全部</button>' +
+          '<button type="button" data-fin-space-done="1" style="flex:1;padding:7px 8px;border:0;background:#1d4ed8;border-radius:8px;cursor:pointer;font-weight:800;font-size:calc(12px * var(--fs, 1));color:#fff;">完成</button>' +
+          "</div>";
+        document.body.appendChild(menu);
+        const rect = anchorBtn.getBoundingClientRect();
+        const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - menu.offsetHeight - 8));
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8));
+        menu.style.top = top + "px";
+        menu.style.left = left + "px";
+        state.spacePickerEl = menu;
+        menu.querySelectorAll("[data-fin-space-id]").forEach(function (cb) {
+          cb.onchange = function () {
+            const id = cb.getAttribute("data-fin-space-id");
+            const i = picked.indexOf(id);
+            if (cb.checked && i === -1) picked.push(id);
+            if (!cb.checked && i !== -1) picked.splice(i, 1);
+          };
+        });
+        const clearBtn = menu.querySelector("[data-fin-space-clear]");
+        if (clearBtn) clearBtn.onclick = function () {
+          picked.length = 0;
+          menu.querySelectorAll("[data-fin-space-id]").forEach(function (cb) { cb.checked = false; });
+        };
+        const doneBtn = menu.querySelector("[data-fin-space-done]");
+        if (doneBtn) doneBtn.onclick = function () {
+          if (typeof onApply === "function") onApply(picked.slice());
+          closeSpacePicker();
+        };
+        window.setTimeout(function () { document.addEventListener("click", onSpacePickerDocClick, false); }, 0);
+      };
+
+      /** 點擊「車位類別」選單以外區域時關閉 */
+      const onParkingMenuDocClick = function (e) {
+        if (state.parkingMenuEl && !state.parkingMenuEl.contains(e.target)) closeParkingMenu();
+      };
+
+      /** 關閉「車位類別」選單 */
+      const closeParkingMenu = function () {
+        if (state.parkingMenuEl && state.parkingMenuEl.parentNode) {
+          state.parkingMenuEl.parentNode.removeChild(state.parkingMenuEl);
+        }
+        state.parkingMenuEl = null;
+        document.removeEventListener("click", onParkingMenuDocClick, false);
+      };
+
+      /** 開啟「車位類別」選單：勾選要帶入的車位管理子分頁（如汽車、機車）。各子分頁各自獨立。 */
+      const openParkingMenu = function (anchorBtn, feeCat) {
+        if (state.parkingMenuEl) { closeParkingMenu(); return; }
+        const key = String(feeCat || "");
+        const cats = parkingCategories();
+        const picked = parkingSelOf(key).slice();
+        const menu = document.createElement("div");
+        menu.className = "fin-popmenu";
+        menu.style.cssText = "position:fixed;z-index:1000000;background:#fff;border:1px solid rgba(17,24,39,.14);" +
+          "border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.18);padding:8px;min-width:200px;";
+        menu.innerHTML =
+          '<div style="padding:4px 8px 6px;font-size:calc(11px * var(--fs, 1));font-weight:900;color:#6b7280;">帶入車位類別（車位管理）</div>' +
+          cats.map(function (c) {
+            const on = picked.indexOf(c) !== -1;
+            return '<label style="display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;cursor:pointer;font-weight:700;font-size:calc(13px * var(--fs, 1));">' +
+              '<input type="checkbox" data-ps-cat="' + esc(c) + '"' + (on ? " checked" : "") + ' style="width:16px;height:16px;"/>' +
+              "<span>" + esc(c) + "</span></label>";
+          }).join("") +
+          '<div style="border-top:1px solid rgba(17,24,39,.08);margin:6px 0 4px;"></div>' +
+          '<button type="button" data-ps-cat-all="1" style="width:100%;text-align:left;padding:7px 8px;border:0;background:transparent;border-radius:8px;cursor:pointer;font-weight:800;font-size:calc(12px * var(--fs, 1));color:#1d4ed8;">全部帶入</button>' +
+          '<button type="button" data-ps-cat-clear="1" style="width:100%;text-align:left;padding:7px 8px;border:0;background:transparent;border-radius:8px;cursor:pointer;font-weight:800;font-size:calc(12px * var(--fs, 1));color:#b91c1c;">不顯示車位欄</button>' +
+          '<div style="border-top:1px solid rgba(17,24,39,.08);margin:6px 0 4px;"></div>' +
+          '<button type="button" data-ps-cat-ok="1" style="width:100%;padding:8px;border:0;background:#1d4ed8;border-radius:8px;cursor:pointer;font-weight:800;font-size:calc(13px * var(--fs, 1));color:#fff;">確定</button>';
+        document.body.appendChild(menu);
+        const rect = anchorBtn.getBoundingClientRect();
+        const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - menu.offsetHeight - 8));
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8));
+        menu.style.top = top + "px";
+        menu.style.left = left + "px";
+        state.parkingMenuEl = menu;
+        /* 選取先存於本機，按「確定」才套用並寫入設定（重整後仍保留） */
+        const syncChecks = function () {
+          menu.querySelectorAll("[data-ps-cat]").forEach(function (cb) {
+            cb.checked = picked.indexOf(cb.getAttribute("data-ps-cat")) !== -1;
+          });
+        };
+        menu.querySelectorAll("[data-ps-cat]").forEach(function (cb) {
+          cb.onchange = function () {
+            const val = cb.getAttribute("data-ps-cat");
+            const i = picked.indexOf(val);
+            if (cb.checked && i === -1) picked.push(val);
+            if (!cb.checked && i !== -1) picked.splice(i, 1);
+          };
+        });
+        const allBtn = menu.querySelector("[data-ps-cat-all]");
+        if (allBtn) allBtn.onclick = function () {
+          picked.length = 0;
+          Array.prototype.push.apply(picked, cats);
+          syncChecks();
+        };
+        const clearBtn = menu.querySelector("[data-ps-cat-clear]");
+        if (clearBtn) clearBtn.onclick = function () {
+          picked.length = 0;
+          syncChecks();
+        };
+        const okBtn = menu.querySelector("[data-ps-cat-ok]");
+        if (okBtn) okBtn.onclick = function () {
+          setParkingSelOf(key, picked.slice());
+          render();
+          closeParkingMenu();
+          const next = currentConfig();
+          next.feeParkingSel = Model.normalizeFeeParkingSel(state.feeParkingSel);
+          saveConfig(next, "已儲存車位類別設定");
+        };
+        /* 點擊選單以外區域時關閉（延後註冊，避免本次點擊立即關閉） */
+        window.setTimeout(function () { document.addEventListener("click", onParkingMenuDocClick, false); }, 0);
+      };
+
       /** 收入對象可選清單＝住戶帳號（自動）＋自訂對象 */
       const incomeTargetOptions = function () {
         const out = [];
@@ -2549,13 +3075,11 @@
         return state.fees.find(function (f) { return f.userId === String(userId || ""); }) || null;
       };
 
-      /** 該住戶的管理費起算月份（YYYY-MM）：設定值優先，未設定時採報表啟用月份 */
+      /** 該住戶的管理費起算月份（YYYY-MM）：未設定時為空（不預設啟用月份，可取消起算月份） */
       const feeStartMonth = function (userId) {
         const f = feeOf(userId);
         const s = f ? String(f.startMonth || "").trim() : "";
-        if (/^\d{4}-\d{2}$/.test(s)) return s;
-        const e = String(enableDate() || "").slice(0, 7);
-        return /^\d{4}-\d{2}$/.test(e) ? e : "";
+        return /^\d{4}-\d{2}$/.test(s) ? s : "";
       };
 
       /** 管理費的固定科目名稱（其餘費用名目為社區自訂） */
@@ -2573,12 +3097,10 @@
         return extraItemsOf(userId).find(function (it) { return String(it.category || "") === cat; }) || null;
       };
 
-      /** 額外名目的起算月份（YYYY-MM）：設定值優先，未設定時採報表啟用月份 */
+      /** 額外名目的起算月份（YYYY-MM）：未設定時為空（不預設啟用月份，可取消起算月份） */
       const extraStartMonth = function (item) {
         const s = item ? String(item.startMonth || "").trim() : "";
-        if (/^\d{4}-\d{2}$/.test(s)) return s;
-        const e = String(enableDate() || "").slice(0, 7);
-        return /^\d{4}-\d{2}$/.test(e) ? e : "";
+        return /^\d{4}-\d{2}$/.test(s) ? s : "";
       };
 
       /** 指定月份「科目（category）→ 收入對象（住戶）」的實收金額索引 */
@@ -3467,11 +3989,123 @@
         const idx = paidIndex(mm);
         const arrears = feeArrears();
         const prevMonth = prevMonthStr();
-        /* 子分頁：base＝管理費；其餘為社區自訂費用名目 */
+        /* 子分頁：overview＝總覽（所有費用名目加總）；base＝管理費；其餘為社區自訂費用名目 */
         const cats = cfgList("feeCategories").slice();
         const sub = String(state.feeSubTab || "base");
-        const isBase = sub === "base" || cats.indexOf(sub) === -1;
+        const isOverview = sub === "overview";
+        const isBase = !isOverview && (sub === "base" || cats.indexOf(sub) === -1);
         const active = isBase ? BASE_FEE_CAT : sub;
+        /* 是否顯示「車位編號」欄位（資料來源：車位管理各子分頁，設定子分頁除外；依所選類別帶入）
+           僅於自訂費用名目子分頁顯示；「管理費」子分頁不使用此設定。各子分頁設定各自獨立。 */
+        const parkingSel = parkingSelOf(active);
+        const showParking = !isBase && parkingSel.length > 0;
+
+        /* 子分頁列：總覽｜管理費｜各費用名目｜新增項目 */
+        const subBtn = function (key, label) {
+          const on = (key === "overview" && isOverview) ||
+            (key === "base" && isBase) ||
+            (key !== "base" && key !== "overview" && key === active);
+          return '<button class="btn btn-sm' + (on ? " btn-primary" : "") + '" type="button" data-fin-fee-subtab="' +
+            esc(key) + '">' + esc(label) + "</button>";
+        };
+        const subBar = '<div class="fin-toolbar" style="gap:6px;flex-wrap:wrap;align-items:center;">' +
+          subBtn("overview", "總覽") +
+          subBtn("base", "管理費") +
+          cats.map(function (c) { return subBtn(c, c); }).join("") +
+          (canWrite ? '<button class="btn btn-sm" type="button" data-fin-fee-cat-manage="1">＋ 新增／管理項目</button>' : "") +
+          '<button class="btn btn-sm btn-warning" type="button" data-fin-fee-pdf="1" title="匯出目前子分頁為 A4 PDF（直式，含預覽）">匯出 PDF</button>' +
+          "</div>";
+
+        /* 總覽：依「各住戶」分開列出其所有費用名目金額，並逐戶加總（橫列＝住戶、直欄＝費用名目） */
+        if (isOverview) {
+          const allCats = [BASE_FEE_CAT].concat(cats);
+          /* 每位住戶 × 每個費用名目的金額與加總 */
+          const residentRows = state.residents.map(function (r) {
+            const amounts = {};
+            let total = 0;
+            let collected = 0;
+            allCats.forEach(function (catName) {
+              let amount = 0;
+              if (catName === BASE_FEE_CAT) {
+                const f = feeOf(r.id);
+                amount = f ? toNum(f.amount, 0) : 0;
+              } else {
+                const it = extraItemOf(r.id, catName);
+                amount = it ? toNum(it.amount, 0) : 0;
+              }
+              amounts[catName] = amount;
+              total += amount;
+              const got = paidLookup(idx, catName, r.label);
+              collected += Math.min(got, amount);
+            });
+            return { r: r, amounts: amounts, total: total, collected: collected };
+          });
+          /* 依編號（數值優先）→ 戶號 → 姓名 排序 */
+          const ovNoNum = function (r) {
+            const s = String(r.unitNo || "").trim();
+            if (s === "") return null;
+            const n = Number(s);
+            return Number.isNaN(n) ? null : n;
+          };
+          residentRows.sort(function (a, b) {
+            const an = ovNoNum(a.r), bn = ovNoNum(b.r);
+            if (an !== null && bn !== null && an !== bn) return an - bn;
+            if ((an !== null) !== (bn !== null)) return an !== null ? -1 : 1;
+            const au = String(a.r.unitNo || ""), bu = String(b.r.unitNo || "");
+            if (au !== bu) return au.localeCompare(bu, "zh-Hant");
+            return String(a.r.label || "").localeCompare(String(b.r.label || ""), "zh-Hant");
+          });
+          /* 各費用名目欄合計 */
+          const catTotals = {};
+          allCats.forEach(function (c) { catTotals[c] = 0; });
+          residentRows.forEach(function (x) {
+            allCats.forEach(function (c) { catTotals[c] += x.amounts[c]; });
+          });
+          const grandTotal = residentRows.reduce(function (a, x) { return a + x.total; }, 0);
+          const grandCollected = residentRows.reduce(function (a, x) { return a + x.collected; }, 0);
+          const grandOwe = Math.max(0, grandTotal - grandCollected);
+          const unpaidCount = residentRows.filter(function (x) { return x.total > 0 && x.collected < x.total; }).length;
+
+          const head = "<tr><th>住戶</th>" +
+            allCats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
+            '<th class="num">合計</th></tr>';
+          const body = residentRows.map(function (x) {
+            const nameHtml = esc(x.r.label || "未命名住戶") +
+              (x.r.isCommittee ? ' <span class="fin-tag" style="background:rgba(245,158,11,.16);color:#b45309;">委員</span>' : "");
+            return "<tr>" +
+              '<td data-label="住戶" style="font-weight:800;">' + nameHtml + "</td>" +
+              allCats.map(function (c) {
+                const a = x.amounts[c];
+                return '<td class="num" data-label="' + esc(c) + '">' + (a ? fmtMoney(a) : "—") + "</td>";
+              }).join("") +
+              '<td class="num" data-label="合計" style="font-weight:900;color:#15803d;">' + (x.total ? fmtMoney(x.total) : "—") + "</td>" +
+              "</tr>";
+          }).join("");
+          const footRow = '<tr style="background:rgba(17,24,39,.04);font-weight:900;">' +
+            "<td>合計（" + residentRows.length + " 戶）</td>" +
+            allCats.map(function (c) { return '<td class="num">' + fmtMoney(catTotals[c]) + "</td>"; }).join("") +
+            '<td class="num" style="color:#15803d;">' + fmtMoney(grandTotal) + "</td>" +
+            "</tr>";
+
+          return "" +
+            '<div class="fin-sticky-hd">' +
+            '<div class="fin-toolbar" style="justify-content:space-between;">' +
+            '<div class="fin-hint" style="font-weight:800;">各住戶所有費用名目分開列出與加總（橫列＝住戶，直欄＝費用名目）。</div>' +
+            "</div>" +
+            subBar +
+            '<div class="fin-stat-grid">' +
+            statCard("住戶數", String(residentRows.length), "#374151") +
+            statCard("費用名目數", String(allCats.length), "#1d4ed8") +
+            statCard("每月應收合計", fmtMoney(grandTotal), "#15803d") +
+            statCard("本月已收（" + mm + "）", fmtMoney(grandCollected), "#b45309") +
+            statCard("未繳戶數", String(unpaidCount), unpaidCount > 0 ? "#b91c1c" : "#374151") +
+            "</div>" +
+            "</div>" +
+            '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead>' + head + "</thead><tbody>" +
+            (body || '<tr><td colspan="' + (allCats.length + 2) + '" class="fin-empty">此社區尚無住戶帳號。</td></tr>') +
+            footRow +
+            "</tbody></table></div>";
+        }
 
         const rows = state.residents.map(function (r) {
           let amount = 0;
@@ -3557,6 +4191,7 @@
                   : "")
               : '<span style="color:#9ca3af;font-size:calc(12px * var(--fs, 1));">唯讀</span>';
           }
+          const parkHtml = showParking ? parkingCellOf(x.id, active) : "";
           return "<tr>" +
             '<td data-label="編號">' + esc(x.unitNo || "—") + "</td>" +
             '<td data-label="戶號">' + esc(x.unit || "—") + "</td>" +
@@ -3565,22 +4200,11 @@
             '<td class="num" data-label="' + esc(amountLabel) + '" style="font-weight:900;">' + (x.amount ? fmtMoney(x.amount) : "未設定") + "</td>" +
             '<td class="num" data-label="開始月份">' + esc(x.startMonth || "—") + "</td>" +
             '<td class="num" data-label="本月已繳" style="color:#15803d;">' + (x.got ? fmtMoney(x.got) : "—") + "</td>" +
+            (showParking ? '<td data-label="車位編號">' + parkHtml + "</td>" : "") +
             '<td data-label="備註">' + esc(x.note || "—") + "</td>" +
             '<td data-label="操作"><div class="ops">' + ops + "</div></td>" +
             "</tr>";
         }).join("");
-
-        /* 子分頁列：管理費｜各費用名目｜新增項目 */
-        const subBtn = function (key, label) {
-          const on = (key === "base" && isBase) || (key !== "base" && key === active);
-          return '<button class="btn btn-sm' + (on ? " btn-primary" : "") + '" type="button" data-fin-fee-subtab="' +
-            esc(key) + '">' + esc(label) + "</button>";
-        };
-        const subBar = '<div class="fin-toolbar" style="gap:6px;flex-wrap:wrap;align-items:center;">' +
-          subBtn("base", "管理費") +
-          cats.map(function (c) { return subBtn(c, c); }).join("") +
-          (canWrite ? '<button class="btn btn-sm" type="button" data-fin-fee-cat-manage="1">＋ 新增／管理項目</button>' : "") +
-          "</div>";
 
         const hintText = isBase
           ? "住戶名單由住戶造冊帳號自動帶入；每月管理費金額可個別設定。"
@@ -3612,10 +4236,145 @@
           "</div>" +
           "</div>" +
           '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead><tr>' +
-          '<th>編號</th><th>戶號</th><th>姓名</th><th>' + esc(amountLabel) + "</th><th>開始月份</th><th>本月已繳</th><th>備註</th>" +
-          '<th style="text-align:left;">操作</th></tr></thead><tbody>' +
-          (body || '<tr><td colspan="8" class="fin-empty">此社區尚無住戶帳號。住戶需先於住戶造冊建立帳號後才會顯示於此。</td></tr>') +
+          '<th>編號</th><th>戶號</th><th>姓名</th><th>' + esc(amountLabel) + "</th><th>開始月份</th><th>本月已繳</th>" +
+          (showParking ? "<th>車位編號</th>" : "") +
+          "<th>備註</th>" +
+          '<th style="text-align:left;">操作' +
+          (isBase ? "" : ' <button class="btn btn-sm' + (showParking ? " btn-primary" : "") + '" type="button" data-fin-fee-parking="1" data-fin-fee-parking-cat="' + esc(active) + '" title="選擇要帶入的車位類別（來源：車位管理）">⚙</button>') +
+          "</th></tr></thead><tbody>" +
+          (body || '<tr><td colspan="' + (showParking ? 9 : 8) + '" class="fin-empty">此社區尚無住戶帳號。住戶需先於住戶造冊建立帳號後才會顯示於此。</td></tr>') +
           "</tbody></table></div>";
+      };
+
+      /** 依目前費用子分頁（總覽／管理費／自訂費用名目）組 A4 直式 PDF 並開啟預覽 */
+      const exportFeeSubTabPdf = function () {
+        const mm = todayStr().slice(0, 7);
+        const idx = paidIndex(mm);
+        const cats = cfgList("feeCategories").slice();
+        const sub = String(state.feeSubTab || "base");
+        const isOverview = sub === "overview";
+        const isBase = !isOverview && (sub === "base" || cats.indexOf(sub) === -1);
+        const active = isBase ? BASE_FEE_CAT : sub;
+        const subTabLabel = isOverview ? "總覽" : (isBase ? "管理費" : active);
+        const common = {
+          communityName: cName,
+          subTabLabel: subTabLabel,
+          month: mm,
+          pdfHeader: pdfHeaderCfg(),
+          exportedBy: String(context.name || "").trim(),
+          watermark: cName
+        };
+        if (isOverview) {
+          const allCats = [BASE_FEE_CAT].concat(cats);
+          const residentRows = state.residents.map(function (r) {
+            const amounts = {};
+            let total = 0;
+            allCats.forEach(function (catName) {
+              let amount = 0;
+              if (catName === BASE_FEE_CAT) {
+                const f = feeOf(r.id);
+                amount = f ? toNum(f.amount, 0) : 0;
+              } else {
+                const it = extraItemOf(r.id, catName);
+                amount = it ? toNum(it.amount, 0) : 0;
+              }
+              amounts[catName] = amount;
+              total += amount;
+            });
+            return { label: r.label, committee: !!r.isCommittee, unitNo: r.unitNo, amounts: amounts, total: total };
+          });
+          const ovNoNum = function (x) {
+            const s = String(x.unitNo || "").trim();
+            if (s === "") return null;
+            const n = Number(s);
+            return Number.isNaN(n) ? null : n;
+          };
+          residentRows.sort(function (a, b) {
+            const an = ovNoNum(a);
+            const bn = ovNoNum(b);
+            if (an !== null && bn !== null && an !== bn) return an - bn;
+            if ((an !== null) !== (bn !== null)) return an !== null ? -1 : 1;
+            return String(a.label || "").localeCompare(String(b.label || ""), "zh-Hant");
+          });
+          const catTotals = {};
+          allCats.forEach(function (c) { catTotals[c] = 0; });
+          let grandTotal = 0;
+          residentRows.forEach(function (x) {
+            allCats.forEach(function (c) { catTotals[c] += x.amounts[c]; });
+            grandTotal += x.total;
+          });
+          return Export.feeSheetToPdf(Object.assign({}, common, {
+            mode: "overview",
+            title: "各住戶費用彙總表",
+            cats: allCats,
+            residents: residentRows,
+            catTotals: catTotals,
+            grandTotal: grandTotal
+          }));
+        }
+        const showParking = parkingSelOf(active).length > 0;
+        const rows = state.residents.map(function (r) {
+          let amount = 0;
+          let startMonth = "";
+          let note = "";
+          if (isBase) {
+            const f = feeOf(r.id);
+            amount = f ? toNum(f.amount, 0) : 0;
+            startMonth = feeStartMonth(r.id);
+            note = f ? String(f.note || "") : "";
+          } else {
+            const it = extraItemOf(r.id, active);
+            amount = it ? toNum(it.amount, 0) : 0;
+            startMonth = it ? extraStartMonth(it) : "";
+            note = it ? String(it.note || "") : "";
+          }
+          const parking = showParking
+            ? itemSpacesOf(r.id, active).map(spaceLabelOf).filter(Boolean).join("、")
+            : "";
+          return {
+            unitNo: String(r.unitNo || ""),
+            unit: String(r.unit || ""),
+            name: String(r.name || ""),
+            committee: !!r.isCommittee,
+            amount: amount,
+            startMonth: startMonth,
+            got: paidLookup(idx, active, r.label),
+            note: note,
+            parking: parking
+          };
+        });
+        const unitNoNum = function (x) {
+          const s = String(x.unitNo || "").trim();
+          if (s === "") return null;
+          const n = Number(s);
+          return Number.isNaN(n) ? null : n;
+        };
+        rows.sort(function (a, b) {
+          const an = unitNoNum(a);
+          const bn = unitNoNum(b);
+          if (an !== null && bn !== null && an !== bn) return an - bn;
+          if ((an !== null) !== (bn !== null)) return an !== null ? -1 : 1;
+          const au = String(a.unitNo || "");
+          const bu = String(b.unitNo || "");
+          if (au !== bu) return au.localeCompare(bu, "zh-Hant");
+          const ua = String(a.unit || "");
+          const ub = String(b.unit || "");
+          if (ua !== ub) return ua.localeCompare(ub, "zh-Hant");
+          return String(a.name || "").localeCompare(String(b.name || ""), "zh-Hant");
+        });
+        const total = rows.reduce(function (a, x) { return a + x.amount; }, 0);
+        const setCount = rows.filter(function (x) { return x.amount > 0; }).length;
+        const collected = rows.reduce(function (a, x) { return a + Math.min(x.got, x.amount); }, 0);
+        return Export.feeSheetToPdf(Object.assign({}, common, {
+          mode: "list",
+          title: isBase ? "住戶管理費清單" : (active + "清單"),
+          rows: rows,
+          amountLabel: isBase ? "每月管理費" : ("每月" + active),
+          showParking: showParking,
+          total: total,
+          setCount: setCount,
+          collected: collected
+        }));
       };
 
       const openFeeModal = function (userId) {
@@ -3628,7 +4387,7 @@
           startMonth: f ? String(f.startMonth || "") : "",
           note: f ? String(f.note || "") : ""
         };
-        const startDefault = cur.startMonth || enableDateForInput().slice(0, 7);
+        const startDefault = String(cur.startMonth || "");
         const m = openModal({
           title: "管理費設定",
           width: "min(92vw, 480px)",
@@ -3637,7 +4396,10 @@
             '<div style="padding:10px 12px;border-radius:12px;background:rgba(17,24,39,.04);font-weight:800;font-size:calc(13px * var(--fs, 1));">' +
             esc((r.unit || "未填戶號") + "　" + (r.name || "未命名住戶")) + "</div>" +
             field("每月管理費金額 *", '<input type="number" min="0" step="1" id="fin_fee_amount" value="' + esc(cur.amount) + '" style="' + inputStyle + '"/>') +
-            field("開始月份（起算月份）", '<input type="month" id="fin_fee_start" value="' + esc(startDefault) + '" style="' + inputStyle + '"/>') +
+            field("開始月份（起算月份）", '<div style="display:flex;gap:8px;align-items:center;">' +
+              '<input type="month" id="fin_fee_start" value="' + esc(startDefault) + '" style="' + inputStyle + 'flex:1;"/>' +
+              '<button class="btn btn-ghost btn-sm" type="button" id="fin_fee_start_clear" style="white-space:nowrap;">清除</button>' +
+              "</div>") +
             field("備註", '<input id="fin_fee_note" value="' + esc(cur.note) + '" style="' + inputStyle + '" placeholder="例如：含車位清潔費"/>') +
             '<div id="fin_fee_err" style="display:none;padding:10px 12px;border-radius:12px;font-size:calc(12px * var(--fs, 1));font-weight:800;background:rgba(211,47,47,.08);color:#9f1c1c;border:1px solid rgba(211,47,47,.22);"></div>' +
             "</div>",
@@ -3654,6 +4416,12 @@
         };
         const cancelBtn = m.modal.querySelector("#fin_fee_cancel");
         if (cancelBtn) cancelBtn.onclick = function () { m.close(); };
+        /* 「清除」：可取消開始月份（留空） */
+        const clearStart = m.modal.querySelector("#fin_fee_start_clear");
+        if (clearStart) clearStart.onclick = function () {
+          const el = m.modal.querySelector("#fin_fee_start");
+          if (el) el.value = "";
+        };
         const saveBtn = m.modal.querySelector("#fin_fee_save");
         if (saveBtn) saveBtn.onclick = function () {
           const raw = String((m.modal.querySelector("#fin_fee_amount") || {}).value || "").trim();
@@ -3696,16 +4464,20 @@
         });
       };
 
-      /** 寫入某住戶於指定名目的金額設定（保留該住戶其他名目的設定） */
+      /** 寫入某住戶於指定名目的金額設定（保留該住戶其他名目的設定；未帶入的欄位沿用原值） */
       const saveFeeItem = function (userId, category, payload) {
         const cat = String(category || "").trim();
         const r = state.residents.find(function (x) { return x.id === userId; });
+        const prev = extraItemOf(userId, cat);
+        const p = payload || {};
         const items = extraItemsOf(userId).map(function (it) { return Object.assign({}, it); });
         const next = {
           category: cat,
-          amount: toNum(payload && payload.amount, 0),
-          startMonth: String((payload && payload.startMonth) || "").trim(),
-          note: String((payload && payload.note) || "").trim()
+          amount: (p.amount != null) ? toNum(p.amount, 0) : (prev ? toNum(prev.amount, 0) : 0),
+          startMonth: (p.startMonth != null) ? String(p.startMonth).trim() : (prev ? String(prev.startMonth || "") : ""),
+          note: (p.note != null) ? String(p.note).trim() : (prev ? String(prev.note || "") : ""),
+          spaces: Array.isArray(p.spaces) ? p.spaces.slice()
+            : (prev && Array.isArray(prev.spaces) ? prev.spaces.slice() : [])
         };
         const at = items.findIndex(function (it) { return String(it.category || "") === cat; });
         if (at >= 0) items[at] = next;
@@ -3731,7 +4503,18 @@
           startMonth: it ? String(it.startMonth || "") : "",
           note: it ? String(it.note || "") : ""
         };
-        const startDefault = cur.startMonth || enableDateForInput().slice(0, 7);
+        const startDefault = String(cur.startMonth || "");
+        /* 車位編號：清單來源為「車位管理」中本子分頁所選類別的全部車位（可單選或複選） */
+        const pickCats = (function () {
+          const sel = parkingSelOf(cat);
+          return sel.length ? sel : parkingCategories();
+        })();
+        const modalSpaces = (it && Array.isArray(it.spaces)) ? it.spaces.slice() : [];
+        const spacesBox =
+          '<div style="display:grid;gap:6px;">' +
+          '<div style="font-size:calc(11px * var(--fs, 1));font-weight:800;color:#6b7280;">車位編號（來源：車位管理，可單選或複選）</div>' +
+          '<div id="fin_fee_item_spaces" data-fin-space-pick-modal="1" title="點選可挑選車位編號（來源：車位管理）" style="cursor:pointer;border:1px dashed rgba(17,24,39,.18);border-radius:12px;padding:8px 10px;min-height:38px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>' +
+          "</div>";
         const m = openModal({
           title: cat + "設定",
           width: "min(92vw, 480px)",
@@ -3739,8 +4522,12 @@
             '<div style="display:grid;gap:12px;">' +
             '<div style="padding:10px 12px;border-radius:12px;background:rgba(17,24,39,.04);font-weight:800;font-size:calc(13px * var(--fs, 1));">' +
             esc((r.unit || "未填戶號") + "　" + (r.name || "未命名住戶")) + "</div>" +
+            spacesBox +
             field("每月" + cat + "金額 *", '<input type="number" min="0" step="1" id="fin_fee_item_amount" value="' + esc(cur.amount) + '" style="' + inputStyle + '"/>') +
-            field("開始月份（起算月份）", '<input type="month" id="fin_fee_item_start" value="' + esc(startDefault) + '" style="' + inputStyle + '"/>') +
+            field("開始月份（起算月份）", '<div style="display:flex;gap:8px;align-items:center;">' +
+              '<input type="month" id="fin_fee_item_start" value="' + esc(startDefault) + '" style="' + inputStyle + 'flex:1;"/>' +
+              '<button class="btn btn-ghost btn-sm" type="button" id="fin_fee_item_start_clear" style="white-space:nowrap;">清除</button>' +
+              "</div>") +
             field("備註", '<input id="fin_fee_item_note" value="' + esc(cur.note) + '" style="' + inputStyle + '"/>') +
             '<div id="fin_fee_item_err" style="display:none;padding:10px 12px;border-radius:12px;font-size:calc(12px * var(--fs, 1));font-weight:800;background:rgba(211,47,47,.08);color:#9f1c1c;border:1px solid rgba(211,47,47,.22);"></div>' +
             "</div>",
@@ -3757,6 +4544,32 @@
         };
         const cancelBtn = m.modal.querySelector("#fin_fee_item_cancel");
         if (cancelBtn) cancelBtn.onclick = function () { m.close(); };
+        /* 「清除」：可取消開始月份（留空） */
+        const clearStart = m.modal.querySelector("#fin_fee_item_start_clear");
+        if (clearStart) clearStart.onclick = function () {
+          const el = m.modal.querySelector("#fin_fee_item_start");
+          if (el) el.value = "";
+        };
+        /* 按鈕開啟車位挑選器，完成後更新顯示（儲存時一併寫入費用名目的 spaces 欄位） */
+        const spacesEl = m.modal.querySelector("#fin_fee_item_spaces");
+        const renderSpacesTags = function () {
+          if (!spacesEl) return;
+          spacesEl.innerHTML = modalSpaces.length
+            ? modalSpaces.map(function (id) {
+                return '<span class="fin-tag" style="background:rgba(29,78,216,.12);color:#1d4ed8;">' + esc(spaceLabelOf(id)) + "</span>";
+              }).join("")
+            : '<span style="color:#9ca3af;font-weight:700;font-size:calc(12px * var(--fs, 1));">尚未選擇</span>';
+        };
+        renderSpacesTags();
+        const pickBtn = m.modal.querySelector("[data-fin-space-pick-modal]");
+        if (pickBtn) pickBtn.onclick = function (e) {
+          if (e) e.stopPropagation();
+          openSpacePicker(pickBtn, pickCats, modalSpaces, function (arr) {
+            modalSpaces.length = 0;
+            Array.prototype.push.apply(modalSpaces, arr);
+            renderSpacesTags();
+          });
+        };
         const saveBtn = m.modal.querySelector("#fin_fee_item_save");
         if (saveBtn) saveBtn.onclick = function () {
           const raw = String((m.modal.querySelector("#fin_fee_item_amount") || {}).value || "").trim();
@@ -3767,7 +4580,8 @@
           saveFeeItem(userId, cat, {
             amount: amount,
             startMonth: String((m.modal.querySelector("#fin_fee_item_start") || {}).value || "").trim(),
-            note: String((m.modal.querySelector("#fin_fee_item_note") || {}).value || "").trim()
+            note: String((m.modal.querySelector("#fin_fee_item_note") || {}).value || "").trim(),
+            spaces: modalSpaces.slice()
           }).then(function () {
             m.close();
             toast("已儲存" + cat);
@@ -5975,6 +6789,26 @@
             render();
           };
         });
+        container.querySelectorAll("[data-fin-fee-parking]").forEach(function (btn) {
+          btn.onclick = function (e) {
+            if (e) e.stopPropagation();
+            openParkingMenu(btn, btn.getAttribute("data-fin-fee-parking-cat") || "");
+          };
+        });
+        container.querySelectorAll("[data-fin-space-pick]").forEach(function (btn) {
+          const rid = btn.getAttribute("data-fin-space-pick");
+          const cat = btn.getAttribute("data-fin-space-pick-cat") || "";
+          btn.onclick = function (e) {
+            if (e) e.stopPropagation();
+            openSpacePicker(btn, parkingSelOf(cat), itemSpacesOf(rid, cat), function (arr) {
+              saveFeeItem(rid, cat, { spaces: arr }).then(function () {
+                toast("已更新車位編號");
+              }).catch(function (err) {
+                toast("更新失敗：" + (err && err.message ? err.message : "請稍後再試"), true);
+              });
+            });
+          };
+        });
         container.querySelectorAll("[data-fin-fee-item-edit]").forEach(function (btn) {
           btn.onclick = function () {
             openFeeItemModal(btn.getAttribute("data-fin-fee-item-edit"), btn.getAttribute("data-fin-fee-item-cat"));
@@ -5987,6 +6821,23 @@
         });
         container.querySelectorAll("[data-fin-fee-cat-manage]").forEach(function (btn) {
           btn.onclick = function () { openFeeCatModal(); };
+        });
+        container.querySelectorAll("[data-fin-fee-pdf]").forEach(function (btn) {
+          btn.onclick = async function () {
+            btn.disabled = true;
+            const old = btn.textContent;
+            btn.textContent = "產生中…";
+            try {
+              const ok = await exportFeeSubTabPdf();
+              if (ok) toast("已產生 PDF");
+            } catch (e) {
+              console.warn("[finance] fee pdf export failed", e);
+              toast("匯出失敗：" + (e && e.message ? e.message : "請稍後再試"), true);
+            } finally {
+              btn.disabled = false;
+              btn.textContent = old;
+            }
+          };
         });
 
         /* 帳本 */
@@ -6186,6 +7037,8 @@
           incomeTargets: (next.incomeTargets || []).slice(),
           expenseTargets: (next.expenseTargets || []).slice(),
           feeCategories: (next.feeCategories || cfgList("feeCategories")).slice(),
+          feeParkingSel: Model.normalizeFeeParkingSel(
+            next.feeParkingSel != null ? next.feeParkingSel : (state.config && state.config.feeParkingSel)),
           recurring: (Array.isArray(next.recurring) ? next.recurring : cfgList("recurring")).map(function (it) { return Object.assign({}, it); }),
           notice: Model.normalizeNotice(Object.assign({}, (state.config && state.config.notice) || {}, next.notice || {})),
           pdfHeader: Model.normalizePdfHeader(Object.assign({}, (state.config && state.config.pdfHeader) || {}, next.pdfHeader || {})),
@@ -6610,7 +7463,7 @@
         if (!canWrite) { toast("您沒有修改權限", true); return; }
         const isEdit = Boolean(row);
         const types = cfgList("bookTypes");
-        const cur = row || { name: "", type: types[0] || "", openingBalance: "", note: "" };
+        const cur = row || { name: "", type: types[0] || "", openingBalance: "", openingDate: "", accountNo: "", note: "" };
         const typeOptions = types.slice();
         if (cur.type && typeOptions.indexOf(cur.type) === -1) typeOptions.push(cur.type);
         const nextOrder = state.books.reduce(function (a, bk) { return Math.max(a, toNum(bk.order, 0)); }, -1) + 1;
@@ -6628,7 +7481,9 @@
               }).join("") +
               "</select>") +
             "</div>" +
+            field("期初日期", '<input type="date" id="fin_book_opening_date" value="' + esc(cur.openingDate || "") + '" style="' + inputStyle + '"/>') +
             field("期初餘額", '<input type="number" step="1" id="fin_book_opening" value="' + esc(isEdit ? cur.openingBalance : "") + '" style="' + inputStyle + '" placeholder="0"/>') +
+            field("存摺號碼", '<input id="fin_book_account_no" value="' + esc(cur.accountNo || "") + '" style="' + inputStyle + '" placeholder="例如：1234-567-890123"/>') +
             field("備註", '<textarea id="fin_book_note" rows="3" style="' + inputStyle + 'resize:vertical;">' + esc(cur.note) + "</textarea>") +
             '<div class="fin-hint">目前餘額＝期初餘額＋存入－提出；期初餘額請填本帳本開始記錄前的餘額。</div>' +
             '<div id="fin_book_err" style="display:none;padding:10px 12px;border-radius:12px;font-size:calc(12px * var(--fs, 1));font-weight:800;background:rgba(211,47,47,.08);color:#9f1c1c;border:1px solid rgba(211,47,47,.22);"></div>' +
@@ -6656,6 +7511,8 @@
             name: name,
             type: type,
             openingBalance: toNum((m.modal.querySelector("#fin_book_opening") || {}).value, 0),
+            openingDate: String((m.modal.querySelector("#fin_book_opening_date") || {}).value || "").trim(),
+            accountNo: String((m.modal.querySelector("#fin_book_account_no") || {}).value || "").trim(),
             note: String((m.modal.querySelector("#fin_book_note") || {}).value || "").trim(),
             order: isEdit ? toNum(row.order, 0) : nextOrder
           };
@@ -7587,6 +8444,7 @@
       subscribeConfig();
       subscribeCommunity();
       subscribeResidents();
+      subscribeSpaces();
       subscribeFees();
       subscribeFeeExtras();
       subscribeBudgets();
