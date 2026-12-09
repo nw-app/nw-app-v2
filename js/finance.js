@@ -198,17 +198,22 @@
       ".fin-fs-btn svg{width:20px;height:20px;}",
       ".layout:has(> .frame-bd > #content > .fin-page.fin-fullscreen){grid-template-rows:auto minmax(56px,8vh) minmax(0,1fr);}",
       ".layout:has(> .frame-bd > #content > .fin-page.fin-fullscreen) > .frame-hd,.layout:has(> .frame-bd > #content > .fin-page.fin-fullscreen) > .frame-ft{display:none;}",
-      /* 費用面板：上方區塊固定，下方表格自成一捲動區（內容不會溢出到區塊外或被遮住） */
-      ".frame-bd:has(> #content > .fin-page.fin-fees-mode){overflow:hidden;}",
-      ".frame-bd:has(> #content > .fin-page.fin-fees-mode) > #content{height:100%;min-height:0;}",
-      ".fin-page.fin-fees-mode{height:100%;min-height:0;display:flex;flex-direction:column;}",
-      ".fin-page.fin-fees-mode > .card-hd{flex:0 0 auto;}",
-      ".fin-page.fin-fees-mode > .card-bd.fin-bd-stack{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;}",
-      ".fin-sticky-hd{flex:0 0 auto;background:#fff;display:grid;gap:10px;}",
-      ".fin-page.fin-fees-mode .fin-table-wrap.fin-cards{flex:1 1 auto;min-height:0;overflow:auto;}",
+      /* 費用面板：統計區塊置於表格上方；表格完整展開、由外層 frame-bd 上下捲動 */
+      /* 工具列＋子分頁＋統計區塊：固定於捲動區頂端，不隨內容上下捲動 */
+      ".fin-sticky-hd{position:sticky;top:0;z-index:3;background:#fff;display:grid;gap:10px;}",
+      /* 費用面板：卡片填滿捲動區，工具列＋統計固定於卡片上方、表格在卡片內自身上下捲動，
+         使捲動的內容不會露出區塊（卡片／表格框）之外 */
+      ".layout .frame-bd:has(> #content > .fin-page.fin-fit){overflow:hidden;}",
+      ".layout .frame-bd:has(> #content > .fin-page.fin-fit) > #content{height:100%;min-height:0;display:flex;flex-direction:column;}",
+      ".layout .frame-bd:has(> #content > .fin-page.fin-fit) > #content > .fin-page.fin-fit{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}",
+      ".fin-page.fin-fit > .card-hd{flex:0 0 auto;}",
+      ".fin-page.fin-fit > .card-bd{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:14px;}",
+      ".fin-page.fin-fit .fin-sticky-hd{position:static;flex:0 0 auto;}",
+      ".fin-page.fin-fit .fin-table-wrap.fin-cards{flex:1 1 auto;min-height:0;overflow:auto;}",
+      ".fin-page.fin-fit .fin-table th{top:0;}",
       ".fin-table{width:100%;border-collapse:collapse;min-width:640px;}",
       ".fin-table th,.fin-table td{padding:10px 12px;font-size:calc(13px * var(--fs, 1));text-align:left;border-bottom:1px solid rgba(17,24,39,.08);white-space:nowrap;}",
-      ".fin-table th{background:#f9fafb;font-weight:900;color:#374151;font-size:calc(12px * var(--fs, 1));position:sticky;top:0;z-index:2;}",
+      ".fin-table th{background:#f9fafb;font-weight:900;color:#374151;font-size:calc(12px * var(--fs, 1));position:sticky;top:var(--fin-sticky-offset,0);z-index:2;}",
       ".fin-table tbody tr:last-child td{border-bottom:none;}",
       ".fin-table td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:800;}",
       ".fin-table .ops{display:flex;gap:6px;flex-wrap:wrap;}",
@@ -432,6 +437,7 @@
     { id: "income", label: "收入明細", desc: "收入紀錄的新增、編輯與統計" },
     { id: "expense", label: "支出明細", desc: "支出紀錄的新增、編輯與統計" },
     { id: "bank", label: "銀行明細", desc: "社區帳本列表，可進入各帳本檢視存入／提出紀錄與餘額" },
+    { id: "unpaid", label: "欠費明細", desc: "住戶管理費與其他費用欠費列表，依編號排列" },
     { id: "fees", label: "管理費", desc: "住戶管理費金額維護，套用於總覽的未繳管理費計算" },
     { id: "report", label: "報表匯出", desc: "期間統計、分類統計與 Excel／PDF 匯出" },
     { id: "incomeCats", label: "收入名單", desc: "自動帶入社區住戶與委員帳號作為收入對象，套用於收入明細的「對象」選項" },
@@ -1519,12 +1525,13 @@
       if (cfg.mode === "overview") {
         const cats = Array.isArray(cfg.cats) ? cfg.cats : [];
         const list = Array.isArray(cfg.residents) ? cfg.residents : [];
-        cols = cats.length + 2;
-        headRow = "<tr><th>住戶</th>" +
+        cols = cats.length + 3;
+        headRow = "<tr><th>編號</th><th>住戶</th>" +
           cats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
           '<th class="num">合計</th></tr>';
         rowList = list.map(function (x) {
-          return "<tr><td>" + esc(x.label || "") + (x.committee ? "（委員）" : "") + "</td>" +
+          return "<tr><td>" + esc(x.unitNo || "—") + "</td>" +
+            "<td>" + esc(x.label || "") + (x.committee ? "（委員）" : "") + "</td>" +
             cats.map(function (c) {
               const a = toNum((x.amounts || {})[c], 0);
               return '<td class="num">' + (a ? fmtMoney(a) : "—") + "</td>";
@@ -1540,7 +1547,7 @@
           ["每月應收合計", fmtMoney(cfg.grandTotal) + " 元"]
         ];
         secTitle = "各住戶費用明細";
-        footRow = "<tr><td>合計（" + list.length + " 戶）</td>" +
+        footRow = '<tr><td colspan="2">合計（' + list.length + " 戶）</td>" +
           cats.map(function (c) { return '<td class="num">' + fmtMoney((cfg.catTotals || {})[c]) + "</td>"; }).join("") +
           '<td class="num" style="color:#15803d;">' + fmtMoney(cfg.grandTotal) + "</td></tr>";
       } else {
@@ -2306,7 +2313,8 @@
         feeParkingSel: {},
         parkingMenuEl: null,
         spacePickerEl: null,
-        unsubSpaces: null
+        unsubSpaces: null,
+        onWinResize: null
       };
 
       const cleanup = function () {
@@ -2330,6 +2338,10 @@
           state.spacePickerEl.parentNode.removeChild(state.spacePickerEl);
         }
         state.spacePickerEl = null;
+        if (state.onWinResize) {
+          try { window.removeEventListener("resize", state.onWinResize); } catch (e) { /* 忽略 */ }
+          state.onWinResize = null;
+        }
       };
       window.__nwFinanceCleanup = cleanup;
 
@@ -3243,12 +3255,15 @@
             const idx = idxs[mm] || {};
             let rdue = 0;
             let rgot = 0;
+            const byCatOwe = {};
             byCat.forEach(function (c) {
+              const got = Math.min(paidLookup(idx, c.category, r.label), c.amount);
               rdue += c.amount;
-              rgot += Math.min(paidLookup(idx, c.category, r.label), c.amount);
+              rgot += got;
+              byCatOwe[c.category] = toNum(byCatOwe[c.category], 0) + (c.amount - got);
             });
             const owe = Math.max(0, rdue - rgot);
-            if (owe > 0) list.push({ month: mm, amount: rdue, paid: rdue - owe, owe: owe });
+            if (owe > 0) list.push({ month: mm, amount: rdue, paid: rdue - owe, owe: owe, cats: byCatOwe });
           });
           if (list.length) out[r.id] = list;
         });
@@ -3271,9 +3286,15 @@
       const arrearsBoard = function () {
         const arr = feeArrears();
         const prev = prevMonthStr();
+        const mm = todayStr().slice(0, 7);
+        /* 當期應繳：本月（管理費＋已起算的額外名目）應收扣除本月已收金額後的「尚未繳納」金額 */
+        const dueNow = {};
+        feeSummary(mm).rows.forEach(function (x) { dueNow[String(x.label || "")] = x.owe; });
         return state.residents.map(function (r) {
           const list = arr[r.id] || [];
-          if (!list.length) return null;
+          const due = toNum(dueNow[String(r.label || "")], 0);
+          /* 無往月欠繳、但當期（本月）仍有未繳金額者，一併列入，才能看到「當期應繳」資料 */
+          if (!list.length && due <= 0) return null;
           const map = {};
           list.forEach(function (x) { map[x.month] = true; });
           let streak = 0;
@@ -3288,6 +3309,8 @@
             label: String(r.label || ""),
             months: list.length,
             streak: streak,
+            /* 當期應繳：本月應繳但尚未繳納的金額 */
+            due: due,
             owe: list.reduce(function (a, x) { return a + toNum(x.owe, 0); }, 0),
             latest: list[list.length - 1] ? String(list[list.length - 1].month || "") : ""
           };
@@ -3599,6 +3622,19 @@
 
       /* ---------------- 主渲染 ---------------- */
 
+      /* 量測費用面板「工具列＋子分頁＋統計」固定區高度，回寫為表頭 sticky 位移量，
+         讓表頭黏在固定區下方、不被遮住（無固定區時清除變數） */
+      const syncStickyOffset = function () {
+        const page = container.querySelector(".fin-page");
+        if (!page) return;
+        const hd = page.querySelector(".fin-sticky-hd");
+        if (!hd) {
+          page.style.removeProperty("--fin-sticky-offset");
+          return;
+        }
+        page.style.setProperty("--fin-sticky-offset", hd.offsetHeight + "px");
+      };
+
       const render = function () {
         renderTabs();
         const tabMeta = TABS.find(function (t) { return t.id === state.tab; }) || {};
@@ -3609,16 +3645,19 @@
         else if (state.tab === "income") body = renderTxPanel("income");
         else if (state.tab === "expense") body = renderTxPanel("expense");
         else if (state.tab === "bank") body = renderBankPanel();
+        else if (state.tab === "unpaid") body = renderUnpaidPanel();
         else if (state.tab === "fees") body = renderFeesPanel();
         else if (state.tab === "report") body = renderReportPanel();
         else if (state.tab === "incomeCats") body = renderTargetPanel("income");
         else if (state.tab === "expenseCats") body = renderTargetPanel("expense");
         else body = renderSettingsPanel();
 
+        /* 含固定工具列/統計區塊的面板：改為卡片填滿捲動區、表格在卡片內捲動 */
+        const fit = body.indexOf("fin-sticky-hd") !== -1;
         container.innerHTML =
           '<section class="card fin-page' +
-          (state.tab === "fees" ? " fin-fees-mode" : "") +
-          (state.fullscreen ? " fin-fullscreen" : "") + '">' +
+          (state.fullscreen ? " fin-fullscreen" : "") +
+          (fit ? " fin-fit" : "") + '">' +
           '<div class="card-hd">' +
           '<div class="left">' +
           '<div class="chip" aria-hidden="true">' + iconSvg() + "</div>" +
@@ -3635,10 +3674,11 @@
           (state.fullscreen ? fsExitSvg() : fsExpandSvg()) + "</button>" +
           "</div>" +
           "</div>" +
-          '<div class="card-bd' + (state.tab === "fees" ? " fin-bd-stack" : "") + '">' + body + "</div>" +
+          '<div class="card-bd">' + body + "</div>" +
           "</section>";
 
         bindEvents();
+        syncStickyOffset();
       };
 
       /* ---------------- 財報面板（收入 / 支出共用） ---------------- */
@@ -3934,10 +3974,12 @@
         const sorted = board.slice().sort(function (a, b) {
           if (sortKey === "streak") return (b.streak - a.streak) || (b.owe - a.owe);
           if (sortKey === "months") return (b.months - a.months) || (b.owe - a.owe);
+          if (sortKey === "due") return (b.due - a.due) || (b.owe - a.owe);
           if (sortKey === "unit") return String(a.unit || a.name).localeCompare(String(b.unit || b.name), "zh-Hant", { numeric: true });
           return (b.owe - a.owe) || (b.streak - a.streak);
         });
         const boardOwe = board.reduce(function (a, x) { return a + x.owe; }, 0);
+        const boardDue = board.reduce(function (a, x) { return a + x.due; }, 0);
         const sortBtn = function (key, label) {
           const on = sortKey === key;
           return '<button class="btn btn-sm' + (on ? " btn-primary" : "") + '" type="button" data-fin-sort="' + key + '">' +
@@ -3947,6 +3989,7 @@
           return "<tr>" +
             '<td data-label="戶號">' + esc(x.unit || "—") + "</td>" +
             '<td data-label="姓名">' + esc(x.name || "—") + "</td>" +
+            '<td class="num" data-label="當期應繳" style="color:#1d4ed8;font-weight:900;">' + fmtMoney(x.due) + "</td>" +
             '<td class="num" data-label="連續欠繳月數" style="color:#b45309;font-weight:900;">' + x.streak + " 個月</td>" +
             '<td class="num" data-label="欠繳期數">' + x.months + " 期</td>" +
             '<td class="num" data-label="欠繳總額" style="color:#b91c1c;font-weight:900;">' + fmtMoney(x.owe) + "</td>" +
@@ -3970,16 +4013,124 @@
           "</div>" +
           '<div class="fin-hint">當月帳本存入 <b>' + fmtMoney(bankMonthIn) + "</b>、提出 <b>" + fmtMoney(bankMonthOut) +
           "</b>；管理費以「管理費」子分頁設定的住戶金額為應收，並比對收入明細中對象為該住戶的紀錄（有填沖銷月份時以沖銷月份為準）。</div>" +
-          "<h3 style=\"margin:6px 0 0;font-size:calc(14px * var(--fs, 1));\">欠繳看板（" + board.length + " 戶，合計 " + fmtMoney(boardOwe) + "）</h3>" +
+          "<h3 style=\"margin:6px 0 0;font-size:calc(14px * var(--fs, 1));\">欠繳看板（" + board.length + " 戶，欠繳合計 " + fmtMoney(boardOwe) + "，當期應繳合計 " + fmtMoney(boardDue) + "）</h3>" +
           '<div class="fin-hint" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">排序：' +
-          sortBtn("owe", "欠繳總額") + sortBtn("streak", "連續欠繳月數") + sortBtn("months", "欠繳期數") + sortBtn("unit", "戶號") + "</div>" +
+          sortBtn("owe", "欠繳總額") + sortBtn("streak", "連續欠繳月數") + sortBtn("months", "欠繳期數") + sortBtn("unit", "戶號") + sortBtn("due", "當期應繳") + "</div>" +
           '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead><tr>' +
-          "<th>戶號</th><th>姓名</th><th>連續欠繳月數</th><th>欠繳期數</th><th>欠繳總額</th><th>最近欠繳月</th>" +
+          "<th>戶號</th><th>姓名</th><th>當期應繳</th><th>連續欠繳月數</th><th>欠繳期數</th><th>欠繳總額</th><th>最近欠繳月</th>" +
           "</tr></thead><tbody>" +
-          (boardRows || '<tr><td colspan="6" class="fin-empty">' +
+          (boardRows || '<tr><td colspan="7" class="fin-empty">' +
             (fee.due > 0 ? "目前無欠繳住戶。" : "尚未設定住戶管理費金額，請至「管理費」子分頁設定。") + "</td></tr>") +
           "</tbody></table></div>" +
           (board.length > 30 ? '<div class="fin-hint">僅列出前 30 戶，其餘請至「管理費」子分頁查看。</div>' : "");
+      };
+
+      /* ---------------- 欠費明細 ---------------- */
+
+      /** 住戶管理費與其他費用欠費列表（往月欠繳＋當月未繳），依「編號」排列 */
+      const renderUnpaidPanel = function () {
+        const mm = todayStr().slice(0, 7);
+        const cats = [BASE_FEE_CAT].concat(cfgList("feeCategories")).filter(function (c, i, a) {
+          return c && a.indexOf(c) === i;
+        });
+        const past = feeArrears();
+        const idxNow = paidIndex(mm);
+        const rows = state.residents.map(function (r) {
+          const owe = {};
+          cats.forEach(function (c) { owe[c] = 0; });
+          /* 往月欠繳（逐月明細已含各費用名目） */
+          (past[r.id] || []).forEach(function (it) {
+            Object.keys(it.cats || {}).forEach(function (c) {
+              owe[c] = toNum(owe[c], 0) + toNum(it.cats[c], 0);
+            });
+          });
+          /* 當月未繳 */
+          let monthOwe = 0;
+          feeDueByCat(r, mm).forEach(function (c) {
+            const got = Math.min(paidLookup(idxNow, c.category, r.label), c.amount);
+            const left = c.amount - got;
+            if (left > 0) monthOwe += left;
+            owe[c.category] = toNum(owe[c.category], 0) + left;
+          });
+          const total = cats.reduce(function (a, c) { return a + toNum(owe[c], 0); }, 0);
+          return {
+            unitNo: String(r.unitNo || ""),
+            unit: String(r.unit || ""),
+            name: String(r.name || ""),
+            label: String(r.label || ""),
+            committee: Boolean(r.isCommittee),
+            owe: owe,
+            monthOwe: monthOwe,
+            total: total
+          };
+        }).filter(function (x) { return x.total > 0; });
+        /* 依「編號」排序（數值優先、無編號者排最後，其次戶號、姓名） */
+        const noNum = function (x) {
+          const s = String(x.unitNo || "").trim();
+          if (s === "") return null;
+          const n = Number(s);
+          return Number.isNaN(n) ? null : n;
+        };
+        rows.sort(function (a, b) {
+          const an = noNum(a);
+          const bn = noNum(b);
+          if (an !== null && bn !== null && an !== bn) return an - bn;
+          if ((an !== null) !== (bn !== null)) return an !== null ? -1 : 1;
+          const au = String(a.unitNo || "");
+          const bu = String(b.unitNo || "");
+          if (au !== bu) return au.localeCompare(bu, "zh-Hant");
+          const ua = String(a.unit || "");
+          const ub = String(b.unit || "");
+          if (ua !== ub) return ua.localeCompare(ub, "zh-Hant");
+          return String(a.name || "").localeCompare(String(b.name || ""), "zh-Hant");
+        });
+        const catTotals = {};
+        cats.forEach(function (c) { catTotals[c] = 0; });
+        rows.forEach(function (x) {
+          cats.forEach(function (c) { catTotals[c] += toNum(x.owe[c], 0); });
+        });
+        const grandTotal = rows.reduce(function (a, x) { return a + x.total; }, 0);
+        const grandMonth = rows.reduce(function (a, x) { return a + x.monthOwe; }, 0);
+        const grandPast = Math.max(0, grandTotal - grandMonth);
+
+        const head = "<tr><th>編號</th><th>住戶</th>" +
+          cats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
+          '<th class="num">合計</th></tr>';
+        const body = rows.map(function (x) {
+          const nameHtml = esc(x.label || "未命名住戶") +
+            (x.committee ? ' <span class="fin-tag" style="background:rgba(245,158,11,.16);color:#b45309;">委員</span>' : "");
+          return "<tr>" +
+            '<td data-label="編號">' + esc(x.unitNo || "—") + "</td>" +
+            '<td data-label="住戶" style="font-weight:800;">' + nameHtml + "</td>" +
+            cats.map(function (c) {
+              const a = toNum(x.owe[c], 0);
+              return '<td class="num" data-label="' + esc(c) + '"' + (a ? ' style="color:#b91c1c;font-weight:800;"' : "") + ">" +
+                (a ? fmtMoney(a) : "—") + "</td>";
+            }).join("") +
+            '<td class="num" data-label="合計" style="font-weight:900;color:#b91c1c;">' + fmtMoney(x.total) + "</td>" +
+            "</tr>";
+        }).join("");
+        const footRow = '<tr style="background:rgba(17,24,39,.04);font-weight:900;">' +
+          '<td colspan="2">合計（' + rows.length + " 戶）</td>" +
+          cats.map(function (c) { return '<td class="num">' + fmtMoney(catTotals[c]) + "</td>"; }).join("") +
+          '<td class="num" style="color:#b91c1c;">' + fmtMoney(grandTotal) + "</td></tr>";
+
+        return "" +
+          '<div class="fin-sticky-hd">' +
+          '<div class="fin-toolbar" style="justify-content:space-between;">' +
+          '<div class="fin-hint" style="font-weight:800;">住戶管理費與其他費用欠費列表（往月欠繳＋當月未繳），依編號排列。</div>' +
+          "</div>" +
+          '<div class="fin-stat-grid">' +
+          statCard("欠費戶數", String(rows.length), rows.length ? "#b91c1c" : "#374151") +
+          statCard("欠費合計", fmtMoney(grandTotal), "#b91c1c") +
+          statCard("其中當月未繳（" + mm + "）", fmtMoney(grandMonth), "#b45309") +
+          statCard("其中往月欠繳", fmtMoney(grandPast), "#9f1c1c") +
+          "</div>" +
+          "</div>" +
+          '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead>' + head + "</thead><tbody>" +
+          (body || '<tr><td colspan="' + (cats.length + 3) + '" class="fin-empty">目前無欠費住戶。</td></tr>') +
+          (rows.length ? footRow : "") +
+          "</tbody></table></div>";
       };
 
       /* ---------------- 管理費 ---------------- */
@@ -4066,13 +4217,14 @@
           const grandOwe = Math.max(0, grandTotal - grandCollected);
           const unpaidCount = residentRows.filter(function (x) { return x.total > 0 && x.collected < x.total; }).length;
 
-          const head = "<tr><th>住戶</th>" +
+          const head = "<tr><th>編號</th><th>住戶</th>" +
             allCats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
             '<th class="num">合計</th></tr>';
           const body = residentRows.map(function (x) {
             const nameHtml = esc(x.r.label || "未命名住戶") +
               (x.r.isCommittee ? ' <span class="fin-tag" style="background:rgba(245,158,11,.16);color:#b45309;">委員</span>' : "");
             return "<tr>" +
+              '<td data-label="編號">' + esc(x.r.unitNo || "—") + "</td>" +
               '<td data-label="住戶" style="font-weight:800;">' + nameHtml + "</td>" +
               allCats.map(function (c) {
                 const a = x.amounts[c];
@@ -4082,7 +4234,7 @@
               "</tr>";
           }).join("");
           const footRow = '<tr style="background:rgba(17,24,39,.04);font-weight:900;">' +
-            "<td>合計（" + residentRows.length + " 戶）</td>" +
+            '<td colspan="2">合計（' + residentRows.length + " 戶）</td>" +
             allCats.map(function (c) { return '<td class="num">' + fmtMoney(catTotals[c]) + "</td>"; }).join("") +
             '<td class="num" style="color:#15803d;">' + fmtMoney(grandTotal) + "</td>" +
             "</tr>";
@@ -4102,7 +4254,7 @@
             "</div>" +
             "</div>" +
             '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead>' + head + "</thead><tbody>" +
-            (body || '<tr><td colspan="' + (allCats.length + 2) + '" class="fin-empty">此社區尚無住戶帳號。</td></tr>') +
+            (body || '<tr><td colspan="' + (allCats.length + 3) + '" class="fin-empty">此社區尚無住戶帳號。</td></tr>') +
             footRow +
             "</tbody></table></div>";
         }
@@ -4192,7 +4344,11 @@
               : '<span style="color:#9ca3af;font-size:calc(12px * var(--fs, 1));">唯讀</span>';
           }
           const parkHtml = showParking ? parkingCellOf(x.id, active) : "";
-          return "<tr>" +
+          /* 欠繳戶：整列顯示淺紅色底色（管理費：含往月欠繳或本月未繳；自訂名目：本月未繳） */
+          const owed = isBase
+            ? ((arrears[x.id] || []).length > 0 || (x.amount > 0 && x.got < x.amount))
+            : (x.amount > 0 && x.got < x.amount);
+          return '<tr' + (owed ? ' style="background:#fee2e2;"' : "") + ">" +
             '<td data-label="編號">' + esc(x.unitNo || "—") + "</td>" +
             '<td data-label="戶號">' + esc(x.unit || "—") + "</td>" +
             '<td data-label="姓名">' + esc(x.name || "—") +
@@ -8437,6 +8593,9 @@
       };
 
       render();
+      /* 視窗尺寸或字級變更時，重新量測固定區高度以更新表頭 sticky 位移 */
+      state.onWinResize = function () { syncStickyOffset(); };
+      window.addEventListener("resize", state.onWinResize);
       loadActorName();
       subscribeTx();
       subscribeBank();

@@ -7,6 +7,7 @@
   const btnShare = document.getElementById('btnSharePdf');
   const btnDownload = document.getElementById('btnDownloadPdf');
   const btnClose = document.getElementById('btnClosePdfViewer');
+  const btnPrint = document.getElementById('btnPrintPdf');
   let sourceUrl = './';
   let currentBlobUrl = '';
   let currentFilename = '附件.pdf';
@@ -32,11 +33,65 @@
     statusEl.classList.toggle('error', !!isError);
   }
 
-  function getPayload() {
+  const PDF_DB_NAME = 'nw_pdf_viewer';
+  const PDF_DB_STORE = 'payloads';
+  const PDF_DB_VERSION = 1;
+
+  function openPdfDb() {
+    return new Promise((resolve, reject) => {
+      let req;
+      try {
+        req = indexedDB.open(PDF_DB_NAME, PDF_DB_VERSION);
+      } catch (e) {
+        reject(e);
+        return;
+      }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(PDF_DB_STORE)) db.createObjectStore(PDF_DB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  function idbGet(key) {
+    return openPdfDb().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction(PDF_DB_STORE, 'readonly');
+      const rq = tx.objectStore(PDF_DB_STORE).get(key);
+      rq.onsuccess = () => { const v = rq.result; db.close(); resolve(v == null ? null : v); };
+      rq.onerror = () => { db.close(); reject(rq.error); };
+    }));
+  }
+
+  function idbDel(key) {
+    return openPdfDb().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction(PDF_DB_STORE, 'readwrite');
+      tx.objectStore(PDF_DB_STORE).delete(key);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    }));
+  }
+
+  /* 讀取啟動器暫存的 PDF：優先 IndexedDB，其次 localStorage（舊版相容） */
+  async function getPayload() {
+    let key = '';
     try {
       const params = new URLSearchParams(location.search);
-      const key = String(params.get('key') || '').trim();
-      if (!key) return null;
+      key = String(params.get('key') || '').trim();
+    } catch {
+      return null;
+    }
+    if (!key) return null;
+    try {
+      const val = await idbGet(key);
+      if (val && typeof val === 'object') {
+        try { await idbDel(key); } catch {}
+        return val;
+      }
+    } catch {}
+    try {
       const raw = localStorage.getItem(key);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
@@ -167,8 +222,20 @@
     }, 500);
   }
 
+  function printPdf() {
+    if (!currentBlobUrl) {
+      setStatus('PDF 尚未準備完成，請稍後再試。', true);
+      return;
+    }
+    try {
+      window.print();
+    } catch {
+      setStatus('列印失敗，請改用「下載」後再列印。', true);
+    }
+  }
+
   async function init() {
-    const payload = getPayload();
+    const payload = await getPayload();
     const querySource = getQuerySource();
     if ((!payload || !payload.dataUrl) && !querySource) {
       setStatus('找不到 PDF 資料，請回上一頁重新點選。', true);
@@ -247,6 +314,10 @@
 
   if (btnShare) {
     btnShare.addEventListener('click', shareToLine);
+  }
+
+  if (btnPrint) {
+    btnPrint.addEventListener('click', printPdf);
   }
 
   init();

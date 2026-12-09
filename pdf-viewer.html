@@ -105,12 +105,33 @@
         font-size: 12px;
         color: var(--muted);
       }
+      @media print {
+        .viewer-hd, .viewer-status, .page-label { display: none !important; }
+        body { background: #fff; display: block; }
+        .viewer-bd { display: block; padding: 0; }
+        .pdf-pages { width: 100%; gap: 0; }
+        .pdf-page {
+          display: block;
+          break-inside: avoid;
+          page-break-inside: avoid;
+          break-after: page;
+          page-break-after: always;
+        }
+        .pdf-page:last-child { break-after: auto; page-break-after: auto; }
+        .pdf-page canvas {
+          width: 100%;
+          height: auto;
+          border-radius: 0;
+          box-shadow: none;
+        }
+      }
     </style>
   </head>
   <body>
     <header class="viewer-hd">
       <div class="viewer-title" id="viewerTitle">PDF 檔案</div>
       <div class="viewer-actions">
+        <button class="btn" id="btnPrintPdf" type="button">列印</button>
         <button class="btn" id="btnSharePdf" type="button">分享</button>
         <a class="btn" id="btnDownloadPdf" href="#" download="附件.pdf">下載</a>
         <button class="btn btn-primary" type="button" id="btnClosePdfViewer">關閉</button>
@@ -121,6 +142,6 @@
       <div class="pdf-pages" id="pdfPages"></div>
     </main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="js/pdf-viewer.js?v=5"></script>
+    <script src="js/pdf-viewer.js?v=6"></script>
   </body>
 </html>
