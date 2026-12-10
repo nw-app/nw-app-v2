@@ -78,6 +78,8 @@
   const commDoc = (cid) => db.collection("communities").doc(String(cid));
   const configRef = (cid) => commDoc(cid).collection("courseConfig").doc("config");
   const coursesCol = (cid) => commDoc(cid).collection("courses");
+  /* 「適用所有社區」課程存於全域集合，所有社區載入時合併顯示 */
+  const sharedCoursesCol = () => db.collection("sharedCourses");
   const recordsCol = (cid) => commDoc(cid).collection("courseRecords");
   const recId = (uid, courseId) => String(uid) + "_" + String(courseId);
 
@@ -98,17 +100,25 @@
   }
 
   async function loadCourses(cid) {
+    const list = [];
     try {
       const snap = await coursesCol(cid).get();
-      const list = [];
       snap.forEach((doc) => list.push(Object.assign({ id: doc.id }, doc.data() || {})));
-      list.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) ||
-        String(a.title || "").localeCompare(String(b.title || "")));
-      return list;
     } catch (e) {
       console.warn("load courses failed", e);
-      return [];
     }
+    /* 合併「適用所有社區」的全域共享課程 */
+    try {
+      const snap = await sharedCoursesCol().get();
+      snap.forEach((doc) => list.push(Object.assign({ id: doc.id, _shared: true }, doc.data() || {})));
+    } catch (e) {
+      console.warn("load shared courses failed", e);
+    }
+    const seen = {};
+    const merged = list.filter((c) => (seen[c.id] ? false : (seen[c.id] = true)));
+    merged.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) ||
+      String(a.title || "").localeCompare(String(b.title || "")));
+    return merged;
   }
 
   async function loadRecords(cid) {
@@ -142,18 +152,20 @@
     const type = course.type === "doc" ? "doc" : "video";
     const url = String(course.materialUrl || "").trim();
     const text = String(course.materialText || "").trim();
+    /* 文件內容：顯示在主要教材（影片／文件）下方 */
+    const textBlock = text ? '<div class="nwc-doctext" style="margin-top:12px;">' + esc(text) + '</div>' : "";
     if (type === "video") {
-      if (!url) return '<div class="nwc-muted">尚未設定影片連結。</div>';
+      if (!url) return textBlock || '<div class="nwc-muted">尚未設定影片連結。</div>';
       const p = videoProvider(url);
-      if (p.kind === "direct") return '<video class="nwc-video" controls playsinline preload="metadata" src="' + esc(url) + '"></video>';
-      if (p.kind === "youtube") return '<div class="nwc-yt-wrap"><div id="nwcYtHost" data-nwc-ytid="' + esc(p.id) + '"></div></div>';
-      if (p.kind === "vimeo") return '<iframe class="nwc-frame" data-nwc-vimeo="' + esc(p.id) + '" src="https://player.vimeo.com/video/' + esc(p.id) + '" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen></iframe>';
-      return '<iframe class="nwc-frame" src="' + esc(url) + '" allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" allowfullscreen></iframe>';
+      if (p.kind === "direct") return '<video class="nwc-video" controls playsinline preload="metadata" src="' + esc(url) + '"></video>' + textBlock;
+      if (p.kind === "youtube") return '<div class="nwc-yt-wrap"><div id="nwcYtHost" data-nwc-ytid="' + esc(p.id) + '"></div></div>' + textBlock;
+      if (p.kind === "vimeo") return '<iframe class="nwc-frame" data-nwc-vimeo="' + esc(p.id) + '" src="https://player.vimeo.com/video/' + esc(p.id) + '" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen></iframe>' + textBlock;
+      return '<iframe class="nwc-frame" src="' + esc(url) + '" allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" allowfullscreen></iframe>' + textBlock;
     }
     /* 文件 */
-    if (url && /\.pdf(\?|#|$)/i.test(url)) return '<iframe class="nwc-frame" src="' + esc(url) + '"></iframe>';
-    if (text) return '<div class="nwc-doctext">' + esc(text) + '</div>';
-    if (url) return '<iframe class="nwc-frame" src="' + esc(url) + '"></iframe>';
+    if (text && !url) return '<div class="nwc-doctext">' + esc(text) + '</div>';
+    if (url && /\.pdf(\?|#|$)/i.test(url)) return '<iframe class="nwc-frame" src="' + esc(url) + '"></iframe>' + textBlock;
+    if (url) return '<iframe class="nwc-frame" src="' + esc(url) + '"></iframe>' + textBlock;
     return '<div class="nwc-muted">尚未設定文件內容。</div>';
   }
 
@@ -237,6 +249,14 @@
       : '<span class="nwc-badge">線上影片</span>';
   }
 
+  function isSharedCourse(course) {
+    return !!(course && (course._shared || course.scope === "all"));
+  }
+
+  function scopeBadge(course) {
+    return isSharedCourse(course) ? '<span class="nwc-badge">適用所有社區</span>' : "";
+  }
+
   /* ------------------------------------------------------------------ */
   /* 樣式注入（管理端與員工端共用）                                       */
   /* ------------------------------------------------------------------ */
@@ -290,6 +310,7 @@
       ".nwc-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800;background:#eef2ff;color:#3730a3;margin-left:6px;}",
       ".nwc-badge.doc{background:#ecfdf5;color:#065f46;}",
       ".nwc-badge.ok{background:#dcfce7;color:#166534;}",
+      ".nwc-badge.off{background:#f1f5f9;color:#64748b;}",
       ".nwc-badge.warn{background:#fef3c7;color:#92400e;}",
       ".nwc-ed{display:flex;flex-direction:column;gap:12px;}",
       ".nwc-field{display:flex;flex-direction:column;gap:6px;}",
@@ -336,6 +357,11 @@
       ".nwc-wcard{background:#fff;border:1px solid rgba(17,24,39,.08);border-radius:14px;padding:14px;box-shadow:0 6px 18px rgba(17,24,39,.04);cursor:pointer;}",
       ".nwc-wcard .t{font-weight:900;color:#111827;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}",
       ".nwc-wcard .s{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-size:13px;color:rgba(31,41,55,.7);}",
+      ".nwc-wcard.locked{background:#f1f5f9;opacity:.7;cursor:not-allowed;box-shadow:none;}",
+      ".nwc-wcard.locked .t{color:#64748b;}",
+      ".nwc-staff{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 12px;border:1px solid rgba(17,24,39,.12);border-radius:12px;padding:10px 12px;max-height:220px;overflow:auto;background:#fff;}",
+      ".nwc-staff label{display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;cursor:pointer;}",
+      ".nwc-staff input{width:16px;height:16px;accent-color:#d32f2f;cursor:pointer;flex:0 0 auto;}",
       /* 員工端全螢幕檢視 */
       ".nwc-viewer{position:fixed;inset:0;z-index:9999;background:#f1f5f9;display:flex;flex-direction:column;}",
       ".nwc-viewer[hidden]{display:none;}",
@@ -419,11 +445,11 @@
     const userEl = t.closest("[data-nwc-user]");
     if (userEl) { openWorkerPass(userEl.getAttribute("data-nwc-user")); return; }
     const addEl = t.closest("[data-nwc-add]");
-    if (addEl) { M.editing = { id: "", data: newCourse(M.tab) }; renderManager(); return; }
+    if (addEl) { startEdit({ id: "", data: newCourse(M.tab) }); return; }
     const editEl = t.closest("[data-nwc-edit]");
     if (editEl) {
       const c = M.courses.find((x) => x.id === editEl.getAttribute("data-nwc-edit"));
-      if (c) { M.editing = { id: c.id, data: Object.assign({}, c) }; renderManager(); }
+      if (c) startEdit({ id: c.id, data: Object.assign({}, c) });
       return;
     }
     const delEl = t.closest("[data-nwc-del]");
@@ -459,7 +485,7 @@
     M = {
       cid, name: String(communityName || ""), tabs: DEFAULT_TABS.slice(),
       tab: DEFAULT_TABS[0].key, courses: [], records: [], avatars: {}, recTab: "all", recStatus: "all", recChecked: {},
-      editing: null, busy: false, loaded: false,
+      editing: null, busy: false, loaded: false, staff: null, staffCid: "",
     };
     modal.hidden = false;
     document.body.style.overflow = "hidden";
@@ -523,7 +549,7 @@
       const q = Array.isArray(c.questions) ? c.questions.filter((x) => x && x.q).length : 0;
       return '<div class="nwc-card">' +
         '<div class="nwc-row">' +
-        '  <div><span class="nwc-title">' + esc(c.title || "未命名課程") + '</span>' + typeBadge(c) + '</div>' +
+        '  <div><span class="nwc-title">' + esc(c.title || "未命名課程") + '</span>' + typeBadge(c) + scopeBadge(c) + '</div>' +
         '  <div class="nwc-flex">' +
         '    <button class="nwc-btn sm" type="button" data-nwc-edit="' + esc(c.id) + '">編輯</button>' +
         '    <button class="nwc-btn sm" type="button" data-nwc-del="' + esc(c.id) + '">刪除</button>' +
@@ -539,11 +565,109 @@
       (cards || '<div class="nwc-card nwc-muted">此分頁尚無課程，點右上「新增課程」開始建立。</div>');
   }
 
+  /* ---- 參加課程名單（社區服務工作人員） ---- */
+  const WORK_CATEGORIES = ["總幹事", "秘書", "清潔", "機電", "保全"];
+
+  function staffRoleOk(u) {
+    const cat = String((u && (u.category || u.residentCategory)) || "").trim();
+    const role = String((u && u.role) || "").trim();
+    if (cat && WORK_CATEGORIES.indexOf(cat) >= 0) return true;
+    return ["工作", "清潔", "機電", "總幹事", "秘書", "保全", "清潔人員"].indexOf(role) >= 0;
+  }
+
+  function staffBelongsTo(u, cid) {
+    const key = String(cid || "");
+    if (!key) return false;
+    if (String((u && u.community) || "") === key) return true;
+    const ids = Array.isArray(u && u.communityIds) ? u.communityIds : [];
+    return ids.map((x) => String(x || "")).indexOf(key) >= 0;
+  }
+
+  /* 載入某社區的服務工作人員（工作角色帳號），供「參加課程名單」使用 */
+  async function loadCommunityStaff(cid) {
+    const key = String(cid || "").trim();
+    if (!key) return [];
+    const byId = new Map();
+    const add = (doc) => {
+      const v = Object.assign({ uid: doc.id }, doc.data() || {});
+      if (!staffRoleOk(v) || !staffBelongsTo(v, key)) return;
+      byId.set(doc.id, {
+        uid: doc.id,
+        name: String(v.displayName || v.name || "").trim() || doc.id,
+        category: String(v.category || "").trim(),
+      });
+    };
+    try {
+      const snap = await db.collection("users").where("community", "==", key).get();
+      snap.forEach(add);
+    } catch (e) { console.warn("load staff (community) failed", e); }
+    try {
+      const snap = await db.collection("users").where("communityIds", "array-contains", key).get();
+      snap.forEach(add);
+    } catch (e) { console.warn("load staff (communityIds) failed", e); }
+    const list = Array.from(byId.values());
+    list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return list;
+  }
+
+  /* 取得課程在指定社區的「未參加」uid 清單 */
+  function excludedFor(course, cid) {
+    const map = (course && course.enrollExcluded) || {};
+    const arr = map ? map[String(cid || "")] : null;
+    return Array.isArray(arr) ? arr.map((x) => String(x)) : [];
+  }
+
+  async function startEdit(editing) {
+    if (!M) return;
+    const cid = M.cid;
+    if (!(M.staffCid === cid && Array.isArray(M.staff))) {
+      const list = await loadCommunityStaff(cid);
+      if (!M || M.cid !== cid) return;
+      M.staff = list;
+      M.staffCid = cid;
+    }
+    M.editing = editing;
+    renderManager();
+  }
+
+  function readStaffExcluded() {
+    const modal = document.getElementById("nwCourseModal");
+    if (!modal) return [];
+    return Array.from(modal.querySelectorAll("[data-nwc-staff]"))
+      .filter((el) => el && !el.checked)
+      .map((el) => String(el.getAttribute("data-nwc-staff") || ""))
+      .filter(Boolean);
+  }
+
+  function staffSectionHtml(course) {
+    const cid = M ? M.cid : "";
+    const staff = (M && Array.isArray(M.staff)) ? M.staff : null;
+    let inner;
+    if (!staff) inner = '<div class="nwc-muted">載入中…</div>';
+    else if (!staff.length) inner = '<div class="nwc-muted">此社區尚無服務工作人員。</div>';
+    else {
+      const excl = excludedFor(course, cid);
+      inner = staff.map((s) =>
+        '<label><input type="checkbox" data-nwc-staff="' + esc(s.uid) + '"' +
+        (excl.indexOf(String(s.uid)) < 0 ? " checked" : "") + '><span>' + esc(s.name) +
+        (s.category ? '（' + esc(s.category) + '）' : "") + '</span></label>'
+      ).join("");
+    }
+    return '<div class="nwc-sec"><span>參加課程名單</span></div>' +
+      '<div class="nwc-staff">' + inner + '</div>' +
+      '<div class="nwc-muted">未勾選者仍會看到此課程，但無法開啟（顯示「此課程尚未開放」）。新加入的服務人員預設為參加。</div>';
+  }
+
   function editorView(c) {
     const type = c.type === "doc" ? "doc" : "video";
+    const scope = isSharedCourse(c) ? "all" : "community";
     const rows = (Array.isArray(c.questions) ? c.questions : []).map((q, i) => questionRowHtml(q, i)).join("");
     return '<div class="nwc-ed">' +
       '<div class="nwc-field"><label>課程標題</label><input id="nwcCTitle" type="text" placeholder="例如：清潔作業標準流程" value="' + esc(c.title || "") + '"></div>' +
+      '<div class="nwc-field"><label>適用範圍</label><select id="nwcCScope">' +
+      '<option value="community"' + (scope === "community" ? " selected" : "") + '>僅該社區</option>' +
+      '<option value="all"' + (scope === "all" ? " selected" : "") + '>適用所有社區</option>' +
+      '</select></div>' +
       '<div class="nwc-field"><label>教材類型</label><select id="nwcCType">' +
       '<option value="video"' + (type === "video" ? " selected" : "") + '>線上影片</option>' +
       '<option value="doc"' + (type === "doc" ? " selected" : "") + '>文件</option>' +
@@ -556,6 +680,7 @@
       '  <div class="nwc-field grow"><label>最少觀看／閱讀秒數</label><input id="nwcCMin" type="number" min="0" step="10" value="' + (Number(c.minSeconds) || 0) + '"></div>' +
       '  <div class="nwc-field grow"><label>測驗及格分數 (%)</label><input id="nwcCPass" type="number" min="0" max="100" step="5" value="' + (Number(c.passScore) || 0) + '"></div>' +
       '</div>' +
+      staffSectionHtml(c) +
       '<div class="nwc-sec"><span>測驗題目</span><button class="nwc-btn sm" type="button" data-nwc-q-add="1">＋ 新增題目</button></div>' +
       '<div id="nwcQuestions">' + (rows || '<div class="nwc-muted">尚未新增題目（無題目時，學員看完教材即可簽名完成）。</div>') + '</div>' +
       '<div class="nwc-flex" style="justify-content:flex-end;margin-top:6px;">' +
@@ -658,22 +783,41 @@
     };
     const title = val("#nwcCTitle");
     if (!title) { window.alert("請輸入課程標題。"); return; }
+    const cid = M.cid;
+    const scope = val("#nwcCScope") === "all" ? "all" : "community";
+    /* 參加課程名單：記錄本社區「未勾選（未參加）」的服務人員 uid，未列出者預設為參加 */
+    const enrollExcluded = Object.assign({}, (M.editing.data && M.editing.data.enrollExcluded) || {});
+    enrollExcluded[String(cid)] = readStaffExcluded();
     const payload = {
       tab: M.editing.data.tab || M.tab,
       title,
+      scope,
       type: val("#nwcCType") === "doc" ? "doc" : "video",
       materialUrl: val("#nwcCUrl"),
       materialText: val("#nwcCText"),
       minSeconds: Math.max(0, parseInt(val("#nwcCMin", "0"), 10) || 0),
       passScore: Math.max(0, Math.min(100, parseInt(val("#nwcCPass", "0"), 10) || 0)),
       questions: readQuestions(),
+      enrollExcluded,
       order: Number(M.editing.data.order) || Date.now(),
       updatedAt: serverTs(),
     };
-    const cid = M.cid;
+    const wasShared = isSharedCourse(M.editing.data);
+    const editingId = M.editing.id;
+    const targetCol = scope === "all" ? sharedCoursesCol() : coursesCol(cid);
     try {
-      if (M.editing.id) await coursesCol(cid).doc(M.editing.id).set(payload, { merge: true });
-      else await coursesCol(cid).add(Object.assign({ createdAt: serverTs() }, payload));
+      if (editingId && wasShared === (scope === "all")) {
+        /* 位置不變（同社區或同為共享）：直接更新 */
+        await targetCol.doc(editingId).set(payload, { merge: true });
+      } else if (editingId) {
+        /* 適用範圍改變：以相同文件 ID 於新位置建立，再刪除舊位置（保留學習紀錄關聯） */
+        const createdAt = M.editing.data.createdAt || serverTs();
+        await targetCol.doc(editingId).set(Object.assign({ createdAt }, payload), { merge: true });
+        const oldCol = wasShared ? sharedCoursesCol() : coursesCol(cid);
+        await oldCol.doc(editingId).delete();
+      } else {
+        await targetCol.add(Object.assign({ createdAt: serverTs() }, payload));
+      }
       M.editing = null;
       await refreshManager();
     } catch (e) {
@@ -685,8 +829,10 @@
   async function deleteCourse(id) {
     if (!M) return;
     const cid = M.cid;
+    const c = (M.courses || []).find((x) => x.id === id);
+    const col = isSharedCourse(c) ? sharedCoursesCol() : coursesCol(cid);
     try {
-      await coursesCol(cid).doc(id).delete();
+      await col.doc(id).delete();
       await refreshManager();
     } catch (e) {
       console.error("delete course failed", e);
@@ -969,7 +1115,8 @@
   /* 教育訓練紀錄：依「課程」分頁顯示，切換分頁只顯示該課程的紀錄 */
   function recordsView() {
     const titleById = {};
-    M.courses.forEach((c) => { titleById[c.id] = c.title; });
+    const minById = {};
+    M.courses.forEach((c) => { titleById[c.id] = c.title; minById[c.id] = Number(c.minSeconds) || 0; });
 
     const activeTab = activeRecordsTab();
     const tabs = [{ key: "all", label: "全部" }].concat(M.tabs.map((t) => ({
@@ -995,15 +1142,17 @@
       const uid = String(r.uid || "");
       const name = r.userName || uid || "—";
       const fuMs = recFinishMs(r);
+      const minSec = minById[r.courseId];
       return '<tr>' +
         '<td class="nwc-chk"><input type="checkbox" data-nwc-rec-check="' + esc(r.id) + '"' + (M.recChecked[r.id] ? " checked" : "") + '></td>' +
         '<td class="nwc-av-cell"><button class="nwc-av" type="button" data-nwc-user="' + esc(uid) + '" title="查看學習護照">' +
         esc(avInit(name)) + '</button></td>' +
         '<td>' + esc(name) + '</td>' +
         '<td>' + esc(r.courseTitle || titleById[r.courseId] || r.courseId || "—") + '</td>' +
+        '<td>' + (minSec > 0 ? fmtDur(minSec) : "—") + '</td>' +
         '<td>' + fmtDur(r.watchedSeconds) + '</td>' +
         '<td>' + (r.quizScore == null ? "—" : '<button class="nwc-link" type="button" data-nwc-answers="' + esc(r.id) + '" title="查看答題內容">' + Number(r.quizScore) + ' 分</button>') + '</td>' +
-        '<td>' + (r.completed ? "已完成" : "未完成") + '</td>' +
+        '<td>' + (r.completed ? '<span class="nwc-badge ok">已完成</span>' : '<span class="nwc-badge off">未完成</span>') + '</td>' +
         '<td>' + (fuMs ? fmtDate(fuMs) : "—") + '</td>' +
         '<td>' + (r.signatureDataUrl ? "已簽名" : "—") + '</td>' +
         '<td>' + fmtDate(r.lastViewedAt || r.updatedAt) + '</td>' +
@@ -1022,9 +1171,9 @@
       '<div style="overflow:auto;">' +
       '<table class="nwc-tbl"><thead><tr>' +
       '<th class="nwc-chk"><input type="checkbox" data-nwc-rec-all="1"' + (allChecked ? " checked" : "") + ' title="全選／取消全選"></th>' +
-      '<th>大頭照</th><th>人員</th><th>課程</th><th>觀看時數</th><th>測驗分數</th><th>狀態</th><th>完成時間</th><th>簽名</th><th>最後更新</th>' +
+      '<th>大頭照</th><th>人員</th><th>課程</th><th>應看時數</th><th>觀看時數</th><th>測驗分數</th><th>狀態</th><th>完成時間</th><th>簽名</th><th>最後更新</th>' +
       '</tr></thead><tbody>' +
-      (rows || '<tr><td colspan="10" class="nwc-muted">尚無教育訓練紀錄。</td></tr>') +
+      (rows || '<tr><td colspan="11" class="nwc-muted">尚無教育訓練紀錄。</td></tr>') +
       '</tbody></table></div></div>';
   }
 
@@ -1154,6 +1303,15 @@
       return { label: "未開始", cls: "" };
     }
 
+    /* 是否為本課程的參加人員（未被列入本社區的「未參加」名單即為參加） */
+    function isEnrolled(course) {
+      const cid = String(ctx.communityId || ctx.cid || "");
+      const map = (course && course.enrollExcluded) || {};
+      const arr = map ? map[cid] : null;
+      const list = Array.isArray(arr) ? arr.map((x) => String(x)) : [];
+      return list.indexOf(String(ctx.uid || "")) < 0;
+    }
+
     function render() {
       const chips = state.tabs.map((t) =>
         '<button class="nwc-wchip" type="button" data-nwc-wtab="' + esc(t.key) + '"' +
@@ -1163,10 +1321,14 @@
       const cards = list.map((c) => {
         const r = recordOf(c.id);
         const st = statusOf(c);
+        const enrolled = isEnrolled(c);
         const q = Array.isArray(c.questions) ? c.questions.filter((x) => x && x.q).length : 0;
-        return '<div class="nwc-wcard" data-nwc-wopen="' + esc(c.id) + '">' +
-          '<div class="t">' + esc(c.title || "未命名課程") + typeBadge(c) +
-          '<span class="nwc-badge ' + st.cls + '">' + st.label + '</span></div>' +
+        const badge = enrolled
+          ? '<span class="nwc-badge ' + st.cls + '">' + st.label + '</span>'
+          : '<span class="nwc-badge off">此課程尚未開放</span>';
+        return '<div class="nwc-wcard' + (enrolled ? '' : ' locked') + '"' +
+          (enrolled ? ' data-nwc-wopen="' + esc(c.id) + '"' : '') + '>' +
+          '<div class="t">' + esc(c.title || "未命名課程") + typeBadge(c) + badge + '</div>' +
           '<div class="s">' +
           '<span>觀看 ' + fmtDur(r && r.watchedSeconds) + '</span>' +
           '<span>測驗 ' + (r && r.quizScore != null ? Number(r.quizScore) + " 分" : "—") + (q ? "" : "（無）") + '</span>' +
