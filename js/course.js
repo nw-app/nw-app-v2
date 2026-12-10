@@ -9,7 +9,7 @@
  * Firestore：
  *   communities/{cid}/courseConfig/config             分頁設定 { tabs: [{ key, label }] }
  *   communities/{cid}/courses/{id}                    課程（教材＋測驗）
- *   communities/{cid}/courseRecords/{uid}_{courseId}  學習紀錄（觀看時數／測驗分數／簽名）
+ *   communities/{cid}/courseRecords/{uid}_{courseId}  教育訓練紀錄（觀看時數／測驗分數／簽名）
  */
 (function () {
   "use strict";
@@ -176,6 +176,44 @@
     document.head.appendChild(s);
   }
 
+  /* 取得 YouTube 影片秒數（以隱藏播放器載入後讀取 getDuration） */
+  function fetchYoutubeDuration(id, cb) {
+    const vid = String(id || "").trim();
+    if (!vid) { cb(0); return; }
+    ensureYtApi(function () {
+      if (!(window.YT && window.YT.Player)) { cb(0); return; }
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;";
+      const host = document.createElement("div");
+      wrap.appendChild(host);
+      document.body.appendChild(wrap);
+      let done = false, player = null;
+      const finish = function (sec) {
+        if (done) return;
+        done = true;
+        if (player && typeof player.destroy === "function") { try { player.destroy(); } catch (e) {} }
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        cb(Math.max(0, Math.round(Number(sec) || 0)));
+      };
+      const timer = window.setTimeout(function () { finish(0); }, 8000);
+      try {
+        player = new window.YT.Player(host, {
+          videoId: vid,
+          playerVars: { controls: 0, disablekb: 1, playsinline: 1 },
+          events: {
+            onReady: function () {
+              window.clearTimeout(timer);
+              let dur = 0;
+              try { dur = (player.getDuration && player.getDuration()) || 0; } catch (e) {}
+              finish(dur);
+            },
+            onError: function () { window.clearTimeout(timer); finish(0); },
+          },
+        });
+      } catch (e) { window.clearTimeout(timer); finish(0); }
+    });
+  }
+
   /* 載入 Vimeo Player API（僅一次），就緒後呼叫 cb */
   function ensureVimeoApi(cb) {
     if (window.Vimeo && window.Vimeo.Player) { cb(); return; }
@@ -202,6 +240,23 @@
   /* ------------------------------------------------------------------ */
   /* 樣式注入（管理端與員工端共用）                                       */
   /* ------------------------------------------------------------------ */
+  /* 列印／PDF 專用樣式（A4 直式、794px 版面寬） */
+  const PRINT_CSS = [
+    ".nwc-print{position:absolute;left:-99999px;top:0;width:794px;background:#fff;color:#111827;padding:30px 34px;box-sizing:border-box;font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;}",
+    ".nwc-print .ph{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #d32f2f;padding-bottom:8px;}",
+    ".nwc-print .ph .t{font-size:20px;font-weight:900;letter-spacing:2px;}",
+    ".nwc-print .ph .m{font-size:10.5px;color:#6b7280;font-weight:700;text-align:right;line-height:1.8;}",
+    ".nwc-print table{width:100%;border-collapse:collapse;font-size:11px;margin-top:12px;}",
+    ".nwc-print th,.nwc-print td{border:1px solid #d1d5db;padding:5px 7px;text-align:left;vertical-align:middle;}",
+    ".nwc-print thead th{background:#f3f4f6;font-weight:900;color:#111827;white-space:nowrap;}",
+    ".nwc-print tbody tr:nth-child(even){background:#fbfcfd;}",
+    ".nwc-print .ctr{text-align:center;}",
+    ".nwc-print .badge-ok{color:#15803d;font-weight:900;}",
+    ".nwc-print .badge-warn{color:#b45309;font-weight:900;}",
+    ".nwc-print .sig img{max-height:38px;max-width:150px;display:inline-block;vertical-align:middle;}",
+    ".nwc-print .ft{margin-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#6b7280;font-weight:800;border-top:1px solid #e5e7eb;padding-top:6px;}",
+  ].join("");
+
   const STYLE_ID = "nwCourseStyle";
   function ensureStyle() {
     if (document.getElementById(STYLE_ID)) return;
@@ -215,7 +270,7 @@
       ".nwc-dialog{position:relative;width:80vw;height:80vh;max-width:80vw;max-height:80vh;background:#fff;border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;}",
       "@media (max-width:900px){.nwc-dialog{width:94vw;height:92vh;max-width:94vw;max-height:92vh;}}",
       ".nwc-hd{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(17,24,39,.08);background:#fff;flex:0 0 auto;}",
-      ".nwc-hd-title{font-weight:900;color:#111827;white-space:nowrap;}",
+      ".nwc-hd-title{font-weight:900;color:#d32f2f;white-space:nowrap;}",
       ".nwc-tabs{display:flex;gap:8px;overflow-x:auto;flex:1;min-width:0;}",
       ".nwc-tabs::-webkit-scrollbar{display:none;}",
       ".nwc-tab{height:36px;padding:0 14px;border-radius:12px;border:1px solid transparent;background:transparent;color:rgba(31,41,55,.78);font-weight:900;cursor:pointer;white-space:nowrap;flex-shrink:0;}",
@@ -253,6 +308,23 @@
       ".nwc-rec-chip{height:32px;padding:0 14px;border-radius:999px;border:1px solid rgba(17,24,39,.14);background:#fff;font-weight:800;font-size:13px;white-space:nowrap;cursor:pointer;color:#374151;flex-shrink:0;}",
       ".nwc-rec-chip[aria-selected='true']{background:#d32f2f;border-color:#d32f2f;color:#fff;}",
       ".nwc-av-cell{width:52px;}",
+      ".nwc-chk{width:40px;text-align:center;}",
+      ".nwc-chk input{width:16px;height:16px;cursor:pointer;accent-color:#d32f2f;vertical-align:middle;}",
+      ".nwc-link{border:0;background:none;padding:0;color:#d32f2f;font-weight:900;font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:2px;}",
+      ".nwc-link:hover{color:#b71c1c;}",
+      /* 答題內容覆蓋層 */
+      ".nwc-ov{position:absolute;inset:0;background:rgba(17,24,39,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px;}",
+      ".nwc-ov-card{width:min(680px,94%);max-height:82%;background:#fff;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35);}",
+      ".nwc-ov-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(17,24,39,.08);}",
+      ".nwc-ov-title{font-weight:900;color:#111827;}",
+      ".nwc-ov-bd{padding:14px 16px;overflow:auto;}",
+      ".nwc-ans{border:1px solid rgba(17,24,39,.1);border-radius:12px;padding:10px 12px;margin-bottom:10px;}",
+      ".nwc-ans .qz{font-weight:900;margin-bottom:6px;}",
+      ".nwc-ans .op{display:flex;gap:6px;align-items:flex-start;padding:4px 8px;border-radius:8px;font-size:13px;color:#374151;}",
+      ".nwc-ans .op .mk{font-weight:900;flex:0 0 auto;}",
+      ".nwc-ans .op .tag{margin-left:auto;font-weight:800;font-size:12px;flex:0 0 auto;}",
+      ".nwc-ans .op.ok{color:#15803d;font-weight:800;background:#ecfdf5;}",
+      ".nwc-ans .op.bad{color:#b91c1c;font-weight:800;background:#fef2f2;}",
       ".nwc-av{width:36px;height:36px;border-radius:50%;border:0;padding:0;overflow:hidden;cursor:pointer;background:linear-gradient(135deg,#d32f2f,#b71c1c);color:#fff;font-weight:900;font-size:14px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;}",
       ".nwc-av img{width:100%;height:100%;object-fit:cover;display:block;}",
       /* 員工端頁籤 */
@@ -282,6 +354,7 @@
       ".nwc-sign-box canvas{display:block;width:100%;height:180px;touch-action:none;}",
       ".nwc-flex{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}",
       ".nwc-flex .grow{flex:1;min-width:0;}",
+      PRINT_CSS,
     ].join("");
     document.head.appendChild(st);
   }
@@ -323,6 +396,26 @@
     if (tabEl) { M.tab = tabEl.getAttribute("data-nwc-tab"); M.editing = null; renderManager(); return; }
     const recTabEl = t.closest("[data-nwc-rec-tab]");
     if (recTabEl) { M.recTab = recTabEl.getAttribute("data-nwc-rec-tab") || "all"; renderManager(); return; }
+    const recStatusEl = t.closest("[data-nwc-rec-status]");
+    if (recStatusEl) { M.recStatus = recStatusEl.getAttribute("data-nwc-rec-status") === "done" ? "done" : "all"; renderManager(); return; }
+    const recAllEl = t.closest("[data-nwc-rec-all]");
+    if (recAllEl) {
+      const list = filteredRecords();
+      const allOn = list.length > 0 && list.every((r) => M.recChecked[r.id]);
+      list.forEach((r) => { if (allOn) delete M.recChecked[r.id]; else M.recChecked[r.id] = true; });
+      renderManager();
+      return;
+    }
+    const recChkEl = t.closest("[data-nwc-rec-check]");
+    if (recChkEl) {
+      const rid = recChkEl.getAttribute("data-nwc-rec-check");
+      if (M.recChecked[rid]) delete M.recChecked[rid]; else M.recChecked[rid] = true;
+      renderManager();
+      return;
+    }
+    if (t.closest("[data-nwc-rec-pdf]")) { exportRecordsPdf(); return; }
+    const ansEl = t.closest("[data-nwc-answers]");
+    if (ansEl) { openQuizAnswers(ansEl.getAttribute("data-nwc-answers")); return; }
     const userEl = t.closest("[data-nwc-user]");
     if (userEl) { openWorkerPass(userEl.getAttribute("data-nwc-user")); return; }
     const addEl = t.closest("[data-nwc-add]");
@@ -365,7 +458,7 @@
     const modal = ensureManagerModal();
     M = {
       cid, name: String(communityName || ""), tabs: DEFAULT_TABS.slice(),
-      tab: DEFAULT_TABS[0].key, courses: [], records: [], avatars: {}, recTab: "all",
+      tab: DEFAULT_TABS[0].key, courses: [], records: [], avatars: {}, recTab: "all", recStatus: "all", recChecked: {},
       editing: null, busy: false, loaded: false,
     };
     modal.hidden = false;
@@ -377,6 +470,7 @@
   }
 
   function closeManager() {
+    closeQuizAnswers();
     const modal = document.getElementById("nwCourseModal");
     if (modal) modal.hidden = true;
     if (closeManager._key) { document.removeEventListener("keydown", closeManager._key); closeManager._key = null; }
@@ -395,7 +489,7 @@
     if (!M.tab || (M.tab !== "records" && M.tab !== "settings" && !M.tabs.some((t) => t.key === M.tab))) {
       M.tab = M.tabs.length ? M.tabs[0].key : "records";
     }
-    if (M.recTab && M.recTab !== "all" && !M.records.some((r) => String(r.courseId || "") === M.recTab)) {
+    if (M.recTab && M.recTab !== "all" && !M.tabs.some((t) => t.key === M.recTab)) {
       M.recTab = "all";
     }
     renderManager();
@@ -412,7 +506,7 @@
       (M.tab === t.key ? ' aria-selected="true"' : ' aria-selected="false"') + '>' + esc(t.label) + '</button>'
     ).join("");
     tabsHtml += '<button class="nwc-tab" type="button" data-nwc-tab="records" role="tab"' +
-      (M.tab === "records" ? ' aria-selected="true"' : ' aria-selected="false"') + '>學習紀錄</button>';
+      (M.tab === "records" ? ' aria-selected="true"' : ' aria-selected="false"') + '>觀看紀錄</button>';
     tabsHtml += '<button class="nwc-tab" type="button" data-nwc-tab="settings" role="tab"' +
       (M.tab === "settings" ? ' aria-selected="true"' : ' aria-selected="false"') + '>分頁設定</button>';
     tabsEl.innerHTML = tabsHtml;
@@ -493,15 +587,37 @@
     const modal = document.getElementById("nwCourseModal");
     if (!modal) return;
     const typeSel = modal.querySelector("#nwcCType");
+    const urlInput = modal.querySelector("#nwcCUrl");
+    const minInput = modal.querySelector("#nwcCMin");
+
+    /* 輸入影片連結後，若為 YouTube 則自動帶入影片秒數 */
+    function autoFillMinFromUrl() {
+      if (!urlInput || !minInput) return;
+      if (typeSel && typeSel.value === "doc") return;
+      const p = videoProvider(urlInput.value);
+      if (p.kind !== "youtube") return;
+      fetchYoutubeDuration(p.id, function (sec) {
+        if (!sec) return;
+        if (!document.body.contains(minInput)) return;
+        const cur = parseInt(minInput.value, 10) || 0;
+        if (cur === sec) return;
+        minInput.value = String(sec);
+      });
+    }
+
+    if (urlInput) {
+      urlInput.addEventListener("change", autoFillMinFromUrl);
+    }
+
     if (typeSel) {
       typeSel.addEventListener("change", () => {
         const isDoc = typeSel.value === "doc";
-        const url = modal.querySelector("#nwcCUrl");
         const label = modal.querySelector("#nwcUrlLabel");
         const row = modal.querySelector("#nwcTextRow");
-        if (url) url.setAttribute("placeholder", isDoc ? "PDF 或文件網址" : "YouTube 連結或影片網址");
+        if (urlInput) urlInput.setAttribute("placeholder", isDoc ? "PDF 或文件網址" : "YouTube 連結或影片網址");
         if (label) label.textContent = isDoc ? "文件連結（選填）" : "影片連結";
         if (row) row.hidden = !isDoc;
+        if (!isDoc) autoFillMinFromUrl();
       });
     }
   }
@@ -591,54 +707,328 @@
     location.href = "worker-pass.html?c=" + encodeURIComponent(cid) + (u ? "&u=" + encodeURIComponent(u) : "");
   }
 
-  /* 學習紀錄：依「課程」分頁顯示，切換分頁只顯示該課程的紀錄 */
+  /* 教育訓練紀錄：是否已完成（已送出測驗或已簽名者視為完成） */
+  function recCompleted(r) {
+    return !!(r && (r.completed === true || r.signatureDataUrl));
+  }
+  /* 教育訓練紀錄：完成時間（優先簽名時間，其次測驗時間） */
+  function recFinishMs(r) {
+    if (!r) return 0;
+    return toMs(r.completedAt || r.signedAt || r.quizAt);
+  }
+
+  function sanitizeFilename(name) {
+    const s = String(name || "").trim().replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "");
+    return s || "社區";
+  }
+
+  function downloadDataUrl(dataUrl, filename) {
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = filename || "download.pdf";
+    document.body.appendChild(a);
+    try { a.click(); } catch (e) { /* 忽略 */ }
+    window.setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 500);
+  }
+
+  /* 等待容器內所有圖片載入完成（簽名圖為 data URL） */
+  function waitImages(el) {
+    const imgs = Array.from(el.querySelectorAll("img"));
+    return Promise.all(imgs.map(function (img) {
+      if (img.complete) return Promise.resolve();
+      return new Promise(function (res) { img.onload = img.onerror = function () { res(); }; });
+    }));
+  }
+
+  /* html2canvas／jsPDF 不可用時，改以新視窗列印 */
+  function printFallback(innerHtml) {
+    const win = window.open("", "_blank");
+    if (!win) { window.alert("無法開啟列印視窗，請確認瀏覽器未封鎖彈出視窗。"); return; }
+    win.document.write(
+      "<!doctype html><html><head><meta charset='utf-8'><title>教育訓練紀錄</title><style>" +
+      PRINT_CSS +
+      "@page{size:A4 portrait;margin:12mm;}body{margin:0;}.nwc-print{position:static!important;left:auto!important;width:auto!important;padding:0!important;}" +
+      "</style></head><body>" + innerHtml + "</body></html>"
+    );
+    win.document.close();
+    window.setTimeout(function () { try { win.focus(); win.print(); } catch (e) { /* 忽略 */ } }, 300);
+  }
+
+  /* 逐頁繪製成 A4 直式 PDF（每頁皆為獨立 A4），完成後開啟 PDF 預覽 */
+  async function exportPrintPages(pages, filename, opts) {
+    const cfg = opts || {};
+    const list = Array.isArray(pages) ? pages : [];
+    const h2c = window.html2canvas;
+    try {
+      if (!h2c) throw new Error("html2canvas 未載入");
+      const mod = await import("https://esm.sh/jspdf@2.5.1");
+      const JsPDF = mod && (mod.jsPDF || mod.default);
+      if (!JsPDF) throw new Error("jsPDF 載入失敗");
+      const pdf = new JsPDF({ orientation: "p", unit: "mm", format: "a4" });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      /* 浮水印（社區名稱）：等比例透明圖，逐頁置中蓋印 */
+      let wmImg = "";
+      const mark = String(cfg.watermark || "").trim();
+      if (mark) {
+        const SCALE = 3;
+        const cv = document.createElement("canvas");
+        cv.width = Math.round(pageW * SCALE);
+        cv.height = Math.round(pageH * SCALE);
+        const g = cv.getContext("2d");
+        g.translate(cv.width / 2, cv.height / 2);
+        g.rotate((-28 * Math.PI) / 180);
+        g.font = "900 " + Math.round(cv.width * 0.09) + "px 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif";
+        if ("letterSpacing" in g) g.letterSpacing = Math.round(cv.width * 0.017) + "px";
+        g.fillStyle = "rgba(15,23,42,0.06)";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(mark, 0, 0);
+        wmImg = cv.toDataURL("image/png");
+      }
+      let first = true;
+      for (let i = 0; i < list.length; i++) {
+        const el = document.createElement("div");
+        el.className = "nwc-print";
+        el.innerHTML = list[i];
+        document.body.appendChild(el);
+        try {
+          await waitImages(el);
+          const canvas = await h2c(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+          const imgData = canvas.toDataURL("image/jpeg", 0.92);
+          const ratio = canvas.height / canvas.width;
+          let drawW = pageW;
+          let drawH = pageW * ratio;
+          if (drawH > pageH) { drawH = pageH; drawW = pageH / ratio; }
+          const offsetX = (pageW - drawW) / 2;
+          /* 內容靠上對齊（不置中） */
+          const offsetY = 0;
+          if (!first) pdf.addPage();
+          first = false;
+          pdf.addImage(imgData, "JPEG", offsetX, offsetY, drawW, drawH);
+          if (wmImg) pdf.addImage(wmImg, "PNG", 0, 0, pageW, pageH);
+        } finally {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }
+      }
+      if (first) pdf.addPage();
+      const dataUri = pdf.output("datauristring");
+      if (typeof window.openPdfViewer === "function") window.openPdfViewer(dataUri, filename);
+      else downloadDataUrl(dataUri, filename);
+      return true;
+    } catch (e) {
+      console.warn("[course] pdf export failed", e);
+      printFallback(list.join(""));
+      return false;
+    }
+  }
+
+  /* 教育訓練紀錄：列印頁（A4 直式，每頁 16 筆，含完成時間與簽名圖） */
+  function buildRecordsPrintPages(cfg) {
+    const rows = Array.isArray(cfg.records) ? cfg.records : [];
+    const per = 16;
+    const pageCount = Math.max(1, Math.ceil(rows.length / per));
+    const stamp = fmtDate(Date.now());
+    const pages = [];
+    for (let p = 0; p < pageCount; p++) {
+      const slice = rows.slice(p * per, (p + 1) * per);
+      const body = slice.length ? slice.map(function (r, i) {
+        return "<tr>" +
+          '<td class="ctr">' + (p * per + i + 1) + "</td>" +
+          "<td>" + esc(r.name) + "</td>" +
+          "<td>" + esc(r.course) + "</td>" +
+          '<td class="ctr">' + esc(r.watched) + "</td>" +
+          '<td class="ctr">' + esc(r.score) + "</td>" +
+          '<td class="ctr ' + (r.done ? "badge-ok" : "badge-warn") + '">' + esc(r.status) + "</td>" +
+          '<td class="ctr">' + esc(r.finished) + "</td>" +
+          '<td class="ctr sig">' + (r.signature ? '<img src="' + r.signature + '" alt="">' : "—") + "</td>" +
+          "</tr>";
+      }).join("") : '<tr><td colspan="8" class="ctr" style="color:#6b7280;">無資料</td></tr>';
+      pages.push(
+        '<div class="ph"><div class="t">教育訓練紀錄</div>' +
+        '<div class="m">社區：' + esc(cfg.communityName || "—") + "<br>" +
+        "範圍：" + esc(cfg.filterLabel || "全部") + "　·　共 " + rows.length + " 筆<br>" +
+        "列印時間：" + esc(stamp) + "</div></div>" +
+        '<table><thead><tr>' +
+        '<th style="width:32px;">#</th><th>人員</th><th>課程</th>' +
+        '<th style="width:62px;">觀看時數</th><th style="width:62px;">測驗分數</th>' +
+        '<th style="width:60px;">狀態</th><th style="width:100px;">完成時間</th><th style="width:150px;">簽名</th>' +
+        "</tr></thead><tbody>" + body + "</tbody></table>" +
+        '<div class="ft"><span>第 ' + (p + 1) + " / " + pageCount + " 頁</span><span>" +
+        esc(cfg.communityName || "") + "</span></div>"
+      );
+    }
+    return pages;
+  }
+
+  /* 教育訓練紀錄：匯出 PDF（依目前課程分頁與完成狀態篩選，並匯出勾選的資料；未勾選則全部） */
+  async function exportRecordsPdf() {
+    if (!M) return;
+    const titleById = {};
+    M.courses.forEach((c) => { titleById[c.id] = c.title; });
+    const activeTab = activeRecordsTab();
+    const pool = filteredRecords();
+    if (!pool.length) { window.alert("沒有可匯出的紀錄。"); return; }
+    const checked = pool.filter((r) => M.recChecked[r.id]);
+    const list = checked.length ? checked : pool;
+    const tabDef = M.tabs.find((t) => t.key === activeTab);
+    const scope = activeTab === "all" ? "全部分頁" : String((tabDef && tabDef.label) || activeTab);
+    const filterLabel = scope + " · " + (M.recStatus === "done" ? "僅已完成" : "全部狀態") +
+      (checked.length ? " · 已選 " + checked.length + " 筆" : " · 全部");
+    const rows = list.map((r) => ({
+      name: r.userName || r.uid || "—",
+      course: r.courseTitle || titleById[r.courseId] || r.courseId || "—",
+      watched: fmtDur(r.watchedSeconds),
+      score: r.quizScore == null ? "—" : Number(r.quizScore) + " 分",
+      done: recCompleted(r),
+      status: r.completed ? "已完成" : "未完成",
+      finished: recFinishMs(r) ? fmtDate(recFinishMs(r)) : "—",
+      signature: String(r.signatureDataUrl || "").trim(),
+    }));
+    const filename = sanitizeFilename(M.name) + "_教育訓練紀錄.pdf";
+    await exportPrintPages(buildRecordsPrintPages({
+      communityName: M.name || "", filterLabel, records: rows,
+    }), filename, { watermark: M.name || "" });
+  }
+
+  /* 觀看紀錄：判斷某筆紀錄所屬的「分頁設定」分頁（優先取紀錄的 tab，否則以課程回推） */
+  function recordTab(r) {
+    let t = String((r && r.tab) || "");
+    if (!t && r) {
+      const c = M.courses.find((x) => x.id === r.courseId);
+      t = c ? String(c.tab || "") : "";
+    }
+    return t;
+  }
+
+  /* 觀看紀錄：目前選取的分頁（依「分頁設定」的分頁；無效則回全部） */
+  function activeRecordsTab() {
+    return (M.recTab && (M.recTab === "all" || M.tabs.some((t) => t.key === M.recTab))) ? M.recTab : "all";
+  }
+
+  /* 觀看紀錄：依「分頁設定」分頁 + 完成狀態（全部／僅已完成）篩選後的清單 */
+  function filteredRecords() {
+    const activeTab = activeRecordsTab();
+    const status = M.recStatus === "done" ? "done" : "all";
+    return M.records.filter((r) =>
+      (activeTab === "all" || recordTab(r) === activeTab) &&
+      (status !== "done" || recCompleted(r))
+    );
+  }
+
+  /* 教育訓練紀錄：關閉「答題內容」覆蓋層 */
+  function closeQuizAnswers() {
+    const ov = document.getElementById("nwcAnsOv");
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+  }
+
+  /* 教育訓練紀錄：顯示該學員的答題內容（覆蓋層） */
+  function openQuizAnswers(recordId) {
+    if (!M) return;
+    const modal = document.getElementById("nwCourseModal");
+    if (!modal) return;
+    const rec = M.records.find((r) => r.id === recordId);
+    if (!rec) return;
+    closeQuizAnswers();
+    const answers = Array.isArray(rec.answers) ? rec.answers : [];
+    const name = rec.userName || rec.uid || "—";
+    const letters = ["A", "B", "C", "D", "E", "F"];
+    const body = answers.length ? answers.map((a, i) => {
+      const opts = Array.isArray(a && a.options) ? a.options : [];
+      const picked = Number(a && a.picked);
+      const ans = Number(a && a.answer);
+      const optsHtml = opts.map((o, k) => {
+        const isPick = k === picked;
+        const isAns = k === ans;
+        const cls = "op" + (isAns ? " ok" : (isPick ? " bad" : ""));
+        const tag = isAns ? "正解" + (isPick ? "（你答對）" : "") : (isPick ? "你的答案" : "");
+        return '<div class="' + cls + '"><span class="mk">' + (letters[k] || (k + 1)) + '.</span>' +
+          '<span class="tx">' + esc(o) + '</span>' +
+          (tag ? '<span class="tag">' + tag + '</span>' : '') + '</div>';
+      }).join("");
+      return '<div class="nwc-ans"><div class="qz">' + (i + 1) + ". " + esc(a && a.q) + '</div>' +
+        (optsHtml || '<div class="nwc-muted">（無選項）</div>') + '</div>';
+    }).join("") : '<div class="nwc-muted">此筆紀錄沒有答題內容（可能為舊資料或該課程沒有測驗題目）。</div>';
+
+    const ov = document.createElement("div");
+    ov.className = "nwc-ov";
+    ov.id = "nwcAnsOv";
+    ov.innerHTML =
+      '<div class="nwc-ov-card" role="dialog" aria-modal="true">' +
+      '<div class="nwc-ov-hd"><div class="nwc-ov-title">答題內容 · ' + esc(name) + '</div>' +
+      '<button class="nwc-x" type="button" data-nwc-ans-close="1" aria-label="關閉">×</button></div>' +
+      '<div class="nwc-ov-bd"><div class="nwc-muted" style="margin-bottom:10px;">' +
+      esc(rec.courseTitle || "") + "　·　分數 " + (rec.quizScore == null ? "—" : Number(rec.quizScore) + " 分") +
+      "　·　完成時間 " + (recFinishMs(rec) ? fmtDate(recFinishMs(rec)) : "—") + '</div>' + body + '</div></div>';
+    ov.addEventListener("click", (e) => {
+      if (e.target === ov || (e.target.closest && e.target.closest("[data-nwc-ans-close]"))) closeQuizAnswers();
+    });
+    modal.appendChild(ov);
+  }
+
+  /* 教育訓練紀錄：依「課程」分頁顯示，切換分頁只顯示該課程的紀錄 */
   function recordsView() {
     const titleById = {};
     M.courses.forEach((c) => { titleById[c.id] = c.title; });
 
-    const courseIds = [];
-    M.records.forEach((r) => {
-      const id = String(r.courseId || "");
-      if (id && courseIds.indexOf(id) < 0) courseIds.push(id);
-    });
-    const activeTab = (M.recTab && (M.recTab === "all" || courseIds.indexOf(M.recTab) >= 0)) ? M.recTab : "all";
-    const tabs = [{ key: "all", label: "全部" }].concat(courseIds.map((id) => ({
-      key: id, label: String(titleById[id] || id),
+    const activeTab = activeRecordsTab();
+    const tabs = [{ key: "all", label: "全部" }].concat(M.tabs.map((t) => ({
+      key: t.key, label: t.label,
     })));
     const tabsHtml = tabs.map((t) =>
       '<button class="nwc-rec-chip" type="button" data-nwc-rec-tab="' + esc(t.key) + '"' +
       (activeTab === t.key ? ' aria-selected="true"' : ' aria-selected="false"') + '>' + esc(t.label) + '</button>'
     ).join("");
 
-    const list = M.records.filter((r) => activeTab === "all" || String(r.courseId || "") === activeTab);
+    const status = M.recStatus === "done" ? "done" : "all";
+    const statusHtml =
+      '<button class="nwc-rec-chip" type="button" data-nwc-rec-status="all"' +
+      (status === "all" ? ' aria-selected="true"' : ' aria-selected="false"') + '>全部</button>' +
+      '<button class="nwc-rec-chip" type="button" data-nwc-rec-status="done"' +
+      (status === "done" ? ' aria-selected="true"' : ' aria-selected="false"') + '>僅已完成</button>';
+
+    const total = M.records.filter((r) => activeTab === "all" || recordTab(r) === activeTab).length;
+    const list = filteredRecords();
+    const checkedCount = list.filter((r) => M.recChecked[r.id]).length;
+    const allChecked = list.length > 0 && checkedCount === list.length;
     const rows = list.map((r) => {
       const uid = String(r.uid || "");
       const name = r.userName || uid || "—";
+      const fuMs = recFinishMs(r);
       return '<tr>' +
+        '<td class="nwc-chk"><input type="checkbox" data-nwc-rec-check="' + esc(r.id) + '"' + (M.recChecked[r.id] ? " checked" : "") + '></td>' +
         '<td class="nwc-av-cell"><button class="nwc-av" type="button" data-nwc-user="' + esc(uid) + '" title="查看學習護照">' +
         esc(avInit(name)) + '</button></td>' +
         '<td>' + esc(name) + '</td>' +
         '<td>' + esc(r.courseTitle || titleById[r.courseId] || r.courseId || "—") + '</td>' +
         '<td>' + fmtDur(r.watchedSeconds) + '</td>' +
-        '<td>' + (r.quizScore == null ? "—" : Number(r.quizScore) + " 分") + '</td>' +
+        '<td>' + (r.quizScore == null ? "—" : '<button class="nwc-link" type="button" data-nwc-answers="' + esc(r.id) + '" title="查看答題內容">' + Number(r.quizScore) + ' 分</button>') + '</td>' +
         '<td>' + (r.completed ? "已完成" : "未完成") + '</td>' +
+        '<td>' + (fuMs ? fmtDate(fuMs) : "—") + '</td>' +
         '<td>' + (r.signatureDataUrl ? "已簽名" : "—") + '</td>' +
         '<td>' + fmtDate(r.lastViewedAt || r.updatedAt) + '</td>' +
         '</tr>';
     }).join("");
+    const pdfLabel = checkedCount > 0 ? "匯出 PDF（" + checkedCount + "）" : "匯出 PDF（全部）";
     return '<div class="nwc-card">' +
-      '<div class="nwc-row" style="margin-bottom:10px;"><div class="nwc-title">學習紀錄</div>' +
-      '<div class="nwc-muted">共 ' + list.length + ' 筆</div></div>' +
+      '<div class="nwc-row" style="margin-bottom:10px;"><div class="nwc-title">教育訓練紀錄</div>' +
+      '<div class="nwc-flex">' +
+      '<span class="nwc-muted">狀態篩選</span>' + statusHtml +
+      '<button class="nwc-btn primary sm" type="button" data-nwc-rec-pdf="1">' + pdfLabel + '</button>' +
+      '<span class="nwc-muted">共 ' + total + ' 筆' + (list.length !== total ? '（顯示 ' + list.length + ' 筆）' : '') +
+      (checkedCount > 0 ? '　·　已選 ' + checkedCount + ' 筆' : "") + '</span>' +
+      '</div></div>' +
       '<div class="nwc-rec-tabs">' + tabsHtml + '</div>' +
       '<div style="overflow:auto;">' +
       '<table class="nwc-tbl"><thead><tr>' +
-      '<th>大頭照</th><th>人員</th><th>課程</th><th>觀看時數</th><th>測驗分數</th><th>狀態</th><th>簽名</th><th>最後更新</th>' +
+      '<th class="nwc-chk"><input type="checkbox" data-nwc-rec-all="1"' + (allChecked ? " checked" : "") + ' title="全選／取消全選"></th>' +
+      '<th>大頭照</th><th>人員</th><th>課程</th><th>觀看時數</th><th>測驗分數</th><th>狀態</th><th>完成時間</th><th>簽名</th><th>最後更新</th>' +
       '</tr></thead><tbody>' +
-      (rows || '<tr><td colspan="8" class="nwc-muted">尚無學習紀錄。</td></tr>') +
+      (rows || '<tr><td colspan="10" class="nwc-muted">尚無教育訓練紀錄。</td></tr>') +
       '</tbody></table></div></div>';
   }
 
-  /* 學習紀錄表「大頭照」：向 users/{uid} 取得頭像後填入快取 */
+  /* 教育訓練紀錄表「大頭照」：向 users/{uid} 取得頭像後填入快取 */
   async function hydrateRecordAvatars() {
     if (!M) return;
     const cid = M.cid;
@@ -1081,17 +1471,23 @@
     async function submitQuiz() {
       const course = state.viewer.course;
       const qs = (Array.isArray(course.questions) ? course.questions : []).filter((x) => x && x.q);
-      let correct = 0;
-      qs.forEach((q, i) => {
+      const answers = qs.map((q, i) => {
         const el = document.querySelector('input[name="nwcQuiz' + i + '"]:checked');
-        if (el && Number(el.value) === Number(q.answer)) correct += 1;
+        const picked = el ? Number(el.value) : -1;
+        const answer = Number(q.answer);
+        return {
+          q: String(q.q || ""),
+          options: (Array.isArray(q.options) ? q.options : []).map((o) => String(o || "")),
+          picked, answer, ok: picked === answer,
+        };
       });
+      const correct = answers.filter((a) => a.ok).length;
       const score = Math.round((correct / qs.length) * 100);
       const pass = score >= (Number(course.passScore) || 0);
       state.viewer.quizPassed = pass;
       const rec = recordOf(course.id) || {};
       const patch = {
-        quizScore: score, quizPassed: pass,
+        quizScore: score, quizPassed: pass, answers,
         completed: true, quizAt: serverTs(), updatedAt: serverTs(),
         lastViewedAt: serverTs(), watchedSeconds: state.viewer.watched,
       };
