@@ -148,25 +148,39 @@
     return { kind: "other" };
   }
 
+  /* 課程資訊（授課講師／證照）：顯示於教材上方 */
+  function courseMetaHtml(course) {
+    const parts = [];
+    const title = String((course && course.title) || "").trim();
+    const instructor = String((course && course.instructor) || "").trim();
+    const license = String((course && course.license) || "").trim();
+    if (title) parts.push('<span>課程標題：' + esc(title) + '</span>');
+    if (instructor) parts.push('<span>授課講師：' + esc(instructor) + '</span>');
+    if (license) parts.push('<span>證照：' + esc(license) + '</span>');
+    if (!parts.length) return "";
+    return '<div class="nwc-cmeta">' + parts.join("") + '</div>';
+  }
+
   function materialHtml(course) {
     const type = course.type === "doc" ? "doc" : "video";
     const url = String(course.materialUrl || "").trim();
     const text = String(course.materialText || "").trim();
+    const meta = courseMetaHtml(course);
     /* 文件內容：顯示在主要教材（影片／文件）下方 */
     const textBlock = text ? '<div class="nwc-doctext" style="margin-top:12px;">' + esc(text) + '</div>' : "";
     if (type === "video") {
-      if (!url) return textBlock || '<div class="nwc-muted">尚未設定影片連結。</div>';
+      if (!url) return meta + (textBlock || '<div class="nwc-muted">尚未設定影片連結。</div>');
       const p = videoProvider(url);
-      if (p.kind === "direct") return '<video class="nwc-video" controls playsinline preload="metadata" src="' + esc(url) + '"></video>' + textBlock;
-      if (p.kind === "youtube") return '<div class="nwc-yt-wrap"><div id="nwcYtHost" data-nwc-ytid="' + esc(p.id) + '"></div></div>' + textBlock;
-      if (p.kind === "vimeo") return '<iframe class="nwc-frame" data-nwc-vimeo="' + esc(p.id) + '" src="https://player.vimeo.com/video/' + esc(p.id) + '" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen></iframe>' + textBlock;
-      return '<iframe class="nwc-frame" src="' + esc(url) + '" allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" allowfullscreen></iframe>' + textBlock;
+      if (p.kind === "direct") return meta + '<video class="nwc-video" controls playsinline preload="metadata" src="' + esc(url) + '"></video>' + textBlock;
+      if (p.kind === "youtube") return meta + '<div class="nwc-yt-wrap"><div id="nwcYtHost" data-nwc-ytid="' + esc(p.id) + '"></div></div>' + textBlock;
+      if (p.kind === "vimeo") return meta + '<iframe class="nwc-frame" data-nwc-vimeo="' + esc(p.id) + '" src="https://player.vimeo.com/video/' + esc(p.id) + '" allow="autoplay;fullscreen;picture-in-picture" allowfullscreen></iframe>' + textBlock;
+      return meta + '<iframe class="nwc-frame" src="' + esc(url) + '" allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" allowfullscreen></iframe>' + textBlock;
     }
     /* 文件 */
-    if (text && !url) return '<div class="nwc-doctext">' + esc(text) + '</div>';
-    if (url && /\.pdf(\?|#|$)/i.test(url)) return '<iframe class="nwc-frame" src="' + esc(url) + '"></iframe>' + textBlock;
-    if (url) return '<iframe class="nwc-frame" src="' + esc(url) + '"></iframe>' + textBlock;
-    return '<div class="nwc-muted">尚未設定文件內容。</div>';
+    if (text && !url) return meta + '<div class="nwc-doctext">' + esc(text) + '</div>';
+    if (url && /\.pdf(\?|#|$)/i.test(url)) return meta + '<iframe class="nwc-frame" src="' + esc(url) + '"></iframe>' + textBlock;
+    if (url) return meta + '<iframe class="nwc-frame" src="' + esc(url) + '"></iframe>' + textBlock;
+    return meta + '<div class="nwc-muted">尚未設定文件內容。</div>';
   }
 
   /* 載入 YouTube IFrame API（僅一次），就緒後呼叫 cb */
@@ -362,6 +376,12 @@
       ".nwc-staff{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 12px;border:1px solid rgba(17,24,39,.12);border-radius:12px;padding:10px 12px;max-height:220px;overflow:auto;background:#fff;}",
       ".nwc-staff label{display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;cursor:pointer;}",
       ".nwc-staff input{width:16px;height:16px;accent-color:#d32f2f;cursor:pointer;flex:0 0 auto;}",
+      ".nwc-switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;color:#374151;user-select:none;}",
+      ".nwc-switch input{position:absolute;opacity:0;width:0;height:0;}",
+      ".nwc-switch .track{position:relative;width:46px;height:26px;border-radius:999px;background:#cbd5e1;transition:background .2s;flex:0 0 auto;}",
+      ".nwc-switch .track::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s;}",
+      ".nwc-switch input:checked + .track{background:#d32f2f;}",
+      ".nwc-switch input:checked + .track::after{transform:translateX(20px);}",
       /* 員工端全螢幕檢視 */
       ".nwc-viewer{position:fixed;inset:0;z-index:9999;background:#f1f5f9;display:flex;flex-direction:column;}",
       ".nwc-viewer[hidden]{display:none;}",
@@ -374,6 +394,8 @@
       ".nwc-yt-wrap{width:100%;height:56vh;border-radius:12px;overflow:hidden;background:#000;}",
       ".nwc-yt-wrap iframe{display:block;width:100% !important;height:100% !important;border:0;}",
       ".nwc-doctext{white-space:pre-wrap;line-height:1.9;background:#fff;border:1px solid rgba(17,24,39,.08);border-radius:12px;padding:16px;color:#111827;}",
+      ".nwc-cmeta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:10px;font-size:13px;font-weight:600;color:#374151;}",
+      ".nwc-cmeta span{background:#fff;border:1px solid rgba(17,24,39,.08);border-radius:999px;padding:4px 12px;}",
       ".nwc-prog{height:8px;border-radius:999px;background:#e5e7eb;overflow:hidden;}",
       ".nwc-prog > i{display:block;height:100%;background:#d32f2f;width:0;transition:width .3s;}",
       ".nwc-sign-box{border:1px dashed rgba(17,24,39,.25);border-radius:12px;background:#fff;overflow:hidden;}",
@@ -473,7 +495,7 @@
   function newCourse(tabKey) {
     return {
       tab: tabKey, title: "", type: "video", materialUrl: "", materialText: "",
-      minSeconds: 60, passScore: 60, questions: [], order: Date.now(),
+      minSeconds: 60, passScore: 60, questions: [], requireWatch: true, order: Date.now(),
     };
   }
 
@@ -674,12 +696,17 @@
       '</select></div>' +
       '<div class="nwc-field"><label id="nwcUrlLabel">' + (type === "doc" ? "文件連結（選填）" : "影片連結") + '</label>' +
       '<input id="nwcCUrl" type="text" placeholder="' + (type === "doc" ? "PDF 或文件網址" : "YouTube 連結或影片網址") + '" value="' + esc(c.materialUrl || "") + '"></div>' +
+      '<div class="nwc-flex">' +
+      '  <div class="nwc-field grow"><label>授課講師</label><input id="nwcCInstructor" type="text" placeholder="例如：王小明" value="' + esc(c.instructor || "") + '"></div>' +
+      '  <div class="nwc-field grow"><label>證照</label><input id="nwcCLicense" type="text" placeholder="例如：乙級技術士" value="' + esc(c.license || "") + '"></div>' +
+      '</div>' +
       '<div class="nwc-field" id="nwcTextRow"' + (type === "doc" ? "" : " hidden") + '><label>文件內容（選填，將以文字顯示）</label>' +
       '<textarea id="nwcCText" rows="6" placeholder="可直接貼上課程文件內容">' + esc(c.materialText || "") + '</textarea></div>' +
       '<div class="nwc-flex">' +
       '  <div class="nwc-field grow"><label>最少觀看／閱讀秒數</label><input id="nwcCMin" type="number" min="0" step="10" value="' + (Number(c.minSeconds) || 0) + '"></div>' +
       '  <div class="nwc-field grow"><label>測驗及格分數 (%)</label><input id="nwcCPass" type="number" min="0" max="100" step="5" value="' + (Number(c.passScore) || 0) + '"></div>' +
       '</div>' +
+      '<div class="nwc-field"><label class="nwc-switch"><input type="checkbox" id="nwcCRequireWatch"' + (c.requireWatch === false ? "" : " checked") + '><span class="track"></span><span>觀看／閱讀達「最少秒數」後才可進行測驗</span></label></div>' +
       staffSectionHtml(c) +
       '<div class="nwc-sec"><span>測驗題目</span><button class="nwc-btn sm" type="button" data-nwc-q-add="1">＋ 新增題目</button></div>' +
       '<div id="nwcQuestions">' + (rows || '<div class="nwc-muted">尚未新增題目（無題目時，學員看完教材即可簽名完成）。</div>') + '</div>' +
@@ -781,6 +808,10 @@
       const el = modal.querySelector(sel);
       return el ? String(el.value || "").trim() : (fallback || "");
     };
+    const isChecked = (sel) => {
+      const el = modal.querySelector(sel);
+      return !!(el && el.checked);
+    };
     const title = val("#nwcCTitle");
     if (!title) { window.alert("請輸入課程標題。"); return; }
     const cid = M.cid;
@@ -795,8 +826,11 @@
       type: val("#nwcCType") === "doc" ? "doc" : "video",
       materialUrl: val("#nwcCUrl"),
       materialText: val("#nwcCText"),
+      instructor: val("#nwcCInstructor"),
+      license: val("#nwcCLicense"),
       minSeconds: Math.max(0, parseInt(val("#nwcCMin", "0"), 10) || 0),
       passScore: Math.max(0, Math.min(100, parseInt(val("#nwcCPass", "0"), 10) || 0)),
+      requireWatch: isChecked("#nwcCRequireWatch"),
       questions: readQuestions(),
       enrollExcluded,
       order: Number(M.editing.data.order) || Date.now(),
@@ -1363,9 +1397,10 @@
     function openViewer(course) {
       const cid = state.ctx.communityId || state.ctx.cid;
       const need = Math.max(0, Number(course.minSeconds) || 0);
+      const gate = course.requireWatch !== false;
       const existing = recordOf(course.id) || {};
       state.viewer = {
-        course, need, mode: "material",
+        course, need, gate, mode: "material",
         watched: Math.max(0, Number(existing.watchedSeconds) || 0),
         lastSaved: Math.max(0, Number(existing.watchedSeconds) || 0),
         quizPassed: !!existing.quizPassed,
@@ -1402,7 +1437,8 @@
       if (txt) txt.textContent = "已觀看 " + fmtDur(state.viewer.watched) + (need > 0 ? "／需 " + fmtDur(need) : "");
       if (state.viewer.mode === "material") {
         const btn = document.getElementById("nwcQuizBtn");
-        if (btn && state.viewer.watched >= need && btn.disabled) {
+        const ready = !state.viewer.gate || state.viewer.watched >= need;
+        if (btn && ready && btn.disabled) {
           btn.disabled = false;
           const hint = document.getElementById("nwcQuizHint");
           if (hint) hint.textContent = "";
@@ -1548,7 +1584,7 @@
           '%"></i></div>' +
           materialHtml(course);
         bindMediaProgress();
-        const canQuiz = state.viewer.watched >= state.viewer.need;
+        const canQuiz = !state.viewer.gate || state.viewer.watched >= state.viewer.need;
         ft.innerHTML =
           '<div class="nwc-flex"><span class="nwc-muted" data-nwc-wtime>已觀看 ' + fmtDur(state.viewer.watched) +
           (state.viewer.need > 0 ? "／需 " + fmtDur(state.viewer.need) : "") + '</span>' +
