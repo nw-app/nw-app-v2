@@ -3346,6 +3346,13 @@
                 <button class="icon-btn" type="button" data-ai-community="${c.id}" aria-label="AI 客服頁面設定" title="AI 客服頁面設定">
                   <span class="ai-ic">AI</span>
                 </button>
+                <button class="icon-btn" type="button" data-course-community="${c.id}" aria-label="課程" title="課程">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 4.5 3 8.5l9 4 9-4-9-4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                    <path d="M6.5 10.6V15c0 1.4 2.5 2.6 5.5 2.6s5.5-1.2 5.5-2.6v-4.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M21 8.5v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                  </svg>
+                </button>
                 <button class="icon-btn" type="button" data-units-community="${c.id}" aria-label="設定" title="設定">
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.7"/>
@@ -3419,6 +3426,20 @@
           if (!id || !c) return;
           setActiveCommunityId(id);
           openAiConfigModal(c);
+        });
+      });
+
+      cList.querySelectorAll("[data-course-community]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-course-community");
+          const c = (state.communities || []).find((x) => x && String(x.id || "") === String(id || ""));
+          if (!id || !c) return;
+          setActiveCommunityId(id);
+          if (window.NwCourse && typeof window.NwCourse.openManager === "function") {
+            window.NwCourse.openManager(id, c.name || "");
+          } else {
+            alert("課程模組載入失敗，請重新整理。");
+          }
         });
       });
 

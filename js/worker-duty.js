@@ -1831,7 +1831,23 @@
     punch: makeTab({ render: renderPunchTab, subscribe: subscribePunchTab }),
     leave: makeTab({ render: renderLeaveTab, subscribe: subscribeLeaveTab }),
     record: makeTab({ render: renderRecordTab, subscribe: subscribeRecordTab }),
+    course: courseTab,
   };
+
+  /* 課程頁籤：委由課程模組（js/course.js）渲染 */
+  function courseTab(ctx) {
+    return {
+      html: `<div class="wc-empty">載入中…</div>`,
+      bind(el) {
+        try { teardown(); } catch (e) { /* 忽略 */ }
+        if (window.NwCourse && typeof window.NwCourse.renderWorkerTab === "function") {
+          window.NwCourse.renderWorkerTab(ctx, el);
+        } else {
+          el.innerHTML = `<section class="wc-card"><div class="wc-empty">課程模組載入失敗，請重新整理。</div></section>`;
+        }
+      },
+    };
+  }
 
   window.NwWorkerDuty = {
     tabs,
@@ -2320,9 +2336,27 @@
     window.addEventListener("pagehide", () => { try { teardown(); } catch {} });
   }
 
+  /* 在「個人資訊」彈窗加入「課程達成」入口（開啟學習護照） */
+  function ensureProfilePassEntry() {
+    const modal = document.getElementById("profileModal");
+    if (!modal) return;
+    const ft = modal.querySelector(".modal-ft");
+    if (!ft || ft.querySelector("#wcProfilePass")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "wcProfilePass";
+    btn.className = "btn";
+    btn.textContent = "課程達成";
+    btn.addEventListener("click", () => {
+      const cid = activeCommunityId();
+      location.href = "worker-pass.html" + (cid ? "?c=" + encodeURIComponent(cid) : "");
+    });
+    ft.insertBefore(btn, ft.firstChild);
+  }
+
   function boot() {
-    if (!document.getElementById("wdBody")) return;
-    bootStandalone();
+    if (document.getElementById("wdBody")) bootStandalone();
+    ensureProfilePassEntry();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

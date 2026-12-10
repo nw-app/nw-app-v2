@@ -1845,7 +1845,7 @@
 
   /* ---------- boot ---------- */
   function switchTab(t) {
-    if (t !== "punch" && t !== "clean" && t !== "patrol" && t !== "leave" && t !== "record") return;
+    if (t !== "punch" && t !== "clean" && t !== "patrol" && t !== "leave" && t !== "record" && t !== "course") return;
     if (state.tab !== t) stopDutyTabs();
     state.tab = t;
     renderTab();

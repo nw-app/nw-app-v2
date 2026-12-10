@@ -4189,7 +4189,9 @@
               const got = paidLookup(idx, catName, r.label);
               collected += Math.min(got, amount);
             });
-            return { r: r, amounts: amounts, total: total, collected: collected };
+            /* 欠繳戶判定（與「管理費」子分頁紅底一致）：有往月欠繳或本月未繳 */
+            const owes = (arrears[r.id] || []).length > 0 || (total > 0 && collected < total);
+            return { r: r, amounts: amounts, total: total, collected: collected, owes: owes };
           });
           /* 依編號（數值優先）→ 戶號 → 姓名 排序 */
           const ovNoNum = function (r) {
@@ -4215,7 +4217,7 @@
           const grandTotal = residentRows.reduce(function (a, x) { return a + x.total; }, 0);
           const grandCollected = residentRows.reduce(function (a, x) { return a + x.collected; }, 0);
           const grandOwe = Math.max(0, grandTotal - grandCollected);
-          const unpaidCount = residentRows.filter(function (x) { return x.total > 0 && x.collected < x.total; }).length;
+          const unpaidCount = residentRows.filter(function (x) { return x.owes; }).length;
 
           const head = "<tr><th>編號</th><th>住戶</th>" +
             allCats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
@@ -4223,7 +4225,7 @@
           const body = residentRows.map(function (x) {
             const nameHtml = esc(x.r.label || "未命名住戶") +
               (x.r.isCommittee ? ' <span class="fin-tag" style="background:rgba(245,158,11,.16);color:#b45309;">委員</span>' : "");
-            return "<tr>" +
+            return '<tr' + (x.owes ? ' style="background:#fee2e2;"' : "") + ">" +
               '<td data-label="編號">' + esc(x.r.unitNo || "—") + "</td>" +
               '<td data-label="住戶" style="font-weight:800;">' + nameHtml + "</td>" +
               allCats.map(function (c) {
@@ -4250,7 +4252,7 @@
             statCard("費用名目數", String(allCats.length), "#1d4ed8") +
             statCard("每月應收合計", fmtMoney(grandTotal), "#15803d") +
             statCard("本月已收（" + mm + "）", fmtMoney(grandCollected), "#b45309") +
-            statCard("未繳戶數", String(unpaidCount), unpaidCount > 0 ? "#b91c1c" : "#374151") +
+            statCard("欠繳戶數", String(unpaidCount), unpaidCount > 0 ? "#b91c1c" : "#374151") +
             "</div>" +
             "</div>" +
             '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead>' + head + "</thead><tbody>" +
@@ -4311,7 +4313,13 @@
         const collected = rows.reduce(function (a, x) { return a + Math.min(x.got, x.amount); }, 0);
         /* 已發送的通知紀錄：顯示「已通知」標記與最近通知日期 */
         const noticeMap = noticeByResident();
-        const unpaidCount = rows.filter(function (x) { return (arrears[x.id] || []).length; }).length;
+        /* 欠繳戶判定（與表格紅底一致）：管理費＝含往月欠繳或本月未繳；自訂名目＝本月未繳 */
+        const owedOf = function (x) {
+          return isBase
+            ? ((arrears[x.id] || []).length > 0 || (x.amount > 0 && x.got < x.amount))
+            : (x.amount > 0 && x.got < x.amount);
+        };
+        const unpaidCount = rows.filter(owedOf).length;
         const amountLabel = isBase ? "每月管理費" : "每月" + active;
 
         const body = rows.map(function (x) {
@@ -4344,11 +4352,8 @@
               : '<span style="color:#9ca3af;font-size:calc(12px * var(--fs, 1));">唯讀</span>';
           }
           const parkHtml = showParking ? parkingCellOf(x.id, active) : "";
-          /* 欠繳戶：整列顯示淺紅色底色（管理費：含往月欠繳或本月未繳；自訂名目：本月未繳） */
-          const owed = isBase
-            ? ((arrears[x.id] || []).length > 0 || (x.amount > 0 && x.got < x.amount))
-            : (x.amount > 0 && x.got < x.amount);
-          return '<tr' + (owed ? ' style="background:#fee2e2;"' : "") + ">" +
+          /* 欠繳戶：整列顯示淺紅色底色（同一判定，見上方 owedOf） */
+          return '<tr' + (owedOf(x) ? ' style="background:#fee2e2;"' : "") + ">" +
             '<td data-label="編號">' + esc(x.unitNo || "—") + "</td>" +
             '<td data-label="戶號">' + esc(x.unit || "—") + "</td>" +
             '<td data-label="姓名">' + esc(x.name || "—") +
