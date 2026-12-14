@@ -153,6 +153,19 @@ body{
 .btn:disabled,.btn[disabled]{opacity:.6;cursor:not-allowed;transform:none;box-shadow:none;}
 #profileModal .modal-ft{justify-content:flex-end;}
 #profileModal .modal-ft .btn{white-space:nowrap;}
+/* 幹部頁：「課程達成」左側的「社區後台」圖示按鈕 */
+body[data-duty-role="company"] #profileModal .modal-ft{grid-template-columns:auto 1fr auto auto;}
+body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:var(--tap);height:var(--tap);
+  padding:0;border-radius:999px;
+  border:1px solid rgba(17,24,39,.12);
+  background:#fff;color:var(--text);
+  cursor:pointer;
+  transition:transform 120ms ease, box-shadow 120ms ease;
+}
+body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity svg{width:22px;height:22px;display:block;}
+body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover{transform:translateY(-1px);box-shadow:0 14px 28px rgba(17,24,39,.12);}
 
 /* body */
 .wc-bd{
@@ -484,8 +497,15 @@ body{
 
 /* 子分頁列 */
 .wc-subtabs{
+  flex:0 0 auto;
   display:flex;gap:6px;margin:0;
   overflow-x:auto;-webkit-overflow-scrolling:touch;
+}
+/* 勤務子分頁內容：自身捲動，讓上方子分頁列固定可見、不被捲走 */
+.wc-dutypane{
+  flex:1 1 auto;min-height:0;
+  overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
 }
 .wc-subtabs::-webkit-scrollbar{display:none;}
 .wc-subtab{
@@ -493,6 +513,51 @@ body{
   padding:8px 16px;font-size:15px;font-weight:900;color:var(--wc-muted);cursor:pointer;white-space:nowrap;
 }
 .wc-subtab[aria-current="page"]{background:linear-gradient(135deg,var(--wc-red),var(--wc-red-dark));border-color:transparent;color:#fff;}
+
+/* ===== 勤務分頁 ===== */
+.wc-weeklabel{
+  flex:1 1 auto;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:900;color:var(--wc-ink);text-align:center;padding:0 4px;
+}
+.wc-note{margin-top:10px;font-size:12px;font-weight:700;color:var(--wc-muted);text-align:center;}
+.wc-grouphd{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:13px;font-weight:900;color:var(--wc-ink);margin:2px 0 -2px;
+}
+.wc-grouphd .n{font-size:12px;font-weight:800;color:var(--wc-muted);}
+.wc-dutytblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.wc-dutytbl{border-collapse:separate;border-spacing:4px;width:max-content;min-width:100%;}
+.wc-dutytbl th,.wc-dutytbl td{padding:0;text-align:center;vertical-align:middle;white-space:nowrap;}
+.wc-dutytbl thead th{font-weight:900;color:var(--wc-muted);}
+.wc-dutytbl thead th .nm{display:block;font-size:12px;color:var(--wc-ink);font-weight:900;}
+.wc-dutytbl thead th .sub{display:block;font-size:11px;font-weight:800;color:var(--wc-muted);}
+.wc-dutytbl thead th.today .nm{color:var(--wc-red-dark);}
+.wc-dutytbl tbody th{text-align:left;position:sticky;left:0;background:#fff;z-index:1;padding-right:8px;}
+.wc-dutytbl tbody th .nm{display:block;font-size:13px;font-weight:900;color:var(--wc-ink);}
+.wc-dutytbl tbody th .sub{display:block;font-size:11px;font-weight:800;color:var(--wc-muted);}
+.wc-dutytbl .cell{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:56px;padding:7px 6px;border:1px solid var(--wc-line);border-radius:9px;
+  background:#fff;font-size:12px;font-weight:900;color:var(--wc-muted);
+}
+.wc-dutytbl .cell.on{background:rgba(211,47,47,.08);border-color:rgba(211,47,47,.25);color:var(--wc-red-dark);}
+.wc-dutytbl .cell.leave{background:rgba(37,99,235,.08);border-color:rgba(37,99,235,.22);color:#1d4ed8;}
+.wc-dutytbl .cell.holiday{background:rgba(14,116,144,.08);border-color:rgba(14,116,144,.22);color:#0e7490;}
+.wc-dutytbl th.corner{text-align:left;font-size:12px;font-weight:900;color:var(--wc-ink);padding-right:8px;}
+.wc-acct{display:flex;align-items:center;gap:10px;min-width:0;}
+.wc-acct .av{
+  flex:0 0 42px;width:42px;height:42px;border-radius:999px;overflow:hidden;
+  display:grid;place-items:center;background:linear-gradient(135deg,#fee2e2,#fecaca);
+  border:1px solid var(--wc-line);color:#991b1b;font-weight:900;font-size:16px;
+}
+.wc-acct .av img{display:block;width:100%;height:100%;object-fit:cover;}
+.wc-acct .info{min-width:0;flex:1 1 auto;}
+.wc-acct .info .nm{font-size:15px;font-weight:900;color:var(--wc-ink);}
+.wc-acct .info .sub{font-size:12px;font-weight:700;color:var(--wc-muted);}
+.wc-tag.muted{background:#eef1f5;color:#64748b;}
+.wc-tag.on{background:rgba(211,47,47,.10);color:var(--wc-red-dark);}
+.wc-tag.leave{background:rgba(37,99,235,.10);color:#1d4ed8;}
+.wc-tag.miss{background:rgba(220,38,38,.12);color:#b91c1c;}
 
 /* 日期列與日曆彈窗 */
 .wc-datebar{display:flex;align-items:stretch;gap:8px;}
@@ -641,7 +706,7 @@ body{
   content:"";position:absolute;right:0;top:18%;bottom:18%;width:1px;
   background:rgba(255,255,255,.10);
 }
-.wc-nav-btn svg{width:26px;height:26px;}
+.wc-nav-btn svg{width:30px;height:30px;}
 .wc-nav-btn[aria-current="page"]{
   color:#fff;
   background:linear-gradient(180deg,var(--wc-red-light),var(--wc-red) 45%,var(--wc-red-dark));

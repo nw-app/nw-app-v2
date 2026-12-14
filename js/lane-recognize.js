@@ -31,6 +31,7 @@
     "     tapo_c230: rtsp://相機帳號:相機密碼@攝影機IP:554/stream1\n" +
     "   api:\n" +
     "     listen: \":1984\"\n" +
+    "     origin: \"*\"   # 必填！否則瀏覽器因 CORS 無法讀取影像做辨識\n" +
     "3. 在該資料夾開 PowerShell，執行：\n" +
     "   .\\go2rtc.exe -config go2rtc.yaml\n" +
     "4. 查本機 IP：命令列輸入 ipconfig，找「IPv4 位址」，填入本頁主機欄，例如 192.168.1.10:1984\n" +
@@ -473,6 +474,9 @@
       hlsErr: "",
       hlsSync: null,
       snapTimer: null,
+      snapFrame: null, // 最近一張「已完整載入」的快照影格（供辨識擷取，避免換圖瞬間抓不到影像）
+      snapCors: true,  // 快照是否帶 CORS（帶了才能擷取畫布做辨識）
+      snapCorsFails: 0, // 帶 CORS 連續載入失敗次數（連續多次才判定來源確實不支援 CORS）
       facing: "environment",
       cameraOn: false,
       streamType: "local",
@@ -1149,19 +1153,13 @@
     function startSnapshot() {
       var img = els.streamImg;
       if (!img) return false;
-      // 先帶 crossorigin（來源有回 CORS 才能擷取畫布做辨識）；
-      // 若來源未回 CORS 標頭，瀏覽器會讓載入失敗，此時自動改為「僅顯示」模式。
+      // 以「獨立預載」方式取得影格：先把新影格載入成暫存的 Image，成功後才顯示，
+      // 並保留最近一張已完整載入的影格。這樣即使顯示用 img 正在換圖（naturalWidth 會暫時為 0），
+      // 辨識擷取仍可取得有效影格，不會誤判為「尚未取得影像」。
+      state.snapFrame = null;
+      state.snapCors = true; // 先帶 crossorigin（來源有回 CORS 才能擷取畫布做辨識）
+      state.snapCorsFails = 0;
       img.setAttribute("crossorigin", "anonymous");
-      img.onerror = function () {
-        var el = els.streamImg;
-        if (el && el.getAttribute("crossorigin")) {
-          el.removeAttribute("crossorigin");
-          setProgress("此快照來源未提供 CORS 標頭，已改為「僅顯示」模式（可看到畫面，但無法直接辨識）；建議改用 HLS 串流作為來源。", false);
-          loadSnapshotFrame();
-          return;
-        }
-        setProgress("快照讀取失敗：請確認網址可連線（例如 http://主機:1984/api/frame.jpeg?src=tapo_c230）。", true);
-      };
       img.classList.remove("hidden");
       if (els.video) els.video.classList.add("hidden");
       if (state.snapTimer) { clearInterval(state.snapTimer); state.snapTimer = null; }
@@ -1175,15 +1173,40 @@
 
     function loadSnapshotFrame() {
       if (state.destroyed || !els.streamImg) return;
-      var url = state.streamUrl;
-      url += (url.indexOf("?") >= 0 ? "&" : "?") + "_ts=" + Date.now();
-      els.streamImg.src = url;
+      var base = state.streamUrl;
+      var url = base + (base.indexOf("?") >= 0 ? "&" : "?") + "_ts=" + Date.now();
+      var pre = new Image();
+      if (state.snapCors) pre.crossOrigin = "anonymous";
+      pre.onload = function () {
+        if (state.destroyed) return;
+        state.snapCorsFails = 0;
+        state.snapFrame = pre;                          // 最新已載入影格（供辨識擷取）
+        if (els.streamImg) els.streamImg.src = pre.src;  // 顯示（同網址多為快取，不重複下載）
+      };
+      pre.onerror = function () {
+        if (state.destroyed) return;
+        if (state.snapCors) {
+          // 先重試幾次，避免來源暫時無回應就誤判為不支援 CORS
+          state.snapCorsFails = (state.snapCorsFails || 0) + 1;
+          if (state.snapCorsFails < 3) { setTimeout(loadSnapshotFrame, 400); return; }
+          // 來源未回應 CORS 標頭：退回「僅顯示」模式（可看到畫面，但無法擷取畫布做辨識）
+          state.snapCors = false;
+          state.snapFrame = null;
+          if (els.streamImg) els.streamImg.removeAttribute("crossorigin");
+          setProgress("此快照來源未提供 CORS 標頭，已改為「僅顯示」模式（可看到畫面，但無法直接辨識）；建議改用 HLS 串流作為來源。", false);
+          loadSnapshotFrame();
+          return;
+        }
+        setProgress("快照讀取失敗：請確認網址可連線（例如 http://主機:1984/api/frame.jpeg?src=tapo_c230）。", true);
+      };
+      pre.src = url;
     }
 
     function stopSource(clearHint) {
       stopAutoRec();
       stopLiveEdgeSync();
       state.prevRoiGray = null; // 來源停止，清除畫面變動基準
+      state.snapFrame = null;   // 清除快照影格快取
       if (state.snapTimer) { clearInterval(state.snapTimer); state.snapTimer = null; }
       if (state.hls) { try { state.hls.destroy(); } catch (_e) {} state.hls = null; }
       if (state.stream) {
@@ -1232,25 +1255,58 @@
     var PLATE_ENERGY_MIN = 14; // 搜尋區域最高邊緣能量門檻（低於視為無車牌）
     var MOTION_MIN = 3.5;      // 畫面變動門檻（低於視為靜止，不觸發擷取）
 
-    // 取得目前影格的原始解析度畫布（影片或快照影像）
-    function grabFrameCanvas() {
-      var src, w, h;
-      if (state.streamType === "snapshot") {
-        src = els.streamImg;
-        if (!src) return null;
-        w = src.naturalWidth || 0; h = src.naturalHeight || 0;
-      } else {
-        src = els.video;
-        if (!src) return null;
-        w = src.videoWidth || 0; h = src.videoHeight || 0;
-      }
-      if (!w || !h) return null;
+    // 將來源元素畫到原始解析度畫布；尺寸為 0 或尚未解碼時回傳 null
+    function drawToCanvas(el, w, h) {
+      if (!el || !w || !h) return null;
       var cv = document.createElement("canvas");
       cv.width = w; cv.height = h;
       var ctx = cv.getContext("2d");
       if (!ctx) return null;
-      try { ctx.drawImage(src, 0, 0, w, h); } catch (_e) { return null; }
+      try { ctx.drawImage(el, 0, 0, w, h); } catch (_e) { return null; }
       return cv;
+    }
+
+    // 畫布是否可讀（跨來源影像在未取得 CORS 時會被「污染」，讀取像素時擲回例外）
+    function canvasReadable(cv) {
+      try { cv.getContext("2d").getImageData(0, 0, 1, 1); return true; }
+      catch (_e) { return false; }
+    }
+
+    // 取得目前影格的原始解析度畫布（影片或快照影像）。
+    // 依來源型態依序嘗試可用的元素，避免單一元素在換圖／尚未解碼時被誤判為「沒有影像」。
+    function grabFrameCanvas() {
+      if (state.streamType === "snapshot") {
+        // 優先使用「已完整載入」的最新快照影格，避免顯示用 img 換圖瞬間 naturalWidth 為 0
+        if (state.snapFrame && state.snapFrame.naturalWidth) {
+          var sc = drawToCanvas(state.snapFrame, state.snapFrame.naturalWidth, state.snapFrame.naturalHeight);
+          if (sc) return sc;
+        }
+      }
+      var order = state.streamType === "snapshot"
+        ? [{ el: els.streamImg, img: true }, { el: els.video, img: false }]
+        : [{ el: els.video, img: false }, { el: els.streamImg, img: true }];
+      for (var i = 0; i < order.length; i++) {
+        var el = order[i].el;
+        if (!el) continue;
+        if (el.classList && el.classList.contains("hidden")) continue;
+        var w = order[i].img ? (el.naturalWidth || 0) : (el.videoWidth || 0);
+        var h = order[i].img ? (el.naturalHeight || 0) : (el.videoHeight || 0);
+        var cv = drawToCanvas(el, w, h);
+        if (cv) return cv;
+      }
+      return null;
+    }
+
+    // 取得影格（含短暫重試）：畫面剛開始串流時可能尚未就緒，稍候再試幾次
+    async function grabFrameCanvasRetry() {
+      var cv = grabFrameCanvas();
+      if (cv) return cv;
+      for (var i = 0; i < 4 && !state.destroyed; i++) {
+        await new Promise(function (r) { setTimeout(r, 250); });
+        cv = grabFrameCanvas();
+        if (cv) return cv;
+      }
+      return null;
     }
 
     // 將車牌帶狀區域縮圖為灰階（供偵測與畫面變動判斷）
@@ -1510,10 +1566,15 @@
     async function doCaptureAndRecognize() {
       if (!state.cameraOn) { setProgress("影像尚未就緒，暫不進行辨識。", true); return; }
 
-      // 1) 取得目前影格（原始解析度畫布）
-      var cv = grabFrameCanvas();
+      // 1) 取得目前影格（原始解析度畫布）；畫面剛就緒時可能還沒解碼，會短暫重試
+      var cv = await grabFrameCanvasRetry();
       if (!cv) {
         setProgress("尚未取得影像（畫面尚未就緒或跨來源受限）。請稍候 1~2 秒再試，或確認串流服務已回應 CORS。", true);
+        return;
+      }
+      // 跨來源影像若未取得 CORS 授權，畫布會被污染而無法讀取像素
+      if (!canvasReadable(cv)) {
+        setProgress("已取得畫面，但無法讀取影像內容（來源未提供 CORS 標頭）。若使用 go2rtc，請在 go2rtc.yaml 的 api 區塊加上 origin: \"*\" 後重啟 go2rtc。", true);
         return;
       }
 
@@ -1529,18 +1590,21 @@
         return;
       }
 
-      // 4) 偵測到車牌 → 自動拍照截取車牌畫面並放大為高解析，顯示於「擷取畫面」img
+      // 4) 偵測到車牌 → 裁切車牌畫面並放大為高解析（暫不截取顯示，待 OCR 確認是否為數字車牌）
       var dataUrl = cropPlateHighRes(cv, box);
       if (!dataUrl) { setProgress("車牌區域裁切失敗，請調整攝影機畫面。", true); return; }
-      showCaptured(dataUrl);
 
       // 5) 系統依「擷取畫面的車牌圖片」進行高解析 OCR，並以台灣新式／舊式車牌編碼原則分析
-      setProgress("已擷取車牌畫面，正在進行高解析 OCR 分析（台灣新式／舊式車牌）...", false);
+      setProgress("已偵測到車牌區域，正在進行高解析 OCR 分析（台灣新式／舊式車牌）...", false);
       var best = await runOCRAggregate(dataUrl);
-      if (!best || !best.plate) {
-        setProgress("已擷取車牌畫面，但未辨識出符合台灣車牌格式的號碼，請調整角度或光線。", true);
+      // 非數字不拍攝：辨識結果不含數字時，不觸發「擷取畫面」img 的截取
+      if (!best || !best.plate || !/[0-9]/.test(best.plate)) {
+        setProgress("已偵測車牌區域，但未辨識出含數字的車牌號碼，不截取畫面。請調整角度或光線。", true);
         return;
       }
+
+      // 6) 確認辨識出含數字的車牌 → 才截取並顯示於「擷取畫面」img
+      showCaptured(dataUrl);
       var d = decide(best.plate);
       state.pending = { sourceType: "lpr", confidence: best.confidence || 0 };
       renderDecision({

@@ -131,10 +131,11 @@
       .qrbox .nm{font-weight:900;font-size:14px;margin-bottom:8px;}
       .qrbox .zt{font-size:11px;color:#6b7280;margin-top:6px;word-break:break-all;}
       .qrbox .nt{margin-top:8px;font-size:11px;color:#374151;text-align:left;white-space:pre-wrap;}
-      @media print{.toolbar{display:none;}}
+      @page{size:A4 portrait;margin:12mm;}
+      @media print{.toolbar{display:none;}body{margin:0;}}
     `;
     w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"/><title>${esc(title || "")}</title><style>${css}</style></head><body>
-      <div class="toolbar"><button type="button" onclick="window.print()">列印 / 另存 PDF</button></div>
+      <div class="toolbar"><button type="button" onclick="window.print()">列印 / 匯出 PDF</button></div>
       <h1>${esc(title || "")}</h1>
       <div class="sub">${esc(subtitle || "")}</div>
       ${bodyHtml || ""}
@@ -177,7 +178,7 @@
     { key: "overview", label: "總覽" },
     { key: "map", label: "地圖" },
     { key: "reports", label: "通報" },
-    { key: "patrol", label: "巡邏" },
+    { key: "patrol", label: "打卡" },
     { key: "settings", label: "設定" },
   ];
   const REPORT_FILTERS = [
@@ -189,7 +190,7 @@
   ];
   const KIND_OPTIONS = [
     { key: "report", label: "通報位置（住戶可回報）" },
-    { key: "patrol", label: "巡邏位置（清潔人員打卡）" },
+    { key: "patrol", label: "打卡位置（清潔人員打卡）" },
     { key: "both", label: "兩者皆是" },
   ];
   const DEFAULT_LOCATIONS = [
@@ -242,8 +243,8 @@
     return `<span class="tag red">待處理</span>`;
   }
   function kindTag(k) {
-    if (k === "patrol") return `<span class="cln-tag patrol">巡邏點</span>`;
-    if (k === "both") return `<span class="cln-tag both">通報＋巡邏</span>`;
+    if (k === "patrol") return `<span class="cln-tag patrol">打卡點</span>`;
+    if (k === "both") return `<span class="cln-tag both">通報＋打卡</span>`;
     return `<span class="cln-tag report">通報點</span>`;
   }
 
@@ -253,8 +254,8 @@
     const st = document.createElement("style");
     st.id = "nwCleanStyles";
     st.textContent = `
-      .cln-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;}
-      .cln-metric{padding:14px 16px;border-radius:16px;background:#fff;border:1px solid rgba(17,24,39,.10);box-shadow:0 8px 22px rgba(17,24,39,.06);display:grid;gap:4px;}
+      .cln-metrics{display:flex;flex-wrap:nowrap;gap:12px;overflow-x:auto;}
+      .cln-metric{flex:1 1 0;min-width:0;padding:14px 16px;border-radius:16px;background:#fff;border:1px solid rgba(17,24,39,.10);box-shadow:0 8px 22px rgba(17,24,39,.06);display:grid;gap:4px;}
       .cln-metric .k{font-size:calc(12px * var(--fs,1));color:#6b7280;font-weight:800;}
       .cln-metric .v{font-size:calc(26px * var(--fs,1));font-weight:900;line-height:1.1;}
       .cln-metric .u{font-size:calc(12px * var(--fs,1));color:#6b7280;font-weight:700;margin-left:4px;}
@@ -331,6 +332,11 @@
           reportFilter: "all",
           patrolDate: todayKey(),
           patrolLoading: true,
+          exportFrom: "",
+          exportTo: "",
+          reportFrom: "",
+          reportTo: "",
+          mapZone: "all",
         };
         let unsubReports = null;
         let unsubLocations = null;
@@ -369,7 +375,7 @@
           const out = [];
           const code = String(loc.code || "");
           if (isReportLoc(loc)) out.push({ label: "住戶通報", url: `${baseUrl()}clean-report.html?c=${encodeURIComponent(cid)}&loc=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}` });
-          if (isPatrolLoc(loc)) out.push({ label: "巡邏打卡", url: `${baseUrl()}worker-clean.html?c=${encodeURIComponent(cid)}&patrol=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}` });
+          if (isPatrolLoc(loc)) out.push({ label: "打卡", url: `${baseUrl()}worker-clean.html?c=${encodeURIComponent(cid)}&patrol=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}` });
           return out;
         }
 
@@ -557,15 +563,15 @@
               ${metric("今日新增通報", todayNew.length, "件", "blue")}
               ${metric("今日完成", todayDone.length, "件", "green")}
               ${metric("未指派", unassigned.length, "件", "amber")}
-              ${metric("今日巡邏完成率", rate, "%", rate >= 100 ? "green" : (rate > 0 ? "amber" : "red"))}
-              ${metric("巡邏點", pLocs.length, "點")}
+              ${metric("今日打卡完成率", rate, "%", rate >= 100 ? "green" : (rate > 0 ? "amber" : "red"))}
+              ${metric("打卡點", pLocs.length, "點")}
               ${metric("清潔人員", state.cleaners.length, "人")}
             </div>
 
             <section style="display:grid;gap:12px;">
-              <div style="font-weight:900;font-size:calc(14px * var(--fs,1));">今日巡邏進度　<span style="color:#6b7280;font-weight:700;font-size:calc(12px * var(--fs,1));">完成 ${doneLocs.length} / ${pLocs.length}</span></div>
-              ${pLocs.length === 0 ? `<div class="muted">尚未設定巡邏位置。</div>`
-                : undone.length === 0 ? `<div class="tag green" style="align-self:flex-start;">今日巡邏全部完成</div>`
+              <div style="font-weight:900;font-size:calc(14px * var(--fs,1));">今日打卡進度　<span style="color:#6b7280;font-weight:700;font-size:calc(12px * var(--fs,1));">完成 ${doneLocs.length} / ${pLocs.length}</span></div>
+              ${pLocs.length === 0 ? `<div class="muted">尚未設定打卡位置。</div>`
+                : undone.length === 0 ? `<div class="tag green" style="align-self:flex-start;">今日打卡全部完成</div>`
                 : `<div style="display:flex;flex-wrap:wrap;gap:8px;">${undone.map((l) => `<span class="cln-tag patrol">${esc(l.name || "未命名")}</span>`).join("")}</div>`}
             </section>
 
@@ -616,14 +622,20 @@
             zoneMap.get(z).push(l);
           });
           const zones = Array.from(zoneMap.entries()).sort((a, b) => String(a[0]).localeCompare(String(b[0]), "zh-Hant-TW"));
+          const active = zones.some(([z]) => z === state.mapZone) ? state.mapZone : "all";
+          const shownZones = active === "all" ? zones : zones.filter(([z]) => z === active);
           return `
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <button class="btn btn-sm ${active === "all" ? "btn-primary" : "btn-ghost"}" type="button" data-cln-zone="all">全部(${locs.length})</button>
+              ${zones.map(([z, list]) => `<button class="btn btn-sm ${active === z ? "btn-primary" : "btn-ghost"}" type="button" data-cln-zone="${esc(z)}">${esc(z)}(${list.length})</button>`).join("")}
+            </div>
             <div class="cln-legend">
               <span><i class="red"></i>待處理</span>
               <span><i class="orange"></i>處理中</span>
               <span><i class="green"></i>正常</span>
               <span style="color:#6b7280;">點選區塊可查看通報並指派人員</span>
             </div>
-            <div class="cln-map">${zones.map(([z, list]) => zoneBlock(z, list)).join("")}</div>
+            <div class="cln-map">${shownZones.map(([z, list]) => zoneBlock(z, list)).join("")}</div>
           `;
         }
 
@@ -688,7 +700,6 @@
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;">
                 <button class="btn btn-sm btn-primary" type="button" id="clnAddReport">＋ 新增通報</button>
-                <button class="btn btn-sm" type="button" id="clnPrintReports">列印</button>
                 <button class="btn btn-sm" type="button" id="clnPdfReports">匯出 PDF</button>
               </div>
             </div>
@@ -702,12 +713,20 @@
           `;
         }
 
-        function buildReportsPrintHtml() {
-          const filtered = state.reports.filter((r) => {
+        function filteredReports(fromKey, toKey) {
+          return state.reports.filter((r) => {
+            if (fromKey || toKey) {
+              const k = dateKeyOf(r.createdAt);
+              if (fromKey && k < fromKey) return false;
+              if (toKey && k > toKey) return false;
+            }
             if (state.reportFilter === "unassigned") return statusOf(r) !== "done" && !String(r.assigneeUid || "").trim();
             if (state.reportFilter === "all") return true;
             return statusOf(r) === state.reportFilter;
           });
+        }
+        function buildReportsPrintHtml(fromKey, toKey) {
+          const filtered = filteredReports(fromKey, toKey);
           const groups = groupByDate(filtered, "createdAt");
           const statusLabel = (s) => (s === "done" ? "已完成" : (s === "processing" ? "處理中" : "待處理"));
           const body = groups.map(([k, list]) => `
@@ -726,16 +745,55 @@
             </table>`).join("");
           return body || `<div class="muted">沒有符合條件的通報。</div>`;
         }
-        function printReports(auto) {
+        function printReports(auto, fromKey, toKey) {
+          const count = filteredReports(fromKey, toKey).length;
+          const rangeText = (fromKey || toKey)
+            ? `　區間：${esc(fmtDateKey(fromKey || "…"))} ～ ${esc(fmtDateKey(toKey || "…"))}`
+            : "";
           openPrintWindow({
             title: "清潔通報紀錄",
-            subtitle: `社區：${esc((ctx && ctx.communityName) || "")}　列印時間：${esc(fmtDateTime(new Date()))}　共 ${state.reports.length} 筆`,
-            bodyHtml: buildReportsPrintHtml(),
+            subtitle: `社區：${esc((ctx && ctx.communityName) || "")}${rangeText}　列印時間：${esc(fmtDateTime(new Date()))}　共 ${count} 筆`,
+            bodyHtml: buildReportsPrintHtml(fromKey, toKey),
             auto,
           });
         }
 
-        /* ================= 巡邏 ================= */
+        // 匯出 PDF：先設定日期區間，再匯出區間內所有通報紀錄
+        function openReportsExportModal() {
+          const from = state.reportFrom || shiftDateKey(todayKey(), -29);
+          const to = state.reportTo || todayKey();
+          const { el, close } = openSimpleModal({
+            title: "匯出通報紀錄（區間設定）",
+            width: "380px",
+            bodyHtml: `
+              <div style="display:grid;gap:12px;">
+                <label style="display:grid;gap:6px;font-weight:800;font-size:calc(13px * var(--fs,1));">起始日期
+                  <input id="clnRepExpFrom" type="date" value="${esc(from)}" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(17,24,39,.14);font-weight:800;font-family:inherit;"/>
+                </label>
+                <label style="display:grid;gap:6px;font-weight:800;font-size:calc(13px * var(--fs,1));">結束日期
+                  <input id="clnRepExpTo" type="date" value="${esc(to)}" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(17,24,39,.14);font-weight:800;font-family:inherit;"/>
+                </label>
+              </div>`,
+            footerHtml: `
+              <button class="btn btn-sm btn-ghost" type="button" data-exp-cancel>取消</button>
+              <button class="btn btn-sm btn-primary" type="button" data-exp-ok>匯出 PDF</button>`,
+          });
+          el.querySelector("[data-exp-cancel]").onclick = close;
+          el.querySelector("[data-exp-ok]").onclick = () => {
+            const fromEl = el.querySelector("#clnRepExpFrom");
+            const toEl = el.querySelector("#clnRepExpTo");
+            const f = String((fromEl && fromEl.value) || "").trim();
+            const t = String((toEl && toEl.value) || "").trim();
+            if (!f || !t) { toast("請選擇起訖日期", true); return; }
+            if (f > t) { toast("起始日期不可晚於結束日期", true); return; }
+            state.reportFrom = f;
+            state.reportTo = t;
+            close();
+            printReports(true, f, t);
+          };
+        }
+
+        /* ================= 打卡 ================= */
         function patrolView() {
           const locs = patrolLocs();
           const done = locs.filter((l) => patrolOf(l.id));
@@ -749,7 +807,6 @@
                 <button class="btn btn-sm btn-ghost" type="button" id="clnPatrolNext">後一日 ›</button>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn btn-sm" type="button" id="clnPrintPatrol">列印</button>
                 <button class="btn btn-sm" type="button" id="clnPdfPatrol">匯出 PDF</button>
               </div>
             </div>
@@ -760,7 +817,7 @@
               ${metric("完成率", rate, "%", rate >= 100 ? "green" : (rate > 0 ? "amber" : "red"))}
             </div>
 
-            ${locs.length === 0 ? `<div class="muted" style="padding:24px;text-align:center;">尚未設定巡邏位置，請至「設定」新增（用途選「巡邏位置」或「兩者皆是」）。</div>`
+            ${locs.length === 0 ? `<div class="muted" style="padding:24px;text-align:center;">尚未設定打卡位置，請至「設定」新增（用途選「打卡位置」或「兩者皆是」）。</div>`
               : state.patrolLoading ? `<div class="muted" style="padding:24px;text-align:center;">讀取中...</div>`
               : `<section style="display:grid;gap:10px;">
                   <div class="cln-date-hd"><span>${esc(fmtDateKey(state.patrolDate))}</span><span class="n">完成 ${done.length} / ${locs.length}</span></div>
@@ -786,10 +843,11 @@
           `;
         }
 
-        function buildPatrolPrintHtml() {
+        function patrolTableHtml(dateKey, records) {
           const locs = patrolLocs();
+          const recOf = (locId) => (records || []).find((p) => String(p.locationId || "") === String(locId)) || null;
           const rows = locs.map((l) => {
-            const p = patrolOf(l.id);
+            const p = recOf(l.id);
             return `<tr>
               <td>${esc(l.name || "未命名")}</td>
               <td>${esc(l.zone || "—")}</td>
@@ -798,19 +856,75 @@
               <td>${p ? esc(p.name || "—") : "—"}</td>
             </tr>`;
           }).join("");
-          const done = locs.filter((l) => patrolOf(l.id)).length;
-          return `<div class="dt">${esc(fmtDateKey(state.patrolDate))}<span class="n">完成 ${done} / ${locs.length}</span></div>
+          const done = locs.filter((l) => recOf(l.id)).length;
+          return `<div class="dt">${esc(fmtDateKey(dateKey))}<span class="n">完成 ${done} / ${locs.length}</span></div>
             <table>
-              <thead><tr><th>巡邏點</th><th>區域</th><th>狀態</th><th>完成時間</th><th>完成人員</th></tr></thead>
-              <tbody>${rows || `<tr><td colspan="5">尚未設定巡邏位置</td></tr>`}</tbody>
+              <thead><tr><th>打卡點</th><th>區域</th><th>狀態</th><th>完成時間</th><th>完成人員</th></tr></thead>
+              <tbody>${rows || `<tr><td colspan="5">尚未設定打卡位置</td></tr>`}</tbody>
             </table>`;
         }
-        function printPatrol(auto) {
+
+        // 匯出 PDF：先設定日期區間，再匯出區間內所有打卡紀錄
+        function openPatrolExportModal() {
+          const from = state.exportFrom || state.patrolDate;
+          const to = state.exportTo || state.patrolDate;
+          const { el, close } = openSimpleModal({
+            title: "匯出打卡紀錄（區間設定）",
+            width: "380px",
+            bodyHtml: `
+              <div style="display:grid;gap:12px;">
+                <label style="display:grid;gap:6px;font-weight:800;font-size:calc(13px * var(--fs,1));">起始日期
+                  <input id="clnExpFrom" type="date" value="${esc(from)}" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(17,24,39,.14);font-weight:800;font-family:inherit;"/>
+                </label>
+                <label style="display:grid;gap:6px;font-weight:800;font-size:calc(13px * var(--fs,1));">結束日期
+                  <input id="clnExpTo" type="date" value="${esc(to)}" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(17,24,39,.14);font-weight:800;font-family:inherit;"/>
+                </label>
+              </div>`,
+            footerHtml: `
+              <button class="btn btn-sm btn-ghost" type="button" data-exp-cancel>取消</button>
+              <button class="btn btn-sm btn-primary" type="button" data-exp-ok>匯出 PDF</button>`,
+          });
+          el.querySelector("[data-exp-cancel]").onclick = close;
+          el.querySelector("[data-exp-ok]").onclick = () => {
+            const fromEl = el.querySelector("#clnExpFrom");
+            const toEl = el.querySelector("#clnExpTo");
+            const f = String((fromEl && fromEl.value) || "").trim();
+            const t = String((toEl && toEl.value) || "").trim();
+            if (!f || !t) { toast("請選擇起訖日期", true); return; }
+            if (f > t) { toast("起始日期不可晚於結束日期", true); return; }
+            state.exportFrom = f;
+            state.exportTo = t;
+            close();
+            exportPatrolRange(f, t);
+          };
+        }
+
+        async function exportPatrolRange(fromKey, toKey) {
+          toast("讀取打卡紀錄…");
+          let list = [];
+          try {
+            const snap = await refPatrols().where("dateKey", ">=", fromKey).where("dateKey", "<=", toKey).get();
+            snap.forEach((d) => list.push(Object.assign({ id: d.id }, d.data())));
+          } catch (e) {
+            console.warn("clean patrols range fetch failed", e);
+            toast("讀取失敗，請稍後再試", true);
+            return;
+          }
+          const byDate = new Map();
+          list.forEach((p) => {
+            const k = String(p.dateKey || "未標示");
+            if (!byDate.has(k)) byDate.set(k, []);
+            byDate.get(k).push(p);
+          });
+          const days = Array.from(byDate.keys()).sort();
+          const body = days.length
+            ? days.map((k) => patrolTableHtml(k, byDate.get(k))).join("")
+            : `<div class="dt">${esc(fmtDateKey(fromKey))} ～ ${esc(fmtDateKey(toKey))}</div><div style="color:#6b7280;font-size:12px;">此區間無打卡紀錄。</div>`;
           openPrintWindow({
-            title: "每日清潔巡邏紀錄",
-            subtitle: `社區：${esc((ctx && ctx.communityName) || "")}　列印時間：${esc(fmtDateTime(new Date()))}`,
-            bodyHtml: buildPatrolPrintHtml(),
-            auto,
+            title: "清潔打卡紀錄",
+            subtitle: `社區：${esc((ctx && ctx.communityName) || "")}　區間：${esc(fmtDateKey(fromKey))} ～ ${esc(fmtDateKey(toKey))}　列印時間：${esc(fmtDateTime(new Date()))}`,
+            bodyHtml: body,
+            auto: true,
           });
         }
 
@@ -829,7 +943,7 @@
               </div>
               ${list.length ? `<button class="btn btn-sm" type="button" id="clnPrintQr">列印全部 QR code</button>` : ""}
             </div>
-            <div class="muted">設定通報位置與巡邏位置；每個位置都有專屬 QR code 與注意事項，供住戶通報及清潔人員巡邏打卡使用。</div>
+            <div class="muted">設定通報位置與打卡位置；每個位置都有專屬 QR code 與注意事項，供住戶通報及清潔人員打卡使用。</div>
             ${list.length === 0 ? `<div class="muted" style="padding:24px;text-align:center;">尚未設定清潔位置，住戶端將無法選擇要通報的位置。</div>`
               : `<div style="display:grid;gap:10px;">${list.map(locationCard).join("")}</div>`}
           `;
@@ -868,18 +982,14 @@
 
         /* ================= render / bind ================= */
         function header() {
-          const pending = state.reports.filter((r) => statusOf(r) === "pending").length;
           return `
             <div class="card-hd">
               <div class="left">
                 <div class="chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 12h4l3 4H7l3-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7.5 16 6 21.5M9.5 16 8.5 21.5M11.5 16 11 21.5M13.5 16l.5 5.5M15.5 16l1 5.5M17.5 16l2 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
                 <div style="min-width:0;">
                   <h2>清潔通報</h2>
-                  <p>掌握社區清潔狀況、指派人員、巡邏打卡與位置 QR code 設定。</p>
+                  <p>掌握社區清潔狀況、指派人員、打卡與位置 QR code 設定。</p>
                 </div>
-              </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
-                <div class="tag red">待處理 ${pending}</div>
               </div>
             </div>
           `;
@@ -929,6 +1039,9 @@
           container.querySelectorAll("[data-cln-filter]").forEach((b) => {
             b.onclick = () => { state.reportFilter = String(b.getAttribute("data-cln-filter") || "all"); render(); };
           });
+          container.querySelectorAll("[data-cln-zone]").forEach((b) => {
+            b.onclick = () => { state.mapZone = String(b.getAttribute("data-cln-zone") || "all"); render(); };
+          });
           container.querySelectorAll("[data-cln-assign]").forEach((b) => {
             b.onclick = () => openAssignModal(b.getAttribute("data-cln-assign"));
           });
@@ -946,10 +1059,8 @@
           });
           const addReport = container.querySelector("#clnAddReport");
           if (addReport) addReport.onclick = () => openReportModal(null);
-          const printReports = container.querySelector("#clnPrintReports");
-          if (printReports) printReports.onclick = () => printReports(false);
-          const pdfReports = container.querySelector("#clnPdfReports");
-          if (pdfReports) pdfReports.onclick = () => printReports(true);
+          const pdfReportsBtn = container.querySelector("#clnPdfReports");
+          if (pdfReportsBtn) pdfReportsBtn.onclick = () => openReportsExportModal();
 
           const prev = container.querySelector("#clnPatrolPrev");
           if (prev) prev.onclick = () => { state.patrolDate = shiftDateKey(state.patrolDate, -1); watchPatrols(state.patrolDate); render(); };
@@ -965,10 +1076,8 @@
             watchPatrols(v);
             render();
           };
-          const printPatrol = container.querySelector("#clnPrintPatrol");
-          if (printPatrol) printPatrol.onclick = () => printPatrol(false);
-          const pdfPatrol = container.querySelector("#clnPdfPatrol");
-          if (pdfPatrol) pdfPatrol.onclick = () => printPatrol(true);
+          const pdfBtn = container.querySelector("#clnPdfPatrol");
+          if (pdfBtn) pdfBtn.onclick = () => openPatrolExportModal();
 
           const addLoc = container.querySelector("#clnAddLoc");
           if (addLoc) addLoc.onclick = () => openLocationModal(null);
@@ -1224,7 +1333,7 @@
           });
         }
 
-        /* ================= 動作：巡邏 ================= */
+        /* ================= 動作：打卡 ================= */
         async function togglePatrol(locId, markDone) {
           const loc = state.locations.find((x) => x.id === locId);
           if (!loc) return;

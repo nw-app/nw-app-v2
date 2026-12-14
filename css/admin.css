@@ -64,7 +64,7 @@ a { color: inherit; text-decoration: none; }
   width: 100%;
   display: grid;
   grid-template-columns: 1fr;
-  grid-template-rows: minmax(56px, 8vh) auto minmax(56px, 8vh) minmax(0, 1fr) minmax(56px, 8vh);
+  grid-template-rows: minmax(56px, 8vh) minmax(56px, 8vh) minmax(56px, 8vh) minmax(0, 1fr) minmax(56px, 8vh);
   padding-bottom: 0;
   overflow-x: visible;
 }
@@ -371,10 +371,13 @@ a { color: inherit; text-decoration: none; }
   animation: bgFloat 6s ease-in-out infinite;
   border-bottom: 1px solid var(--border);
   padding: 10px 16px;
-  min-height: max(56px, 8vh);
+  min-height: 0;
   z-index: 10;
   position: relative;
   overflow: hidden;
+  /* 讓內容（.card-hd）在此區塊列內垂直置中 */
+  display: flex;
+  align-items: center;
 }
 
 /* 分頁標題列搬移至「頁中上」後的樣式 */
@@ -382,8 +385,105 @@ a { color: inherit; text-decoration: none; }
   width: 100%;
   padding: 0;
   border-bottom: 0;
+  flex-wrap: nowrap;
+  align-items: center;
 }
 .card.card-hd-moved { grid-template-rows: minmax(0, 1fr); }
+
+/* 「頁中上」標題列的標題與圖示縮小 */
+.frame-midtop > .card-hd h2 { font-size: calc(22px * var(--fs)); }
+.frame-midtop > .card-hd .chip {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.16);
+}
+.frame-midtop > .card-hd .chip svg,
+.frame-midtop > .card-hd .chip img {
+  width: 32px;
+  height: 32px;
+}
+.frame-midtop > .card-hd .left { gap: 10px; }
+
+/* 「頁中上」右側的內容縮放控制（等比例縮放 main 內容） */
+.zoom-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 20px rgba(17, 24, 39, 0.08);
+  flex: 0 0 auto;
+}
+.zoom-ctl button {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(17, 24, 39, 0.12);
+  background: #fff;
+  color: var(--text);
+  font-weight: 900;
+  font-size: calc(17px * var(--fs));
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+.zoom-ctl button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 20px rgba(17, 24, 39, 0.14);
+}
+.zoom-ctl button:active { transform: translateY(0); }
+.zoom-ctl .zoom-val {
+  min-width: 50px;
+  text-align: center;
+  font-size: calc(14px * var(--fs));
+  font-weight: 800;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.zoom-ctl .zoom-reset {
+  width: auto;
+  padding: 0 10px;
+  font-size: calc(13px * var(--fs));
+}
+
+/* 「頁中上」右側的全螢幕切換鈕（功能同財報系統內的全螢幕鈕） */
+.nw-fs-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid rgba(17, 24, 39, 0.12);
+  background: #fff;
+  color: #374151;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: background 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+}
+.nw-fs-btn:hover {
+  background: #f3f4f6;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(17, 24, 39, 0.12);
+}
+.nw-fs-btn:active { transform: translateY(0); }
+.nw-fs-btn svg { width: 20px; height: 20px; }
+
+/* 全螢幕：隱藏頁首與頁尾，保留「頁中上」與子分頁列，內容填滿剩餘空間 */
+html.nw-fullscreen .layout {
+  grid-template-rows: minmax(56px, 8vh) minmax(56px, 8vh) minmax(0, 1fr);
+}
+html.nw-fullscreen .layout > .frame-hd,
+html.nw-fullscreen .layout > .frame-ft {
+  display: none;
+}
 
 @keyframes bgFloat {
   0% { background-position: 0% 0%, 100% 100%, 50% 50%, 0% 100%, 0% 0%; }
@@ -446,6 +546,43 @@ a { color: inherit; text-decoration: none; }
 .frame-subnav > .btn.btn-sm:first-child { margin-left: 0; }
 .frame-subnav .btn.btn-sm:hover { transform: none; box-shadow: none; background: rgba(17, 24, 39, 0.03); }
 .frame-subnav .btn.btn-sm.btn-primary { background: var(--brand); color: #fff; border-color: rgba(0, 0, 0, 0); }
+
+/* 子分頁列：內容超出寬度時，左右兩側顯示捲動箭頭 */
+.frame-subnav-wrap {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+}
+.frame-subnav-arrow {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  width: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  cursor: pointer;
+  z-index: 2;
+  color: var(--brand);
+  background: #fff;
+  transition: opacity 0.15s ease;
+}
+.frame-subnav-arrow[hidden] { display: none !important; }
+.frame-subnav-arrow.prev {
+  left: 0;
+  background: linear-gradient(to right, #fff 62%, rgba(255, 255, 255, 0));
+}
+.frame-subnav-arrow.next {
+  right: 0;
+  background: linear-gradient(to left, #fff 62%, rgba(255, 255, 255, 0));
+}
+.frame-subnav-arrow:hover { color: #9f1c1c; }
+.frame-subnav-arrow:active { transform: none; }
+.frame-subnav-arrow svg { width: 18px; height: 18px; display: block; }
+
 #facilitySubnavButtons80 {
   height: 100%;
   display: flex;
@@ -572,14 +709,15 @@ a { color: inherit; text-decoration: none; }
   min-width: 0;
 }
 #moduleGrid > article.card .card-hd .chip {
-  width: var(--module-chip-size);
-  height: var(--module-chip-size);
-  border-radius: clamp(16px, 1.4vw, 24px);
+  /* 與「頁中上」標題列圖示一致：44px */
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
 }
 #moduleGrid > article.card .card-hd .chip svg,
 #moduleGrid > article.card .card-hd .chip img {
-  width: 68%;
-  height: 68%;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
 }
 #moduleGrid > article.card .module-copy {

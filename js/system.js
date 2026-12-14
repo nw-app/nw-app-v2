@@ -31,12 +31,15 @@
     shop: { label: "商店", roleValue: "商店", sessionRole: "shop", page: "shop.html" },
     community: { label: "社區", roleValue: "社區", sessionRole: "community", page: "admin.html" },
     worker: { label: "工作", roleValue: "工作", sessionRole: "worker", page: "worker-clean.html" },
+    company: { label: "幹部", roleValue: "幹部", sessionRole: "worker", page: "worker-company.html" },
     admin: { label: "系統管理員", roleValue: "系統管理員", sessionRole: "admin", page: "system.html" },
   });
-  const ACCOUNT_ROLE_VIEWS = ["resident", "board", "table", "shop", "community", "worker", "admin"];
-  const COMMUNITY_LIKE_ROLE_VIEWS = new Set(["community", "board", "table", "shop", "worker"]);
+  const ACCOUNT_ROLE_VIEWS = ["resident", "board", "table", "shop", "community", "worker", "company", "admin"];
+  const COMMUNITY_LIKE_ROLE_VIEWS = new Set(["community", "board", "table", "shop", "worker", "company"]);
   // 「工作」子分頁可建立的職務類別（未來擴充：機電、保全等）
   const WORK_ROLE_CATEGORIES = ["總幹事", "秘書", "清潔", "機電", "保全"];
+  // 「幹部」子分頁可建立的職務類別
+  const COMPANY_ROLE_CATEGORIES = ["督導", "課長", "襄理", "處長", "特助", "協理", "行政"];
 
   function normalizeAccountRoleView(input) {
     const raw = String(input || "").trim().toLowerCase();
@@ -48,6 +51,7 @@
     if (raw === "桌板") return "table";
     if (raw === "商店") return "shop";
     if (raw === "工作" || raw === "清潔" || raw === "機電" || raw === "總幹事" || raw === "秘書" || raw === "保全" || raw === "清潔人員") return "worker";
+    if (raw === "幹部" || raw === "督導" || raw === "課長" || raw === "襄理" || raw === "處長" || raw === "特助" || raw === "協理" || raw === "行政") return "company";
     return "";
   }
 
@@ -77,6 +81,7 @@
     if (v === "table") return `tad.html${cPart}`;
     if (v === "shop") return `shop.html${cPart}`;
     if (v === "worker") return `worker-clean.html${cPart}`;
+    if (v === "company") return `worker-company.html${cPart}`;
     return `member.html${cPart}`;
   }
 
@@ -121,6 +126,7 @@
       { id: "car", label: "汽車" }, { id: "settings", label: "設定" },
     ] },
     { id: "clean", label: "清潔通報", desc: "環境髒亂、垃圾清理、消毒時程通報", tabs: [] },
+    { id: "patrol-report", label: "巡邏通報", desc: "社區巡邏、異常回報與人員指派", tabs: [] },
     { id: "activity", label: "社區活動", desc: "活動行事曆、報名、照片與成果分享", tabs: [
       { id: "video", label: "影片" }, { id: "photo", label: "相片" },
     ] },
@@ -224,7 +230,7 @@
     });
     if (!isAdmin) {
       const guardPages = ["community-staff", "suite", "finance", "duty"];
-      const fullEditPages = ["parcel", "visitor", "residents", "clean"];
+      const fullEditPages = ["parcel", "visitor", "residents", "clean", "patrol-report"];
       Object.keys(perms.pages).forEach((pid) => {
         const p = perms.pages[pid];
         const pageOn = !validSet || validSet.has(pid);
@@ -1279,6 +1285,8 @@
     const modalStatus = document.getElementById("residentModalStatus");
     const inputCategory = document.getElementById("modal_r_category");
     const fieldCategory = document.getElementById("field_r_category");
+    const inputRole = document.getElementById("modal_r_role");
+    const fieldRole = document.getElementById("field_r_role");
     const inputCommunity = document.getElementById("modal_r_community");
     const communitiesWrap = document.getElementById("modal_r_communities");
     const inputUnit = document.getElementById("modal_r_unit");
@@ -1546,6 +1554,11 @@
         el.style.display = visible ? "" : "none";
       };
       setFieldVisible(fieldCategory, !isAdmin);
+      setFieldVisible(fieldRole, !isAdmin);
+      if (inputRole) {
+        const hasOpt = Array.prototype.some.call(inputRole.options, (o) => o.value === modalRoleView);
+        inputRole.value = hasOpt ? modalRoleView : "resident";
+      }
       setFieldVisible(fieldCommunity, isResident || isCommunityLike);
       setFieldVisible(fieldUnit, isResident);
       setFieldVisible(fieldRoles, isResident);
@@ -1576,6 +1589,9 @@
           inputCategory.innerHTML = WORK_ROLE_CATEGORIES
             .map((c) => `<option value="${c}"${c === "清潔" ? " selected" : ""}>${c}</option>`)
             .join("");
+        } else if (modalRoleView === "company") {
+          inputCategory.innerHTML = `<option value="" selected>請選擇類別</option>` +
+            COMPANY_ROLE_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join("");
         } else if (isCommunityLike) {
           inputCategory.innerHTML = `
             <option value="管理員" selected>管理員</option>
@@ -1592,6 +1608,13 @@
         modalRoleNameEl.textContent = getAccountRoleLabel(modalRoleView);
       }
     };
+
+    if (inputRole) {
+      inputRole.addEventListener("change", () => {
+        const next = normalizeAccountRoleView(inputRole.value);
+        if (next && next !== modalRoleView) applyModalMode(next);
+      });
+    }
 
     const avatarHtml = (u) => {
       const dataUrl = u && u.avatarDataUrl ? String(u.avatarDataUrl || "") : "";
@@ -1649,11 +1672,13 @@
       const title = getAccountRoleLabel(view);
       const communityCatOptions = view === "worker"
         ? ["__all__", ...WORK_ROLE_CATEGORIES]
-        : ["__all__", "管理員", "總幹事", "秘書", "保全"];
+        : view === "company"
+          ? ["__all__", ...COMPANY_ROLE_CATEGORIES]
+          : ["__all__", "管理員", "總幹事", "秘書", "保全"];
       const residentCatOptions = ["__all__", "住戶", "委員"];
       const showFilterDiv = Boolean(fEl);
       if (showFilterDiv) {
-        if (view === "community" || view === "worker") {
+        if (view === "community" || view === "worker" || view === "company") {
           const counts = new Map();
           communityCatOptions.forEach((c) => counts.set(c, 0));
           list.forEach((r) => {
@@ -1707,7 +1732,7 @@
         }
       }
 
-      if (showFilterDiv && (view === "community" || view === "resident" || view === "worker")) {
+      if (showFilterDiv && (view === "community" || view === "resident" || view === "worker" || view === "company")) {
         const catFilter = String(state.categoryFilter || "__all__").trim();
         if (catFilter !== "__all__") {
           list = list.filter((r) => {
@@ -1735,7 +1760,7 @@
         const extraCount = cids.length > 1 ? (cids.length - 1) : 0;
         const communityDisplay = firstName ? `<span class="tag">${firstName}${extraCount ? ` +${extraCount}` : ""}</span>` : "";
         const catRaw = String(r.category || "").trim();
-        const catLabel = (view === "community" || view === "worker") ? catRaw : (view === "resident" ? catRaw : "");
+        const catLabel = (view === "community" || view === "worker" || view === "company") ? catRaw : (view === "resident" ? catRaw : "");
         const catTag = catLabel ? `<span class="tag">${catLabel}</span>` : "";
         const emailText = String(r.email || "").trim() || "—";
         const phoneText = String(r.phone || "").trim() || "—";
@@ -2284,6 +2309,7 @@
       if (submitBtn) submitBtn.textContent = "建立";
       if (inputCategory) {
         if (modalRoleView === "worker") inputCategory.value = "清潔";
+        else if (modalRoleView === "company") inputCategory.value = "";
         else if (COMMUNITY_LIKE_ROLE_VIEWS.has(modalRoleView)) inputCategory.value = "管理員";
         else if (modalRoleView === "admin") inputCategory.value = "";
         else inputCategory.value = "住戶";
@@ -2347,7 +2373,10 @@
       if (submitBtn) submitBtn.textContent = "儲存";
       setOptions();
 
-      if (inputCategory) inputCategory.value = normalizeText(user.category || "住戶") || "住戶";
+      if (inputCategory) {
+        if (modalRoleView === "company") inputCategory.value = normalizeText(user.category || "");
+        else inputCategory.value = normalizeText(user.category || "住戶") || "住戶";
+      }
       if (inputCommunity && user.communityId) inputCommunity.value = String(user.communityId || "");
       if (COMMUNITY_LIKE_ROLE_VIEWS.has(modalRoleView)) {
         const ids = Array.isArray(user.communityIds) && user.communityIds.length ? user.communityIds : (user.communityId ? [user.communityId] : []);
@@ -2451,7 +2480,8 @@
     if (form) {
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const category = normalizeText(inputCategory ? inputCategory.value : "住戶") || "住戶";
+        const categoryRaw = normalizeText(inputCategory ? inputCategory.value : "");
+        const category = categoryRaw || "住戶";
         const communityId = normalizeText(inputCommunity ? inputCommunity.value : "") || normalizeText(communitySelect.value || "");
         const unit = normalizeText(inputUnit ? inputUnit.value : "");
         const name = normalizeText(inputName ? inputName.value : "");
@@ -2472,6 +2502,10 @@
         })();
         if (!name) {
           showModalError("請填寫姓名。");
+          return;
+        }
+        if (modalRoleView === "company" && !categoryRaw) {
+          showModalError("請選擇幹部類別。");
           return;
         }
         if (requiredCommunity && !primaryCommunityId) {
@@ -2626,6 +2660,12 @@
               const hasReal = currentUsers.some((u) => String(u && (u.username || u.email) ? (u.username || u.email) : "").trim().toLowerCase() === myEmail && String(u.id || "") !== "__auth_admin__");
               if (hasReal) currentUsers = currentUsers.filter((u) => String(u && u.id ? u.id : "") !== "__auth_admin__");
             }
+          }
+          // 若角色被變更為其他分頁的角色，從目前分頁清單移除（該帳號已改列於其他角色分頁）
+          const nextRoleView = normalizeAccountRoleView(modalRoleView) || "resident";
+          const currentTabView = normalizeAccountRoleView(state.accountsRoleView) || "resident";
+          if (nextRoleView !== currentTabView) {
+            currentUsers = currentUsers.filter((u) => String(u && u.id ? u.id : "") !== String(id));
           }
           renderUserList();
 
@@ -2881,6 +2921,8 @@
       { id: "live-meeting", name: "區大直播" },
       { id: "digital-signage", name: "電子看版" },
       { id: "parking", name: "綠色停車" },
+      { id: "lane-recognize", name: "車道辨識" },
+      { id: "parking-space", name: "車位管理" },
       { id: "company-support", name: "公司支援" },
       { id: "meter-reading", name: "抄表紀錄" },
       { id: "community-staff", name: "管理帳號" },
@@ -2892,6 +2934,7 @@
       { id: "care", name: "關懷救護" },
       { id: "life", name: "生活服務" },
       { id: "clean", name: "清潔通報" },
+      { id: "patrol-report", name: "巡邏通報" },
       { id: "activity", name: "社區活動" },
     ];
 
@@ -5172,6 +5215,7 @@
           <button type="button" class="filter-btn ${rv === "shop" ? "active" : ""}" data-accounts-role="shop" aria-pressed="${rv === "shop" ? "true" : "false"}">商店</button>
           <button type="button" class="filter-btn ${rv === "community" ? "active" : ""}" data-accounts-role="community" aria-pressed="${rv === "community" ? "true" : "false"}">社區</button>
           <button type="button" class="filter-btn ${rv === "worker" ? "active" : ""}" data-accounts-role="worker" aria-pressed="${rv === "worker" ? "true" : "false"}">工作</button>
+          <button type="button" class="filter-btn ${rv === "company" ? "active" : ""}" data-accounts-role="company" aria-pressed="${rv === "company" ? "true" : "false"}">幹部</button>
           <button type="button" class="filter-btn ${rv === "admin" ? "active" : ""}" data-accounts-role="admin" aria-pressed="${rv === "admin" ? "true" : "false"}">系統</button>
         </div>
       `.trim();

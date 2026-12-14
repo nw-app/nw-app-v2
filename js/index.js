@@ -57,6 +57,14 @@
     "清潔人員": "worker-clean.html",
     "機電": "worker-electrical.html",
     "保全": "worker-preservation.html",
+    "幹部": "worker-company.html",
+    "督導": "worker-company.html",
+    "課長": "worker-company.html",
+    "襄理": "worker-company.html",
+    "處長": "worker-company.html",
+    "特助": "worker-company.html",
+    "協理": "worker-company.html",
+    "行政": "worker-company.html",
   };
 
   async function resolveWorkerPage(uid) {
@@ -605,6 +613,7 @@
     if (r === "桌板") return "table";
     if (r === "商店") return "shop";
     if (r === "工作" || r === "清潔" || r === "機電" || r === "總幹事" || r === "秘書" || r === "保全" || r === "清潔人員") return "worker";
+    if (r === "幹部" || r === "督導" || r === "課長" || r === "襄理" || r === "處長" || r === "特助" || r === "協理" || r === "行政") return "worker";
     return "";
   }
 

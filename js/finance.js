@@ -182,13 +182,53 @@
     const css = [
       ".fin-page .card-bd{gap:14px;}",
       ".fin-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;}",
+      /* 收入／支出明細工具列：按鈕等寬、靠左對齊，順序為「＋新增、篩選、更多操作、列印、清除」 */
+      ".fin-toolbar-tx{flex-wrap:wrap;align-items:center;gap:10px;}",
+      ".fin-toolbar-tx .fin-tb-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-start;margin-left:0;}",
+      ".fin-toolbar-tx .fin-tb-actions > .btn,",
+      ".fin-toolbar-tx .fin-tb-actions > details{flex:0 0 auto;width:132px;white-space:nowrap;}",
+      ".fin-toolbar-tx .fin-tb-actions > .btn,",
+      ".fin-toolbar-tx .fin-tb-actions > details > summary{justify-content:center;text-align:center;}",
+      ".fin-toolbar-tx .fin-tb-actions > details > summary{width:100%;box-sizing:border-box;}",
+      /* 篩選：以下拉面板一次呈現所有篩選欄位 */
+      ".fin-filter{position:relative;display:inline-flex;}",
+      ".fin-filter > summary{list-style:none;}",
+      ".fin-filter > summary::-webkit-details-marker{display:none;}",
+      ".fin-filter > summary::marker{content:'';}",
+      ".fin-filter-btn::after{content:'▾';margin-left:6px;font-size:.85em;}",
+      ".fin-filter[open] .fin-filter-btn{background:#f3f4f6;}",
+      ".fin-filter-btn.is-active{border-color:rgba(37,99,235,.45);color:#1d4ed8;background:rgba(37,99,235,.08);}",
+      ".fin-filter-panel{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:min(680px,90vw);padding:14px;border-radius:14px;border:1px solid rgba(17,24,39,.12);background:#fff;box-shadow:0 20px 48px rgba(17,24,39,.20);}",
+      /* 工具列下拉式按鈕（更多操作）：把次要功能收合，降低複雜度並避免超出視窗寬度 */
+      ".fin-menu{position:relative;display:inline-flex;}",
+      ".fin-menu > summary{list-style:none;}",
+      ".fin-menu > summary::-webkit-details-marker{display:none;}",
+      ".fin-menu > summary::marker{content:'';}",
+      ".fin-menu-btn::after{content:'▾';margin-left:6px;font-size:.85em;}",
+      ".fin-menu[open] .fin-menu-btn{background:#f3f4f6;}",
+      ".fin-menu-list{position:absolute;top:calc(100% + 6px);right:0;z-index:30;display:flex;flex-direction:column;min-width:170px;padding:6px;border-radius:12px;border:1px solid rgba(17,24,39,.12);background:#fff;box-shadow:0 16px 40px rgba(17,24,39,.18);}",
+      ".fin-menu-item{display:flex;align-items:center;width:100%;padding:10px 12px;border:0;background:transparent;border-radius:8px;font-size:calc(13px * var(--fs, 1));font-weight:800;color:#374151;text-align:left;cursor:pointer;white-space:nowrap;}",
+      ".fin-menu-item:hover{background:#f3f4f6;}",
       ".fin-toolbar .field{margin:0;min-width:120px;}",
       ".fin-toolbar .field > label{font-size:calc(11px * var(--fs, 1));font-weight:800;color:#6b7280;}",
       ".fin-toolbar input,.fin-toolbar select{padding:10px 12px;border-radius:12px;border:1px solid rgba(17,24,39,.12);font-weight:700;width:100%;}",
+      ".fin-filter-panel .field{min-width:0;flex:none;}",
+      ".fin-filter-panel .field[style]{flex:none;}",
       ".fin-stat-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}",
+      /* 讓兩組統計區塊並排成同一行，且各區塊內 4 張卡片排成單列（整體呈現一行） */
+      ".fin-stat-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}",
+      ".fin-stat-row > .fin-stat-grid{grid-template-columns:repeat(4,minmax(0,1fr));min-width:0;}",
+      /* 區塊內卡片一致大小；數值過長時自動縮小字級，維持單行顯示 */
+      ".fin-stat-row .fin-stat{min-width:0;container-type:inline-size;}",
+      ".fin-stat-row .fin-stat .v{white-space:nowrap;font-size:calc(15px * var(--fs, 1));}",
+      ".fin-stat-row .fin-stat .v{font-size:clamp(11px,14cqi,calc(20px * var(--fs, 1)));}",
       ".fin-stat{padding:12px 14px;border-radius:16px;background:#fff;border:1px solid rgba(17,24,39,.10);box-shadow:0 8px 22px rgba(17,24,39,.05);}",
       ".fin-stat .k{font-size:calc(11px * var(--fs, 1));font-weight:800;color:#6b7280;}",
       ".fin-stat .v{margin-top:4px;font-size:calc(20px * var(--fs, 1));font-weight:900;letter-spacing:.3px;}",
+      ".fin-stat-grid.fin-stat-nowrap{display:flex;flex-wrap:nowrap;}",
+      ".fin-stat-grid.fin-stat-nowrap > .fin-stat{flex:1 1 0;min-width:0;container-type:inline-size;}",
+      ".fin-stat-grid.fin-stat-nowrap > .fin-stat .k{white-space:nowrap;}",
+      ".fin-stat-grid.fin-stat-nowrap > .fin-stat .v{white-space:nowrap;font-size:clamp(11px,14cqi,calc(20px * var(--fs, 1)));}",
       ".fin-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:14px;border:1px solid rgba(17,24,39,.10);background:#fff;}",
       /* 卡片化清單改由外層 frame-bd 捲動，避免本容器自成捲動容器而使表頭 sticky 失效 */
       ".fin-table-wrap.fin-cards{overflow:visible;}",
@@ -236,7 +276,12 @@
       ".fin-table td .ops .btn[disabled]{opacity:.35;pointer-events:none;}",
       "@media (max-width:768px){",
       ".fin-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));}",
+      ".fin-stat-row{grid-template-columns:1fr;}",
+      ".fin-stat-row > .fin-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));}",
       ".fin-toolbar .field{flex:1 1 140px;}",
+      ".fin-toolbar-tx{flex-wrap:wrap;}",
+      ".fin-toolbar-tx .fin-tb-actions{flex-wrap:wrap;margin-left:0;}",
+      ".fin-filter-panel{grid-template-columns:repeat(2,minmax(0,1fr));width:min(520px,92vw);}",
       ".fin-table th,.fin-table td{padding:9px 10px;font-size:calc(12px * var(--fs, 1));}",
       "}",
       /* 行動版：支援卡片化的表格改為「每筆一張卡」呈現，免橫向捲動 */
@@ -1488,6 +1533,74 @@
       });
     },
 
+    /** 欠費明細清單：列印／PDF 共用 HTML（住戶欠費各費用名目明細） */
+    buildUnpaidPrintHtml: function (opts) {
+      const cfg = opts || {};
+      const rows = Array.isArray(cfg.rows) ? cfg.rows : [];
+      const cats = Array.isArray(cfg.cats) ? cfg.cats : [];
+      const communityText = esc(cfg.communityName || "—");
+      const stamp = nowStamp();
+      const hdr = Export.resolvePdfHeader(cfg.pdfHeader);
+      const formNo = [hdr.companyCode, hdr.communityCode, "OWE",
+        stamp.slice(0, 10).replace(/-/g, "")].filter(Boolean).join("-");
+      const markLines = splitTwoLines(cfg.communityName);
+      const logoHtml = hdr.logo
+        ? '<img src="' + esc(hdr.logo) + '" style="width:40px;height:40px;object-fit:contain;border-radius:8px;" alt="LOGO"/>'
+        : '<div class="mark">' + esc(markLines[0]) + '<br>' + esc(markLines[1]) + '</div>';
+      const monthLabel = String(cfg.mm || "—");
+      const bodyRows = rows.map(function (x) {
+        return "<tr>" +
+          "<td>" + esc(x.unitNo || "—") + "</td>" +
+          "<td>" + esc(x.label || "—") + (x.committee ? "（委員）" : "") + "</td>" +
+          cats.map(function (c) {
+            const a = toNum((x.owe || {})[c], 0);
+            return '<td class="num">' + (a ? fmtMoney(a) : "—") + "</td>";
+          }).join("") +
+          '<td class="num neg" style="font-weight:900;">' + fmtMoney(x.total) + "</td>" +
+          "</tr>";
+      }).join("");
+      const emptyRow = '<tr><td colspan="' + (cats.length + 3) + '" class="ctr" style="color:#6b7280;">無欠費資料</td></tr>';
+      const table = '<table><thead><tr><th>編號</th><th>住戶</th>' +
+        cats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
+        '<th class="num">合計</th></tr></thead><tbody>' + (bodyRows || emptyRow) + "</tbody>" +
+        (rows.length
+          ? "<tfoot><tr><td colspan=\"2\">合計（" + rows.length + " 戶）</td>" +
+            cats.map(function (c) { return '<td class="num">' + fmtMoney((cfg.catTotals || {})[c]) + "</td>"; }).join("") +
+            '<td class="num neg">' + fmtMoney(cfg.grandTotal) + "</td></tr></tfoot>"
+          : "") +
+        "</table>";
+      const kv = '<div class="kv">' + [
+        ["社區名稱", cfg.communityName || "—"],
+        ["資料月份", monthLabel],
+        ["篩選條件", cfg.filterLabel || "全部住戶"],
+        ["欠費戶數", rows.length + " 戶"],
+        ["欠費合計", fmtMoney(cfg.grandTotal) + " 元"],
+        ["其中當月未繳", fmtMoney(cfg.grandMonth) + " 元"]
+      ].map(function (r) {
+        return '<div class="row"><div class="k">' + esc(r[0]) + '</div><div class="v">' + esc(r[1]) + "</div></div>";
+      }).join("") + "</div>";
+      return '<div class="doc-head">' +
+        '<div class="brand">' + logoHtml +
+        '<div class="nm">' + communityText + '<small>' + esc(hdr.subtitle) + '</small></div></div>' +
+        '<div class="doc-meta">表單編號：<b>' + esc(formNo) + '</b><br>' +
+        '匯出人：' + esc(cfg.exportedBy || "—") + '<br>列印時間：' + esc(stamp) + '</div></div>' +
+        '<div class="title"><h1>' + communityText + '　欠費明細</h1>' +
+        '<div class="sub">資料月份：' + esc(monthLabel) + '　幣別：新台幣（元）</div></div>' +
+        kv +
+        '<div class="sec"><h2>欠費清單<span class="n">' + rows.length + " 筆</span></h2>" + table + "</div>";
+    },
+
+    /** 欠費明細清單：下載 PDF */
+    unpaidToPdf: function (opts) {
+      const cfg = opts || {};
+      const filename = sanitizeFilename(cfg.communityName) + "_財報系統_欠費明細_" +
+        sanitize(String(cfg.mm || "")) + ".pdf";
+      return Export.exportPdfFromHtml(Export.buildUnpaidPrintHtml(cfg), filename, {
+        exportedBy: cfg.exportedBy || "",
+        watermark: cfg.watermark || cfg.communityName || ""
+      });
+    },
+
     /** 管理費／各費用名目清單：依「每頁筆數」切頁，回傳各頁 A4 直式 HTML（每頁皆有頁首＋欄位標題＋頁尾） */
     buildFeeSheetPages: function (opts) {
       const cfg = opts || {};
@@ -2277,7 +2390,8 @@
         filters: {
           income: { month: "", category: "", q: "", target: "", from: "", to: "", noBook: false },
           expense: { month: "", category: "", q: "", target: "", from: "", to: "", noBook: false },
-          bank: { month: todayStr().slice(0, 7), q: "" }
+          bank: { month: todayStr().slice(0, 7), q: "" },
+          unpaid: { q: "", cat: "" }
         },
         report: { preset: "day", from: dayRange().from, to: dayRange().to, notes: {} },
         budgetYear: String(new Date().getFullYear() + 1),
@@ -3687,10 +3801,6 @@
         const meta = KIND[kind];
         const f = state.filters[kind];
         const list = filterTx(kind);
-        const total = sumAmount(list);
-        const monthTotal = sumAmount(list.filter(function (t) {
-          return String(t.date || "").slice(0, 7) === todayStr().slice(0, 7);
-        }));
         const cats = cfgList(CATEGORY_KEYS[kind] || "incomeCategories");
         /* 對象選項：由既有紀錄歸納，方便快速篩選特定住戶／廠商 */
         const targets = [];
@@ -3700,8 +3810,14 @@
           if (v && targets.indexOf(v) === -1) targets.push(v);
         });
         targets.sort(function (a, b) { return a.localeCompare(b, "zh-Hant"); });
+        const hasFilter = !!(f.month || f.category || f.target || f.from || f.to || f.q || f.noBook);
         return "" +
-          '<div class="fin-toolbar">' +
+          '<div class="fin-toolbar fin-toolbar-tx">' +
+          '<div class="fin-tb-actions">' +
+          (canWrite ? '<button class="btn btn-primary" type="button" data-fin-add="' + kind + '">＋ 新增' + esc(meta.label) + "</button>" : "") +
+          '<details class="fin-filter">' +
+          '<summary class="btn fin-filter-btn' + (hasFilter ? " is-active" : "") + '">篩選' + (hasFilter ? " •" : "") + "</summary>" +
+          '<div class="fin-filter-panel">' +
           '<div class="field"><label>月份</label><input type="month" data-fin-filter="' + kind + '" data-fin-key="month" value="' + esc(f.month) + '"/></div>' +
           '<div class="field"><label>類別</label><select data-fin-filter="' + kind + '" data-fin-key="category">' +
           '<option value="">全部類別</option>' +
@@ -3721,20 +3837,20 @@
           '<label>關鍵字</label>' +
           '<input type="search" data-fin-filter="' + kind + '" data-fin-key="q" value="' + esc(f.q) + '" placeholder="類別 / 對象 / 單據 / 備註"/>' +
           "</div>" +
-          '<label style="display:flex;align-items:center;gap:6px;font-size:calc(13px * var(--fs, 1));font-weight:800;color:#374151;padding:8px 2px;cursor:pointer;">' +
-          '<input type="checkbox" data-fin-filter="' + kind + '" data-fin-key="noBook"' + (f.noBook ? " checked" : "") + "/>只看未指定帳本</label>" +
-          '<button class="btn btn-ghost" type="button" data-fin-clear="' + kind + '">清除</button>' +
-          (canWrite ? '<button class="btn btn-primary" type="button" data-fin-add="' + kind + '">＋ 新增' + esc(meta.label) + "</button>" : "") +
-          '<button class="btn" type="button" data-fin-recurring="1">定期收支</button>' +
-          (canWrite ? '<button class="btn" type="button" data-fin-import-tx="' + kind + '">批次匯入</button>' : "") +
-          '<button class="btn" type="button" data-fin-export="' + kind + '">匯出 Excel</button>' +
-          '<button class="btn" type="button" data-fin-tx-pdf="' + kind + '">匯出 PDF</button>' +
           "</div>" +
-          '<div class="fin-stat-grid">' +
-          statCard("期間合計", fmtMoney(total), meta.color) +
-          statCard("本月合計", fmtMoney(monthTotal), meta.color) +
-          statCard("筆數", String(list.length), "#374151") +
-          statCard("平均單筆", fmtMoney(list.length ? total / list.length : 0), "#374151") +
+          "</details>" +
+          '<details class="fin-menu">' +
+          '<summary class="btn fin-menu-btn">更多操作</summary>' +
+          '<div class="fin-menu-list">' +
+          '<button class="fin-menu-item" type="button" data-fin-recurring="1">定期收支</button>' +
+          (canWrite ? '<button class="fin-menu-item" type="button" data-fin-import-tx="' + kind + '">批次匯入</button>' : "") +
+          '<button class="fin-menu-item" type="button" data-fin-export="' + kind + '">匯出 Excel</button>' +
+          '<button class="fin-menu-item" type="button" data-fin-tx-pdf="' + kind + '">匯出 PDF</button>' +
+          "</div>" +
+          "</details>" +
+          '<button class="btn btn-ghost" type="button" data-fin-print-tx="' + kind + '">列印</button>' +
+          '<button class="btn btn-ghost" type="button" data-fin-clear="' + kind + '">清除</button>' +
+          "</div>" +
           "</div>" +
           '<div id="fin_list_' + kind + '">' + renderTxTable(kind, list) + "</div>";
       };
@@ -3806,9 +3922,9 @@
       };
 
       /** 月份導覽列（預設當月，可往前／往後查看） */
-      const renderMonthNav = function (month, hint) {
+      const renderMonthNav = function (month, hint, extraStyle) {
         const isCur = month === todayStr().slice(0, 7);
-        return '<div class="field" style="gap:4px;"><label>月份' + (hint ? "（" + esc(hint) + "）" : "") + "</label>" +
+        return '<div class="field" style="gap:4px;' + (extraStyle || "") + '"><label>月份' + (hint ? "（" + esc(hint) + "）" : "") + "</label>" +
           '<div style="display:flex;align-items:center;gap:6px;">' +
           '<button class="btn btn-sm btn-ghost" type="button" data-fin-month-step="-1" title="上一月">‹ 上一月</button>' +
           '<input type="month" data-fin-filter="bank" data-fin-key="month" value="' + esc(month) + '" style="' + inputStyle + 'width:auto;"/>' +
@@ -3821,6 +3937,7 @@
       const renderBookList = function () {
         const f = state.filters.bank;
         const month = String(f.month || "");
+        const hasFilter = !!(f.q || (month && month !== todayStr().slice(0, 7)));
         const books = filterBookList();
         const agg = bookAgg(month);
         const balanceOf = function (bk) {
@@ -3836,21 +3953,33 @@
           return statCard(t, fmtMoney(sum), "#1d4ed8");
         }).join("");
         return "" +
-          '<div class="fin-toolbar">' +
-          renderMonthNav(month, "預設當月") +
-          '<div class="field" style="flex:1 1 200px;"><label>關鍵字</label>' +
-          '<input type="search" data-fin-filter="bank" data-fin-key="q" value="' + esc(f.q) + '" placeholder="帳本名稱 / 類型 / 備註"/></div>' +
-          '<button class="btn btn-ghost" type="button" data-fin-clear="bank">清除</button>' +
-          (canWrite ? '<button class="btn btn-primary" type="button" data-fin-add-book="1">＋ 新增帳本</button>' : "") +
-          "</div>" +
-          '<div class="fin-stat-grid">' +
+          '<div class="fin-stat-grid fin-stat-nowrap">' +
           statCard("帳本數", String(state.books.length), "#374151") +
           statCard("本月存入", fmtMoney(monthIn), "#15803d") +
           statCard("本月提出", fmtMoney(monthOut), "#b91c1c") +
           statCard("期末總餘額", fmtMoney(totalBalance), "#1d4ed8") +
           typeCards +
           "</div>" +
-          '<div class="fin-hint">目前檢視 <b>' + esc(month || "全部期間") + '</b>；可用「‹ 上一月 / 下一月 ›」往前查看歷史月份。餘額為該月月底結餘。點擊「檢視明細」可查看該帳本的存入／提出紀錄。「收入明細／支出明細」若指定收款方式為某帳本，會自動計入該帳本的存入／提出。</div>' +
+          '<div class="fin-toolbar fin-toolbar-tx">' +
+          '<div class="fin-tb-actions">' +
+          (canWrite ? '<button class="btn btn-primary" type="button" data-fin-add-book="1">＋ 新增帳本</button>' : "") +
+          '<details class="fin-filter">' +
+          '<summary class="btn fin-filter-btn' + (hasFilter ? " is-active" : "") + '">篩選' + (hasFilter ? " •" : "") + "</summary>" +
+          '<div class="fin-filter-panel">' +
+          renderMonthNav(month, "預設當月", "grid-column:1/-1;") +
+          '<div class="field" style="grid-column:1/-1;"><label>關鍵字</label>' +
+          '<input type="search" data-fin-filter="bank" data-fin-key="q" value="' + esc(f.q) + '" placeholder="帳本名稱 / 類型 / 備註"/></div>' +
+          "</div>" +
+          "</details>" +
+          '<details class="fin-menu">' +
+          '<summary class="btn fin-menu-btn">更多操作</summary>' +
+          '<div class="fin-menu-list">' +
+          '<button class="fin-menu-item" type="button" data-fin-export="bank">匯出 Excel</button>' +
+          "</div>" +
+          "</details>" +
+          '<button class="btn btn-ghost" type="button" data-fin-clear="bank">清除</button>' +
+          "</div>" +
+          "</div>" +
           '<div id="fin_list_books">' + renderBookTable(books, agg) + "</div>";
       };
 
@@ -3963,8 +4092,6 @@
           const m = agg[bk.id];
           return a + (m ? m.balance : toNum(bk.openingBalance, 0));
         }, 0);
-        const bankMonthIn = state.books.reduce(function (a, bk) { return a + (agg[bk.id] ? agg[bk.id].inSum : 0); }, 0);
-        const bankMonthOut = state.books.reduce(function (a, bk) { return a + (agg[bk.id] ? agg[bk.id].outSum : 0); }, 0);
 
         const fee = feeSummary(mm);
         const collectRate = fee.due > 0 ? (fee.received / fee.due) * 100 : 0;
@@ -3999,6 +4126,7 @@
 
         return "" +
           '<div class="fin-hint" style="font-weight:800;">統計期間：<b>' + esc(mm) + '</b>（當月）</div>' +
+          '<div class="fin-stat-row">' +
           '<div class="fin-stat-grid">' +
           statCard("當月總收入", fmtMoney(income), "#15803d") +
           statCard("當月總支出", fmtMoney(expense), "#b91c1c") +
@@ -4011,8 +4139,7 @@
           statCard("管理費未收", fmtMoney(fee.owe), fee.owe > 0 ? "#b91c1c" : "#374151") +
           statCard("收繳率", collectRate.toFixed(1) + "%", collectRate >= 100 ? "#15803d" : "#b45309") +
           "</div>" +
-          '<div class="fin-hint">當月帳本存入 <b>' + fmtMoney(bankMonthIn) + "</b>、提出 <b>" + fmtMoney(bankMonthOut) +
-          "</b>；管理費以「管理費」子分頁設定的住戶金額為應收，並比對收入明細中對象為該住戶的紀錄（有填沖銷月份時以沖銷月份為準）。</div>" +
+          "</div>" +
           "<h3 style=\"margin:6px 0 0;font-size:calc(14px * var(--fs, 1));\">欠繳看板（" + board.length + " 戶，欠繳合計 " + fmtMoney(boardOwe) + "，當期應繳合計 " + fmtMoney(boardDue) + "）</h3>" +
           '<div class="fin-hint" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">排序：' +
           sortBtn("owe", "欠繳總額") + sortBtn("streak", "連續欠繳月數") + sortBtn("months", "欠繳期數") + sortBtn("unit", "戶號") + sortBtn("due", "當期應繳") + "</div>" +
@@ -4027,14 +4154,16 @@
 
       /* ---------------- 欠費明細 ---------------- */
 
-      /** 住戶管理費與其他費用欠費列表（往月欠繳＋當月未繳），依「編號」排列 */
-      const renderUnpaidPanel = function () {
+      /** 欠費明細：依目前篩選（關鍵字／費用名目）計算列與統計 */
+      const unpaidData = function () {
         const mm = todayStr().slice(0, 7);
         const cats = [BASE_FEE_CAT].concat(cfgList("feeCategories")).filter(function (c, i, a) {
           return c && a.indexOf(c) === i;
         });
         const past = feeArrears();
         const idxNow = paidIndex(mm);
+        const f = state.filters.unpaid || { q: "", cat: "" };
+        const kw = String(f.q || "").trim().toLowerCase();
         const rows = state.residents.map(function (r) {
           const owe = {};
           cats.forEach(function (c) { owe[c] = 0; });
@@ -4063,7 +4192,13 @@
             monthOwe: monthOwe,
             total: total
           };
-        }).filter(function (x) { return x.total > 0; });
+        }).filter(function (x) { return x.total > 0; })
+          .filter(function (x) {
+            if (f.cat && toNum(x.owe[f.cat], 0) <= 0) return false;
+            if (!kw) return true;
+            const hay = [x.unitNo, x.unit, x.name, x.label].join(" ").toLowerCase();
+            return hay.indexOf(kw) !== -1;
+          });
         /* 依「編號」排序（數值優先、無編號者排最後，其次戶號、姓名） */
         const noNum = function (x) {
           const s = String(x.unitNo || "").trim();
@@ -4092,7 +4227,34 @@
         const grandTotal = rows.reduce(function (a, x) { return a + x.total; }, 0);
         const grandMonth = rows.reduce(function (a, x) { return a + x.monthOwe; }, 0);
         const grandPast = Math.max(0, grandTotal - grandMonth);
+        return {
+          mm: mm, cats: cats, rows: rows, catTotals: catTotals,
+          grandTotal: grandTotal, grandMonth: grandMonth, grandPast: grandPast
+        };
+      };
 
+      /** 欠費明細目前的篩選條件文字（供匯出／列印檔頭顯示） */
+      const unpaidFilterLabel = function () {
+        const f = state.filters.unpaid || {};
+        const parts = [];
+        if (f.cat) parts.push("費用名目：" + f.cat);
+        const kw = String(f.q || "").trim();
+        if (kw) parts.push("關鍵字：" + kw);
+        return parts.join("　") || "全部住戶";
+      };
+
+      const unpaidStatsHtml = function (res) {
+        return '<div class="fin-stat-grid">' +
+          statCard("欠費戶數", String(res.rows.length), res.rows.length ? "#b91c1c" : "#374151") +
+          statCard("欠費合計", fmtMoney(res.grandTotal), "#b91c1c") +
+          statCard("其中當月未繳（" + res.mm + "）", fmtMoney(res.grandMonth), "#b45309") +
+          statCard("其中往月欠繳", fmtMoney(res.grandPast), "#9f1c1c") +
+          "</div>";
+      };
+
+      const unpaidTableHtml = function (res) {
+        const cats = res.cats;
+        const rows = res.rows;
         const head = "<tr><th>編號</th><th>住戶</th>" +
           cats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
           '<th class="num">合計</th></tr>';
@@ -4112,25 +4274,86 @@
         }).join("");
         const footRow = '<tr style="background:rgba(17,24,39,.04);font-weight:900;">' +
           '<td colspan="2">合計（' + rows.length + " 戶）</td>" +
-          cats.map(function (c) { return '<td class="num">' + fmtMoney(catTotals[c]) + "</td>"; }).join("") +
-          '<td class="num" style="color:#b91c1c;">' + fmtMoney(grandTotal) + "</td></tr>";
-
-        return "" +
-          '<div class="fin-sticky-hd">' +
-          '<div class="fin-toolbar" style="justify-content:space-between;">' +
-          '<div class="fin-hint" style="font-weight:800;">住戶管理費與其他費用欠費列表（往月欠繳＋當月未繳），依編號排列。</div>' +
-          "</div>" +
-          '<div class="fin-stat-grid">' +
-          statCard("欠費戶數", String(rows.length), rows.length ? "#b91c1c" : "#374151") +
-          statCard("欠費合計", fmtMoney(grandTotal), "#b91c1c") +
-          statCard("其中當月未繳（" + mm + "）", fmtMoney(grandMonth), "#b45309") +
-          statCard("其中往月欠繳", fmtMoney(grandPast), "#9f1c1c") +
-          "</div>" +
-          "</div>" +
-          '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead>' + head + "</thead><tbody>" +
+          cats.map(function (c) { return '<td class="num">' + fmtMoney(res.catTotals[c]) + "</td>"; }).join("") +
+          '<td class="num" style="color:#b91c1c;">' + fmtMoney(res.grandTotal) + "</td></tr>";
+        return '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead>' + head + "</thead><tbody>" +
           (body || '<tr><td colspan="' + (cats.length + 3) + '" class="fin-empty">目前無欠費住戶。</td></tr>') +
           (rows.length ? footRow : "") +
           "</tbody></table></div>";
+      };
+
+      const renderUnpaidPanel = function () {
+        const res = unpaidData();
+        const f = state.filters.unpaid || { q: "", cat: "" };
+        const hasFilter = !!(String(f.q || "").trim() || f.cat);
+        const catOpts = res.cats.map(function (c) {
+          return '<option value="' + esc(c) + '"' + (f.cat === c ? " selected" : "") + ">" + esc(c) + "</option>";
+        }).join("");
+        return "" +
+          '<div class="fin-sticky-hd">' +
+          '<div id="fin_unpaid_stats">' + unpaidStatsHtml(res) + "</div>" +
+          '<div class="fin-toolbar fin-toolbar-tx">' +
+          '<div class="fin-tb-actions">' +
+          '<details class="fin-filter">' +
+          '<summary class="btn fin-filter-btn' + (hasFilter ? " is-active" : "") + '">篩選' + (hasFilter ? " •" : "") + "</summary>" +
+          '<div class="fin-filter-panel">' +
+          '<div class="field"><label>費用名目</label><select data-fin-filter="unpaid" data-fin-key="cat">' +
+          '<option value="">全部名目</option>' + catOpts + "</select></div>" +
+          '<div class="field" style="grid-column:span 2;"><label>關鍵字</label>' +
+          '<input type="search" data-fin-filter="unpaid" data-fin-key="q" value="' + esc(f.q) + '" placeholder="編號 / 戶號 / 姓名"/></div>' +
+          "</div>" +
+          "</details>" +
+          '<details class="fin-menu">' +
+          '<summary class="btn fin-menu-btn">更多操作</summary>' +
+          '<div class="fin-menu-list">' +
+          '<button class="fin-menu-item" type="button" data-fin-unpaid-xlsx="1">匯出 Excel</button>' +
+          '<button class="fin-menu-item" type="button" data-fin-unpaid-pdf="1">匯出 PDF</button>' +
+          "</div>" +
+          "</details>" +
+          '<button class="btn btn-ghost" type="button" data-fin-unpaid-print="1">列印</button>' +
+          '<button class="btn btn-ghost" type="button" data-fin-clear="unpaid">清除</button>' +
+          "</div>" +
+          "</div>" +
+          "</div>" +
+          '<div id="fin_list_unpaid">' + unpaidTableHtml(res) + "</div>";
+      };
+
+      /** 欠費明細匯出／列印參數（依目前篩選結果） */
+      const unpaidExportOpts = function (res) {
+        return {
+          communityName: cName,
+          mm: res.mm,
+          cats: res.cats,
+          rows: res.rows,
+          catTotals: res.catTotals,
+          grandTotal: res.grandTotal,
+          grandMonth: res.grandMonth,
+          grandPast: res.grandPast,
+          filterLabel: unpaidFilterLabel(),
+          pdfHeader: pdfHeaderCfg(),
+          exportedBy: String(context.name || "").trim()
+        };
+      };
+
+      /** 欠費明細：匯出 Excel（依目前篩選結果） */
+      const exportUnpaidExcel = function () {
+        const res = unpaidData();
+        if (!res.rows.length) { toast("目前沒有符合條件的欠費資料", true); return; }
+        const XLSX = window.XLSX;
+        if (!XLSX) { toast("Excel 元件尚未載入，請稍後再試", true); return; }
+        const header = ["編號", "戶號", "姓名"].concat(res.cats).concat(["合計"]);
+        const bodyRows = res.rows.map(function (x) {
+          return [String(x.unitNo || ""), String(x.unit || ""), String(x.label || "")]
+            .concat(res.cats.map(function (c) { return toNum(x.owe[c], 0); }))
+            .concat([toNum(x.total, 0)]);
+        });
+        const totalRow = ["合計", String(res.rows.length) + " 戶", ""]
+          .concat(res.cats.map(function (c) { return toNum(res.catTotals[c], 0); }))
+          .concat([toNum(res.grandTotal, 0)]);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([header].concat(bodyRows).concat([totalRow])), "欠費明細");
+        XLSX.writeFile(wb, sanitizeFilename(cName) + "_財報系統_欠費明細_" + sanitize(res.mm) + "_" + todayStr() + ".xlsx");
+        toast("已匯出 Excel");
       };
 
       /* ---------------- 管理費 ---------------- */
@@ -4243,10 +4466,6 @@
 
           return "" +
             '<div class="fin-sticky-hd">' +
-            '<div class="fin-toolbar" style="justify-content:space-between;">' +
-            '<div class="fin-hint" style="font-weight:800;">各住戶所有費用名目分開列出與加總（橫列＝住戶，直欄＝費用名目）。</div>' +
-            "</div>" +
-            subBar +
             '<div class="fin-stat-grid">' +
             statCard("住戶數", String(residentRows.length), "#374151") +
             statCard("費用名目數", String(allCats.length), "#1d4ed8") +
@@ -4254,6 +4473,10 @@
             statCard("本月已收（" + mm + "）", fmtMoney(grandCollected), "#b45309") +
             statCard("欠繳戶數", String(unpaidCount), unpaidCount > 0 ? "#b91c1c" : "#374151") +
             "</div>" +
+            '<div class="fin-toolbar" style="justify-content:space-between;">' +
+            '<div class="fin-hint" style="font-weight:800;">各住戶所有費用名目分開列出與加總（橫列＝住戶，直欄＝費用名目）。</div>' +
+            "</div>" +
+            subBar +
             "</div>" +
             '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead>' + head + "</thead><tbody>" +
             (body || '<tr><td colspan="' + (allCats.length + 3) + '" class="fin-empty">此社區尚無住戶帳號。</td></tr>') +
@@ -4383,11 +4606,6 @@
 
         return "" +
           '<div class="fin-sticky-hd">' +
-          '<div class="fin-toolbar" style="justify-content:space-between;">' +
-          '<div class="fin-hint" style="font-weight:800;">' + hintText + "</div>" +
-          (canWrite ? '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + batchBtns + "</div>" : "") +
-          "</div>" +
-          subBar +
           '<div class="fin-stat-grid">' +
           statCard("住戶數", String(rows.length), "#374151") +
           statCard("已設定戶數", String(setCount), "#1d4ed8") +
@@ -4395,6 +4613,11 @@
           statCard("本月已收（" + mm + "）", fmtMoney(collected), "#b45309") +
           lastCard +
           "</div>" +
+          '<div class="fin-toolbar" style="justify-content:space-between;">' +
+          '<div class="fin-hint" style="font-weight:800;">' + hintText + "</div>" +
+          (canWrite ? '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + batchBtns + "</div>" : "") +
+          "</div>" +
+          subBar +
           "</div>" +
           '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead><tr>' +
           '<th>編號</th><th>戶號</th><th>姓名</th><th>' + esc(amountLabel) + "</th><th>開始月份</th><th>本月已繳</th>" +
@@ -6780,8 +7003,44 @@
             const kind = btn.getAttribute("data-fin-clear");
             state.filters[kind] = kind === "bank"
               ? { month: todayStr().slice(0, 7), q: "" }
-              : { month: "", category: "", q: "", target: "", from: "", to: "", noBook: false };
+              : (kind === "unpaid"
+                ? { q: "", cat: "" }
+                : { month: "", category: "", q: "", target: "", from: "", to: "", noBook: false });
             render();
+          };
+        });
+
+        /* 欠費明細：匯出 Excel／PDF、列印（皆依目前篩選結果） */
+        container.querySelectorAll("[data-fin-unpaid-xlsx]").forEach(function (btn) {
+          btn.onclick = function () { exportUnpaidExcel(); };
+        });
+        container.querySelectorAll("[data-fin-unpaid-pdf]").forEach(function (btn) {
+          btn.onclick = function () {
+            const res = unpaidData();
+            if (!res.rows.length) { toast("目前沒有符合條件的欠費資料", true); return; }
+            const old = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = "產生中…";
+            Export.unpaidToPdf(unpaidExportOpts(res)).then(function (ok) {
+              if (ok) toast("已產生 PDF");
+            }).catch(function () {
+              toast("匯出失敗，請稍後再試", true);
+            }).then(function () {
+              btn.disabled = false;
+              btn.textContent = old;
+            });
+          };
+        });
+        container.querySelectorAll("[data-fin-unpaid-print]").forEach(function (btn) {
+          btn.onclick = function () {
+            const res = unpaidData();
+            if (!res.rows.length) { toast("目前沒有符合條件的欠費資料", true); return; }
+            const printEl = document.createElement("div");
+            printEl.className = "fin-print";
+            printEl.innerHTML = Export.buildUnpaidPrintHtml(unpaidExportOpts(res));
+            Export.printNode(printEl).then(function (ok) {
+              if (!ok) toast("列印視窗開啟失敗", true);
+            });
           };
         });
 
@@ -7037,6 +7296,9 @@
         container.querySelectorAll("[data-fin-tx-pdf]").forEach(function (btn) {
           btn.onclick = function () { openTxPdfModal(btn.getAttribute("data-fin-tx-pdf")); };
         });
+        container.querySelectorAll("[data-fin-print-tx]").forEach(function (btn) {
+          btn.onclick = function () { printTx(btn.getAttribute("data-fin-print-tx")); };
+        });
         const pdfBtn = container.querySelector("[data-fin-pdf]");
         if (pdfBtn) pdfBtn.onclick = function () { doExportPdf(); };
 
@@ -7124,6 +7386,28 @@
 
         const recurringBtn = container.querySelector("[data-fin-recurring]");
         if (recurringBtn) recurringBtn.onclick = function () { openRecurringModal(); };
+
+        /* 下拉式按鈕：點選任一項目後收合選單 */
+        container.querySelectorAll(".fin-menu-item").forEach(function (item) {
+          item.addEventListener("click", function () {
+            const menu = item.closest("details.fin-menu");
+            if (menu) menu.open = false;
+          });
+        });
+
+        /* 點擊面板外部時收合（僅註冊一次） */
+        if (!window.__nwFinDropdownTap) {
+          window.__nwFinDropdownTap = true;
+          document.addEventListener("click", function (e) {
+            const t = e.target;
+            if (!(t && t.closest && t.closest("details.fin-filter"))) {
+              document.querySelectorAll("details.fin-filter[open]").forEach(function (d) { d.open = false; });
+            }
+            if (!(t && t.closest && t.closest("details.fin-menu"))) {
+              document.querySelectorAll("details.fin-menu[open]").forEach(function (d) { d.open = false; });
+            }
+          });
+        }
 
         const importBtn = container.querySelector("[data-fin-import]");
         if (importBtn) importBtn.onclick = function () { openImportModal(); };
@@ -7305,6 +7589,14 @@
             const t = container.querySelector("#fin_list_books");
             if (t) t.innerHTML = renderBookTable(filterBookList(), bookAgg(String((state.filters.bank || {}).month || "")));
           }
+          return;
+        }
+        if (kind === "unpaid") {
+          const res = unpaidData();
+          const statsEl = container.querySelector("#fin_unpaid_stats");
+          if (statsEl) statsEl.innerHTML = unpaidStatsHtml(res);
+          const listEl = container.querySelector("#fin_list_unpaid");
+          if (listEl) listEl.innerHTML = unpaidTableHtml(res);
           return;
         }
         const target = container.querySelector("#fin_list_" + kind);
@@ -8471,6 +8763,41 @@
             if (ok) { m.close(); toast("已產生 PDF"); }
           });
         };
+      };
+
+      /** 收入／支出明細：列印目前篩選後的明細清單 */
+      const printTx = function (kind) {
+        const meta = KIND[kind];
+        const f = state.filters[kind] || {};
+        const list = filterTx(kind);
+        if (!list.length) { toast("目前沒有可列印的" + meta.label + "資料", true); return; }
+        const rows = list.map(function (t) {
+          return {
+            date: String(t.date || ""),
+            receiptNo: String(t.receiptNo || ""),
+            unit: residentUnitOf(t.target),
+            target: String(t.target || ""),
+            method: String(t.method || ""),
+            amount: toNum(t.amount, 0),
+            operator: String(t.createdBy || "")
+          };
+        });
+        const printEl = document.createElement("div");
+        printEl.className = "fin-print";
+        printEl.innerHTML = Export.buildDetailPrintHtml({
+          communityName: cName,
+          kind: kind,
+          rows: rows,
+          from: String(f.from || ""),
+          to: String(f.to || ""),
+          categoryLabel: String(f.category || ""),
+          targetLabel: String(f.target || ""),
+          pdfHeader: pdfHeaderCfg(),
+          exportedBy: String(context.name || "").trim()
+        });
+        return Export.printNode(printEl).then(function (ok) {
+          if (!ok) toast("列印視窗開啟失敗", true);
+        });
       };
 
       /** 收入／支出明細：匯出 PDF（可設定類別、對象、日期區間） */

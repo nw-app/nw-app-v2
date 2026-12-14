@@ -815,6 +815,7 @@
       if (target === "board") return `ead.html${cPart}`;
       if (target === "table") return `tad.html${cPart}`;
       if (target === "shop") return `shop.html${cPart}`;
+      if (target === "worker") return `worker-company.html${cPart}`;
       return "";
     };
 
@@ -825,6 +826,7 @@
       if (target === "board") return "board";
       if (target === "table") return "table";
       if (target === "shop") return "shop";
+      if (target === "worker") return "worker";
       return "";
     };
 
@@ -835,6 +837,7 @@
       if (target === "board") return "看板";
       if (target === "table") return "桌板";
       if (target === "shop") return "商店";
+      if (target === "worker") return "幹部";
       return "";
     };
 
@@ -888,6 +891,16 @@
           </svg>
         `.trim();
       }
+      if (target === "worker") {
+        return `
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="4" y="5" width="16" height="14" rx="2.2" stroke="currentColor" stroke-width="1.7"></rect>
+            <circle cx="9.2" cy="10.4" r="2.1" stroke="currentColor" stroke-width="1.7"></circle>
+            <path d="M5.8 16.6c.9-1.7 2-2.5 3.4-2.5s2.5.8 3.4 2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path>
+            <path d="M15.4 9.8h2.4M15.4 12.8h2.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path>
+          </svg>
+        `.trim();
+      }
       return "";
     };
 
@@ -895,6 +908,12 @@
       const role = String(data && data.role ? data.role : "").trim();
       if (role === "community" || role === "社區") return true;
       return false;
+    };
+
+    const isCompanyAccount = (user, data) => {
+      const role = String(data && data.role ? data.role : "").trim();
+      const cat = String(data && data.category ? data.category : "").trim();
+      return role === "幹部" || role === "company" || cat === "幹部";
     };
 
     const updateSwitchButtons = () => {
@@ -918,29 +937,39 @@
         isCommunityAccount(user, profileData) ||
         sessionRole === "community"
       );
-      const canSwitch = isSysAdmin || isCommunity;
+      const isCompany = Boolean(
+        isCompanyAccount(user, profileData) ||
+        switchEl._isCompany
+      );
+      const canSwitch = isSysAdmin || isCommunity || isCompany;
       if (!canSwitch) {
         switchEl.hidden = true;
         switchEl.innerHTML = "";
         return;
       }
       let targets = resolveSwitchTargets();
-      if (!isSysAdmin) {
-        targets = targets.filter((t) => t !== "system");
-      }
-      if (isCommunity && Array.isArray(profileData.accessiblePages)) {
-        const targetToPage = {
-          member: "resident",
-          board: "board",
-          table: "table",
-          shop: "shop",
-        };
-        const allowed = new Set(profileData.accessiblePages.map((x) => String(x || "").trim()));
-        targets = targets.filter((t) => {
-          const p = targetToPage[t];
-          if (!p) return false;
-          return allowed.has(p);
-        });
+      if (isCompany && !isSysAdmin) {
+        /* 幹部帳號：僅提供返回「幹部」頁的切換 */
+        targets = ["worker"];
+      } else {
+        if (!isSysAdmin) {
+          targets = targets.filter((t) => t !== "system");
+        }
+        if (isCommunity && Array.isArray(profileData.accessiblePages)) {
+          const targetToPage = {
+            member: "resident",
+            board: "board",
+            table: "table",
+            shop: "shop",
+          };
+          const allowed = new Set(profileData.accessiblePages.map((x) => String(x || "").trim()));
+          targets = targets.filter((t) => {
+            const p = targetToPage[t];
+            if (!p) return false;
+            return allowed.has(p);
+          });
+        }
+        if (isCompany || isSysAdmin) targets = targets.concat(["worker"]);
       }
       if (!targets.length) {
         switchEl.hidden = true;
@@ -1094,6 +1123,7 @@
       if (switchEl) {
         switchEl._profileData = data || {};
         switchEl._isSystemAdmin = sysAdmin;
+        switchEl._isCompany = isCompanyAccount(user, data || {});
       }
       markSystemAdminSession(user, sysAdmin);
       updateSwitchButtons();

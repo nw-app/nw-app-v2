@@ -268,6 +268,7 @@
     { id: "parking-space", name: "車位管理", desc: "社區所有停車位管理（汽車/機車/自行車），與住戶造冊、財報、綠色停車連通", badge: "車位", page: "#community/parking-space" },
     { id: "lane-recognize", name: "車道辨識", desc: "車道即時車牌辨識、白名單比對、放行/拒絕與進出事件紀錄", badge: "安全", page: "#community/lane-recognize" },
     { id: "clean", name: "清潔通報", desc: "環境髒亂、垃圾清理、消毒時程通報", badge: "環境", page: "#community/clean" },
+    { id: "patrol-report", name: "巡邏通報", desc: "社區巡邏、異常回報與人員指派", badge: "巡邏", page: "#community/patrol-report" },
     { id: "activity", name: "社區活動", desc: "活動行事曆、報名、照片與成果分享", badge: "活動", page: "#community/activity" },
     { id: "live-meeting", name: "區大直播", desc: "直播室預約、時段管理與會議記錄", badge: "直播", page: "live-meeting.html" },
     { id: "digital-signage", name: "電子看版", desc: "社區公告、活動訊息與即時資訊顯示", badge: "看版", page: "#community/digital-signage" },
@@ -292,6 +293,129 @@
   const loginInfoEl = document.getElementById("loginInfo");
   const midtopEl = document.getElementById("frameMidtop");
 
+  /* 「頁中上」右側的內容縮放控制：等比例縮放 #content（main 內容） */
+  const CONTENT_ZOOM_STORAGE_KEY = "csp_admin_content_zoom_v1";
+  const CONTENT_ZOOM_MIN = 0.5;
+  const CONTENT_ZOOM_MAX = 2;
+  const CONTENT_ZOOM_STEP = 0.1;
+  let contentZoom = 1;
+  let zoomCtlEl = null;
+  let zoomValEl = null;
+
+  function readStoredContentZoom() {
+    try {
+      const v = Number.parseFloat(window.localStorage.getItem(CONTENT_ZOOM_STORAGE_KEY) || "");
+      if (Number.isFinite(v) && v >= CONTENT_ZOOM_MIN && v <= CONTENT_ZOOM_MAX) return v;
+    } catch {}
+    return 1;
+  }
+
+  function applyContentZoom(next) {
+    contentZoom = Math.min(CONTENT_ZOOM_MAX, Math.max(CONTENT_ZOOM_MIN, Math.round(next * 100) / 100));
+    if (contentEl) contentEl.style.zoom = String(contentZoom);
+    if (zoomValEl) zoomValEl.textContent = `${Math.round(contentZoom * 100)}%`;
+    try { window.localStorage.setItem(CONTENT_ZOOM_STORAGE_KEY, String(contentZoom)); } catch {}
+  }
+
+  function createZoomControl() {
+    const wrap = document.createElement("div");
+    wrap.className = "zoom-ctl";
+    wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", "內容縮放");
+    wrap.innerHTML = `
+      <button type="button" data-zoom="out" aria-label="縮小">－</button>
+      <span class="zoom-val" id="contentZoomVal">${Math.round(contentZoom * 100)}%</span>
+      <button type="button" data-zoom="in" aria-label="放大">＋</button>
+      <button type="button" class="zoom-reset" data-zoom="reset" aria-label="重設縮放">重設</button>
+    `;
+    wrap.querySelector('[data-zoom="out"]').addEventListener("click", () => applyContentZoom(contentZoom - CONTENT_ZOOM_STEP));
+    wrap.querySelector('[data-zoom="in"]').addEventListener("click", () => applyContentZoom(contentZoom + CONTENT_ZOOM_STEP));
+    wrap.querySelector('[data-zoom="reset"]').addEventListener("click", () => applyContentZoom(1));
+    zoomValEl = wrap.querySelector("#contentZoomVal");
+    return wrap;
+  }
+
+  /* 把縮放控制掛到目前「頁中上」的標題列右側（每個分頁都會出現）。
+     財報系統自帶全螢幕鈕所在的動作容器之前，讓縮放控制顯示在全螢幕鈕左側。 */
+  function ensureZoomControl() {
+    if (!midtopEl) return;
+    const hd = midtopEl.querySelector(":scope > .card-hd");
+    if (!hd) return;
+    if (!zoomCtlEl) zoomCtlEl = createZoomControl();
+    const finBtn = hd.querySelector("[data-fin-fullscreen]");
+    const finAction = finBtn && finBtn.parentElement;
+    if (finAction && finAction !== hd && finAction.parentElement === hd) {
+      if (zoomCtlEl.parentElement !== hd || zoomCtlEl.nextElementSibling !== finAction) {
+        hd.insertBefore(zoomCtlEl, finAction);
+      }
+      return;
+    }
+    if (zoomCtlEl.parentElement !== hd) hd.appendChild(zoomCtlEl);
+  }
+
+  /* 「頁中上」右側的全螢幕切換鈕：所有分頁都會出現（頁首不加）。
+     分頁本身已內建全螢幕鈕（如財報系統）時不重複加入。 */
+  let fsCtlEl = null;
+  function fsExpandIcon() {
+    return '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<path d="M4 9V4h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M20 9V4h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M4 15v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M20 15v5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>';
+  }
+  function fsExitIcon() {
+    return '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<path d="M9 4v5H4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M15 4v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M9 20v-5H4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M15 20v-5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>';
+  }
+  function applyFullscreen(on) {
+    document.documentElement.classList.toggle("nw-fullscreen", !!on);
+    if (fsCtlEl) {
+      const label = on ? "結束全螢幕" : "全螢幕";
+      fsCtlEl.innerHTML = on ? fsExitIcon() : fsExpandIcon();
+      fsCtlEl.setAttribute("title", label);
+      fsCtlEl.setAttribute("aria-label", label);
+    }
+  }
+  function createFullscreenControl() {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "nw-fs-btn";
+    btn.setAttribute("data-nw-fullscreen", "1");
+    btn.setAttribute("title", "全螢幕");
+    btn.setAttribute("aria-label", "全螢幕");
+    btn.innerHTML = fsExpandIcon();
+    btn.addEventListener("click", () =>
+      applyFullscreen(!document.documentElement.classList.contains("nw-fullscreen"))
+    );
+    return btn;
+  }
+  function ensureFullscreenControl() {
+    if (!midtopEl) return;
+    const hd = midtopEl.querySelector(":scope > .card-hd");
+    if (!hd) return;
+    /* 分頁已有自帶全螢幕鈕（財報系統）或已加入過則不重複 */
+    if (hd.querySelector("[data-fin-fullscreen]")) return;
+    if (hd.querySelector("[data-nw-fullscreen]")) return;
+    if (!fsCtlEl) fsCtlEl = createFullscreenControl();
+    hd.appendChild(fsCtlEl);
+    applyFullscreen(document.documentElement.classList.contains("nw-fullscreen"));
+  }
+  if (!window.__nwAdminFsKey) {
+    window.__nwAdminFsKey = true;
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" && e.key !== "Esc") return;
+      if (document.documentElement.classList.contains("nw-fullscreen")) applyFullscreen(false);
+    });
+  }
+
+  contentZoom = readStoredContentZoom();
+  if (contentEl) contentEl.style.zoom = String(contentZoom);
+
   /* 將各分頁（項目）內容的標題列 .card-hd 搬移至「頁中上」區塊顯示 */
   function syncPageHeader() {
     if (!midtopEl || !contentEl) return;
@@ -301,6 +425,9 @@
       /* 首頁（卡片牆）沒有 .card-hd，改顯示即時資訊列 */
       if (contentEl.querySelector("#moduleGrid")) {
         renderDashboardMidtop();
+        /* 首頁不提供全螢幕功能：不掛全螢幕鈕，並於回到首頁時退出全螢幕 */
+        applyFullscreen(false);
+        ensureZoomControl();
         return;
       }
       stopDashboardClock();
@@ -313,6 +440,9 @@
       midtopEl.appendChild(hd);
     }
     host.classList.add("card-hd-moved");
+    /* 其他分頁：縮放控制在前、全螢幕鈕在後 */
+    ensureZoomControl();
+    ensureFullscreenControl();
   }
 
   if (contentEl) {
@@ -904,6 +1034,7 @@
     if (id === "parking-space") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 4.5h11A2 2 0 0 1 19.5 6.5v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 17V7.2h2.9a2.9 2.9 0 0 1 0 5.8H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     if (id === "lane-recognize") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 20.5V6.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6 8h11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6 12.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M3.5 20.5h17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="17.5" cy="8" r="1.3" stroke="currentColor" stroke-width="1.7"/></svg>`;
     if (id === "clean") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 12h4l3 4H7l3-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7.5 16 6 21.5M9.5 16 8.5 21.5M11.5 16 11 21.5M13.5 16l.5 5.5M15.5 16l1 5.5M17.5 16l2 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+    if (id === "patrol-report") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 5 6v5c0 4.2 2.8 7.6 7 9 4.2-1.4 7-4.8 7-9V6l-7-3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m9 12 2 2 4-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     if (id === "activity") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 21.2a9.2 9.2 0 1 0 0-18.4 9.2 9.2 0 0 0 0 18.4Z" stroke="currentColor" stroke-width="1.7"/><path d="M10 8.5v7l6-3.5-6-3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
     if (id === "settings") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px;"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.4 15a7.3 7.3 0 0 0 .1-1l2-1.3a.8.8 0 0 0 .1-1l-1.9-3.3a.8.8 0 0 0-.6-.4l-2.4-.4a7.8 7.8 0 0 0-.2-1.8l-.4-2.4a.8.8 0 0 0-.7-.6h-3.8a.8.8 0 0 0-.7.6l-.4 2.4c-.1.6-.2 1.2-.2 1.8l-2.4.4a.8.8 0 0 0-.6.4L2.4 11.7a.8.8 0 0 0 .1 1l2 1.3c0 .3 0 .7.1 1l-.4 2.4a.8.8 0 0 0 .7.9h3.8c.6 0 1.2.1 1.8.2l1.9 3.3a.8.8 0 0 0 .6.4.8.8 0 0 0 .7-.1l2-1.3c.3 0 .7 0 1-.1l.4 2.4a.8.8 0 0 0 .7.6h3.8a.8.8 0 0 0 .7-.6l.4-2.4Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     if (id === "qr-scan") return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px;"><path d="M7 4H5a1 1 0 0 0-1 1v2M17 4h2a1 1 0 0 1 1 1v2M7 20H5a1 1 0 0 1-1-1v-2M17 20h2a1 1 0 0 0 1-1v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 9h10M7 12h10M7 15h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
@@ -947,6 +1078,7 @@
           m.id === "visitor" ? "訪客" :
           m.id === "parcel" ? "包裹" :
           m.id === "clean" ? "清潔" :
+          m.id === "patrol-report" ? "巡邏" :
           m.id === "activity" ? "活動" :
           String(m.name || "").trim().slice(0, 2) || String(m.id);
         return { id: String(m.id), label, url, icon: iconSvg(m.id) };
@@ -1304,6 +1436,41 @@
       document.addEventListener("click", onPermissionContentClickCapture, true);
     } catch {}
     schedulePermissionGate();
+  }
+
+  /* 子分頁列捲動箭頭：內容超出寬度時，於左右兩側顯示箭頭左右捲動 */
+  function setupSubnavScroll() {
+    if (!subnavEl) return;
+    const prevBtn = document.getElementById("subnavPrev");
+    const nextBtn = document.getElementById("subnavNext");
+    if (!prevBtn || !nextBtn) return;
+
+    const step = () => Math.max(120, Math.round(subnavEl.clientWidth * 0.6));
+
+    const updateArrows = () => {
+      const maxScroll = subnavEl.scrollWidth - subnavEl.clientWidth;
+      const scrollable = maxScroll > 2;
+      prevBtn.hidden = !scrollable || subnavEl.scrollLeft <= 1;
+      nextBtn.hidden = !scrollable || subnavEl.scrollLeft >= maxScroll - 1;
+    };
+
+    const scrollByStep = (dir) => {
+      subnavEl.scrollBy({ left: dir * step(), behavior: "smooth" });
+    };
+
+    prevBtn.addEventListener("click", () => scrollByStep(-1));
+    nextBtn.addEventListener("click", () => scrollByStep(1));
+    subnavEl.addEventListener("scroll", updateArrows, { passive: true });
+
+    try {
+      const obs = new MutationObserver(() => requestAnimationFrame(updateArrows));
+      obs.observe(subnavEl, { childList: true });
+    } catch {}
+    if (typeof ResizeObserver === "function") {
+      try { new ResizeObserver(() => updateArrows()).observe(subnavEl); } catch {}
+    }
+    window.addEventListener("resize", updateArrows);
+    requestAnimationFrame(updateArrows);
   }
 
   function getResidentsSubnavCommunityTabs() {
@@ -31774,6 +31941,9 @@
     if (moduleId !== "clean" && typeof window.__nwCleanCleanup === "function") {
       try { window.__nwCleanCleanup(); } catch {}
     }
+    if (moduleId !== "patrol-report" && typeof window.__nwPatrolCleanup === "function") {
+      try { window.__nwPatrolCleanup(); } catch {}
+    }
     if (moduleId !== "duty" && typeof window.__nwDutyCleanup === "function") {
       try { window.__nwDutyCleanup(); } catch {}
     }
@@ -31887,6 +32057,18 @@
         window.NwAdminClean.UI.renderCleanPage(contentEl, { communityId: cid, communityName: cname });
       } else {
         contentEl.innerHTML = `<div style="padding:24px;color:#d00;">清潔通報模組尚未載入，請稍後再試。</div>`;
+      }
+      updateFooterActiveNav();
+      return;
+    }
+    if (moduleId === "patrol-report") {
+      if (subnavEl) subnavEl.innerHTML = "";
+      const cid = String(resolveActiveCommunityId() || "").trim() || "default";
+      const cname = (state.communities.find((c) => c.id === cid) || {}).name || "";
+      if (window.NwAdminPatrol && window.NwAdminPatrol.UI) {
+        window.NwAdminPatrol.UI.renderPatrolPage(contentEl, { communityId: cid, communityName: cname });
+      } else {
+        contentEl.innerHTML = `<div style="padding:24px;color:#d00;">巡邏通報模組尚未載入，請稍後再試。</div>`;
       }
       updateFooterActiveNav();
       return;
@@ -33006,6 +33188,7 @@
     bindSignOut();
     bindTitleClick();
     setupPermissionObserver();
+    setupSubnavScroll();
   });
 
   auth.onAuthStateChanged(async (user) => {
@@ -33041,6 +33224,7 @@
       const inferred =
         (r === "admin" || r === "系統管理員" || r === "系統管理者" || r === "系統") ? "admin" :
         (r === "community" || r === "社區") ? "community" :
+        (r === "幹部" || r === "company") ? "community" :
         (r ? "resident" : "");
       if (inferred) role = inferred;
       if (role) sessionStorage.setItem("csp_role", role);

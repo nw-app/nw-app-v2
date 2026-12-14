@@ -1152,10 +1152,6 @@
 
         /* ================= render / bind ================= */
         function header() {
-          const working = state.staff.filter((s) => {
-            const c = checkinMapFor(todayKey()).get(String(s.id));
-            return c && c.inAt && !c.outAt;
-          }).length;
           return `
             <div class="card-hd">
               <div class="left">
@@ -1164,9 +1160,6 @@
                   <h2>勤務管理</h2>
                   <p>掌握值班狀況、排班班表、打卡紀錄與勤務設定。</p>
                 </div>
-              </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
-                <div class="tag blue" style="background:rgba(37,99,235,.10);color:#1d4ed8;border-color:rgba(37,99,235,.24);">上班中 ${working}</div>
               </div>
             </div>
           `;

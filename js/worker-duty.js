@@ -16,13 +16,14 @@
     });
   } catch {}
 
-  const WORK_CATEGORIES = ["總幹事", "秘書", "清潔", "機電", "保全"];
+  const WORK_CATEGORIES = ["總幹事", "秘書", "清潔", "機電", "保全", "督導", "課長", "襄理", "處長", "特助", "協理", "行政"];
 
   const ROLE_META = {
     manager: { category: "總幹事", title: "總幹事" },
     secretary: { category: "秘書", title: "秘書" },
     electrical: { category: "機電", title: "機電" },
     preservation: { category: "保全", title: "保全" },
+    company: { category: "幹部", title: "幹部" },
   };
 
   const DEFAULT_DUTY = {
@@ -1825,12 +1826,740 @@
   }
 
   /* ==================================================================== */
+  /* 勤務（與社區前台勤務模組共用資料，呈現同步）                            */
+  /* ==================================================================== */
+  const DUTY_CATEGORY_ORDER = ["總幹事", "秘書", "清潔", "機電", "保全"];
+
+  function startOfWeekKey(key) {
+    const p = String(key || "").split("-").map((x) => Number(x));
+    const d = (p.length === 3 && p.every((n) => Number.isFinite(n))) ? new Date(p[0], p[1] - 1, p[2]) : new Date();
+    d.setDate(d.getDate() - d.getDay());
+    return dateKeyOf(d);
+  }
+  function weekDaysKeys(weekStartKey) {
+    const base = startOfWeekKey(weekStartKey);
+    return Array.from({ length: 7 }, (_, i) => shiftDateKey(base, i));
+  }
+  function weekLabelOf(weekStartKey) {
+    const ws = startOfWeekKey(weekStartKey);
+    const end = shiftDateKey(ws, 6);
+    const a = String(ws).slice(5).replace(/-/g, "/");
+    const b = String(end).slice(5).replace(/-/g, "/");
+    return `${a}（${weekdayZh(ws)}）～ ${b}（${weekdayZh(end)}）`;
+  }
+  function clearSubs(arr) { (arr || []).forEach((u) => { try { u(); } catch {} }); if (arr) arr.length = 0; }
+
+  function isDutyStaffUser(v) {
+    const cat = String((v && v.category) || "").trim();
+    const role = String((v && v.role) || "").trim();
+    if (role === "住戶" || role === "resident" || role === "停用") return false;
+    return DUTY_CATEGORY_ORDER.includes(cat);
+  }
+  function pickDutyStaff(d) {
+    const v = d.data() || {};
+    const name = String(v.displayName || v.name || v.fullName || v.username || v.email || "").trim() || "未命名";
+    return {
+      id: d.id,
+      name,
+      category: String(v.category || "").trim(),
+      title: String(v.title || v.subCategory || "").trim(),
+      email: String(v.email || v.username || "").trim(),
+      phone: String(v.phone || v.phoneNormalized || "").trim(),
+      avatarUrl: String(v.avatarDataUrl || v.avatar || "").trim(),
+      avatarText: name.slice(0, 1).toUpperCase(),
+    };
+  }
+  function finishDutyStaff(list, st, rerender) {
+    list.sort((a, b) => (DUTY_CATEGORY_ORDER.indexOf(a.category) - DUTY_CATEGORY_ORDER.indexOf(b.category))
+      || String(a.name).localeCompare(String(b.name), "zh-Hant-TW"));
+    st.dutyStaff = list;
+    st.dutyStaffLoaded = true;
+    if (typeof rerender === "function") rerender();
+  }
+  function loadDutyStaff(cid, st, rerender) {
+    if (!cid) { finishDutyStaff([], st, rerender); return; }
+    db.collection("users").where("communityIds", "array-contains", String(cid)).get()
+      .then((snap) => {
+        const list = [];
+        snap.forEach((d) => { if (isDutyStaffUser(d.data() || {})) list.push(pickDutyStaff(d)); });
+        if (list.length) { finishDutyStaff(list, st, rerender); return; }
+        db.collection("users").where("role", "==", "工作").get()
+          .then((s2) => {
+            const alt = [];
+            s2.forEach((d) => { if (isDutyStaffUser(d.data() || {})) alt.push(pickDutyStaff(d)); });
+            finishDutyStaff(alt, st, rerender);
+          })
+          .catch(() => finishDutyStaff([], st, rerender));
+      })
+      .catch((e) => { console.warn("load duty staff failed", e); finishDutyStaff([], st, rerender); });
+  }
+
+  function dutyGroups(staff) {
+    return DUTY_CATEGORY_ORDER
+      .map((cat) => ({ cat, list: (staff || []).filter((s) => s.category === cat) }))
+      .filter((g) => g.list.length);
+  }
+  function dutyAvatarHtml(s, cls) {
+    if (s.avatarUrl) return `<div class="${cls}"><img src="${esc(s.avatarUrl)}" alt="${esc(s.name)}" /></div>`;
+    return `<div class="${cls}"><span>${esc(s.avatarText || String(s.name || "人").slice(0, 1))}</span></div>`;
+  }
+
+  /* ---- 班表 ---- */
+  function setupDutySchedule(ctx, st, rerender) {
+    const cid = ctx.communityId;
+    st.dutyWeekStart = startOfWeekKey(st.dutyWeekStart || todayKey());
+    const months = Array.from(new Set(weekDaysKeys(st.dutyWeekStart).map((k) => k.slice(0, 7))));
+    st.dutySchedMap = {};
+    clearSubs(st.dutySchedSubs);
+    if (!cid) return;
+    months.forEach((mk) => {
+      const u = schedulesCol(cid).where("month", "==", mk).onSnapshot((snap) => {
+        Object.keys(st.dutySchedMap).forEach((k) => { if (k.slice(0, 7) === mk) delete st.dutySchedMap[k]; });
+        snap.forEach((d) => { const x = d.data() || {}; st.dutySchedMap[String(x.dateKey || d.id)] = x.shifts || {}; });
+        if (typeof rerender === "function") rerender();
+      }, (err) => { console.warn("duty schedule listen failed", err); });
+      st.dutySchedSubs.push(u);
+    });
+  }
+  function resubDutySchedule(ctx, st) {
+    setupDutySchedule(ctx, st, st.dutyRerender);
+    if (typeof st.dutyRerender === "function") st.dutyRerender();
+  }
+  /* 設定單日班別（與社區前台共用 duty_schedules） */
+  async function setDutyShift(ctx, dateKey, uid, value) {
+    const cid = ctx && ctx.communityId;
+    if (!cid || !dateKey || !uid) return;
+    const month = String(dateKey).slice(0, 7);
+    const shifts = {};
+    if (value) shifts[uid] = value;
+    else {
+      const del = firebase.firestore.FieldValue.delete ? firebase.firestore.FieldValue.delete() : undefined;
+      if (del === undefined) { toast("此環境不支援刪除欄位", true); return; }
+      shifts[uid] = del;
+    }
+    try {
+      await schedulesCol(cid).doc(String(dateKey)).set({
+        dateKey,
+        month,
+        shifts,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedBy: String((ctx && ctx.userName) || ""),
+      }, { merge: true });
+      toast(value ? `已設定：${value}` : "已清除班別");
+    } catch (e) {
+      console.warn("set duty shift failed", e);
+      toast("儲存班別失敗", true);
+    }
+  }
+  function ensureDutyShiftPicker() {
+    let modal = document.getElementById("wdDutyShiftModal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.className = "modal";
+    modal.id = "wdDutyShiftModal";
+    modal.hidden = true;
+    modal.innerHTML = `
+      <div class="modal-backdrop" data-wd-shift-close="1"></div>
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="wdDutyShiftTitle">
+        <div class="modal-hd">
+          <h3 class="modal-title" id="wdDutyShiftTitle">設定班別</h3>
+          <button class="modal-close" type="button" data-wd-shift-close="1" aria-label="關閉">×</button>
+        </div>
+        <div class="modal-body" id="wdDutyShiftBody"></div>
+        <div class="modal-ft"><button class="btn" type="button" data-wd-shift-close="1">取消</button></div>
+      </div>`;
+    document.body.appendChild(modal);
+    return modal;
+  }
+  function openDutyShiftPicker(ctx, st, dk, uid) {
+    const dateKey = String(dk || "").trim();
+    const staffId = String(uid || "").trim();
+    if (!dateKey || !staffId) return;
+    const settings = st.dutySettings || mergedDuty(null);
+    const person = (st.dutyStaff || []).find((x) => String(x.id) === staffId);
+    const cur = String(((st.dutySchedMap || {})[dateKey] || {})[staffId] || "").trim();
+    const roleNames = (((settings.roleShifts || {})[person && person.category]) || []).map((x) => x && x.name).filter(Boolean);
+    const workList = roleNames.length ? roleNames.slice() : (settings.shifts || []).slice();
+    const leaveList = (settings.leaveTypes || []).slice();
+    const holidayList = (settings.holidayTypes || []).slice();
+    if (cur && workList.indexOf(cur) < 0 && leaveList.indexOf(cur) < 0 && holidayList.indexOf(cur) < 0) workList.unshift(cur);
+
+    const modal = ensureDutyShiftPicker();
+    const body = modal.querySelector("#wdDutyShiftBody");
+    const title = modal.querySelector("#wdDutyShiftTitle");
+    const close = () => { modal.hidden = true; document.body.style.overflow = ""; };
+    if (title) title.textContent = `設定班別｜${(person && person.name) || "人員"}`;
+    const optBtn = (o, key) => {
+      const sel = o === cur;
+      return `<button type="button" class="wc-btn-sm${key === "leave" ? " danger" : ""}" data-wd-shift-opt="${esc(o)}" style="margin-top:0;${sel ? "background:linear-gradient(135deg,var(--wc-red),var(--wc-red-dark));border-color:transparent;color:#fff;" : ""}">${esc(o)}</button>`;
+    };
+    const groupHtml = (label, list, key) => list.length
+      ? `<div><div style="font-size:12px;font-weight:900;color:var(--wc-muted);margin-bottom:6px;">${esc(label)}</div><div style="display:flex;flex-wrap:wrap;gap:8px;">${list.map((o) => optBtn(o, key)).join("")}</div></div>`
+      : "";
+    body.innerHTML = `
+      <div style="font-size:13px;font-weight:800;color:var(--wc-muted);margin-bottom:10px;">${esc(dateKey.slice(5).replace("-", "/"))}（週${esc(weekdayZh(dateKey))}）</div>
+      <div style="display:grid;gap:14px;">
+        ${groupHtml("班別", workList, "work")}
+        ${groupHtml("假日", holidayList, "holiday")}
+        ${groupHtml("請假", leaveList, "leave")}
+        <div><button type="button" class="wc-btn-sm" data-wd-shift-opt="" style="margin-top:0;width:100%;text-align:center;">清除（未排）</button></div>
+      </div>`;
+    modal.querySelectorAll("[data-wd-shift-close]").forEach((b) => { b.onclick = close; });
+    body.querySelectorAll("[data-wd-shift-opt]").forEach((b) => {
+      b.onclick = () => {
+        const val = b.getAttribute("data-wd-shift-opt") || "";
+        close();
+        setDutyShift(ctx, dateKey, staffId, val);
+      };
+    });
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+  }
+  function renderDutySchedulePane(pane, ctx, st) {
+    if (!st.dutyStaffLoaded) { pane.innerHTML = `<section class="wc-card"><div class="wc-empty">載入中…</div></section>`; return; }
+    const staff = st.dutyStaff || [];
+    const settings = st.dutySettings || mergedDuty(null);
+    const leaveSet = new Set((settings.leaveTypes || []).map((x) => String(x)));
+    const holSet = new Set((settings.holidayTypes || []).map((x) => String(x)));
+    const days = weekDaysKeys(st.dutyWeekStart || todayKey());
+    const map = st.dutySchedMap || {};
+    const today = todayKey();
+    const head = days.map((dk) => {
+      const isToday = dk === today;
+      return `<th${isToday ? ' class="today"' : ""}><span class="nm">${esc(dk.slice(5).replace("-", "/"))}</span><span class="sub">週${esc(weekdayZh(dk))}</span></th>`;
+    }).join("");
+    const rows = staff.map((s) => {
+      const cells = days.map((dk) => {
+        const name = String((map[dk] || {})[s.id] || "").trim();
+        let cls = "cell";
+        if (name) cls += leaveSet.has(name) ? " leave" : (holSet.has(name) ? " holiday" : " on");
+        return `<td><button type="button" class="${cls}" data-wd-shiftcell="${esc(dk)}" data-wd-shiftuid="${esc(String(s.id))}" style="cursor:pointer;font-family:inherit;">${esc(name || "—")}</button></td>`;
+      }).join("");
+      return `<tr><th><span class="nm">${esc(s.name)}</span><span class="sub">${esc(s.category)}</span></th>${cells}</tr>`;
+    }).join("");
+    pane.innerHTML = `
+      <section class="wc-card">
+        <div class="hd"><div><h2>班表</h2><p>與社區前台勤務班表同步</p></div></div>
+        <div class="wc-datebar" style="margin-bottom:12px;">
+          <button class="wc-date-arrow" type="button" id="wdDutyPrevWeek" aria-label="上一週">‹</button>
+          <div class="wc-weeklabel">${esc(weekLabelOf(st.dutyWeekStart))}</div>
+          <button class="wc-date-arrow" type="button" id="wdDutyNextWeek" aria-label="下一週">›</button>
+        </div>
+        ${staff.length === 0
+          ? `<div class="wc-empty">尚無勤務人員。</div>`
+          : `<div class="wc-dutytblwrap"><table class="wc-dutytbl"><thead><tr><th class="corner">人員</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`}
+        <div class="wc-note">顯示 ${esc(weekLabelOf(st.dutyWeekStart))}；共 ${staff.length} 人 × 7 天。點擊格位可設定班別。</div>
+      </section>`;
+    const prev = pane.querySelector("#wdDutyPrevWeek");
+    if (prev) prev.onclick = () => { st.dutyWeekStart = shiftDateKey(st.dutyWeekStart || todayKey(), -7); resubDutySchedule(ctx, st); };
+    const next = pane.querySelector("#wdDutyNextWeek");
+    if (next) next.onclick = () => { st.dutyWeekStart = shiftDateKey(st.dutyWeekStart || todayKey(), 7); resubDutySchedule(ctx, st); };
+    pane.querySelectorAll("[data-wd-shiftcell]").forEach((b) => {
+      b.onclick = () => openDutyShiftPicker(ctx, st, b.getAttribute("data-wd-shiftcell"), b.getAttribute("data-wd-shiftuid"));
+    });
+  }
+
+  /* ---- 打卡 ---- */
+  function setupDutyPunch(ctx, st, rerender) {
+    const cid = ctx.communityId;
+    st.dutyPunchDate = st.dutyPunchDate || todayKey();
+    clearSubs(st.dutyPunchSubs);
+    st.dutyCheckins = {};
+    st.dutyCleanCheckins = {};
+    st.dutyRequests = [];
+    if (!cid) return;
+    const dk = st.dutyPunchDate;
+    const emit = () => { if (typeof rerender === "function") rerender(); };
+    st.dutyPunchSubs.push(checkinsCol(cid).where("workDate", "==", dk).onSnapshot((snap) => {
+      const map = {};
+      snap.forEach((d) => { const x = d.data() || {}; map[String(x.uid || "")] = x; });
+      st.dutyCheckins = map;
+      emit();
+    }, (err) => { console.warn("duty punch listen failed", err); }));
+    st.dutyPunchSubs.push(commRef(cid).collection("clean_checkins").where("workDate", "==", dk).onSnapshot((snap) => {
+      const map = {};
+      snap.forEach((d) => { const x = d.data() || {}; map[String(x.uid || "")] = x; });
+      st.dutyCleanCheckins = map;
+      emit();
+    }, (err) => { console.warn("duty clean checkins listen failed", err); }));
+    st.dutyPunchSubs.push(requestsCol(cid).where("dateKey", "==", dk).onSnapshot((snap) => {
+      const list = [];
+      snap.forEach((d) => list.push(d.data() || {}));
+      st.dutyRequests = list;
+      emit();
+    }, (err) => { console.warn("duty requests listen failed", err); }));
+  }
+  function dutyCheckinScore(c) { return c ? (c.inAt ? 1 : 0) + (c.outAt ? 1 : 0) : -1; }
+  function resubDutyPunch(ctx, st) {
+    setupDutyPunch(ctx, st, st.dutyRerender);
+    if (typeof st.dutyRerender === "function") st.dutyRerender();
+  }
+  function dutyPunchTag(c, isLeave, dk, today) {
+    if (isLeave) return { label: "請假", cls: "leave" };
+    if (c && c.inAt && c.outAt) {
+      const s = String(c.status || "");
+      if (s === "noHandover") return { label: "未交接", cls: "miss" };
+      if (s === "noIn") return { label: "未打上班", cls: "miss" };
+      if (s === "lateEarly") return { label: "遲到+早退", cls: "miss" };
+      if (s === "late") return { label: `遲到 ${Number(c.lateMin) || 0} 分`, cls: "miss" };
+      if (s === "early") return { label: `早退 ${Number(c.earlyMin) || 0} 分`, cls: "miss" };
+      return { label: "已下班", cls: "done" };
+    }
+    if (c && c.inAt) return { label: Number(c.lateMin) > 0 ? `上班中（遲到 ${Number(c.lateMin)} 分）` : "上班中", cls: "on" };
+    return { label: "未打卡", cls: String(dk) < String(today) ? "miss" : "muted" };
+  }
+  function renderDutyPunchPane(pane, ctx, st) {
+    if (!st.dutyStaffLoaded) { pane.innerHTML = `<section class="wc-card"><div class="wc-empty">載入中…</div></section>`; return; }
+    const staff = st.dutyStaff || [];
+    const today = todayKey();
+    const dk = st.dutyPunchDate || today;
+    const cmap = {};
+    Object.keys(st.dutyCleanCheckins || {}).forEach((uid) => { cmap[uid] = st.dutyCleanCheckins[uid]; });
+    Object.keys(st.dutyCheckins || {}).forEach((uid) => {
+      const cur = cmap[uid];
+      if (!cur || dutyCheckinScore(st.dutyCheckins[uid]) > dutyCheckinScore(cur)) cmap[uid] = st.dutyCheckins[uid];
+    });
+    const reqs = st.dutyRequests || [];
+    const leaveUids = new Set(reqs.filter((r) => String(r.type || "") === "leave").map((r) => String(r.uid || "")));
+    const groupHtml = dutyGroups(staff).map((g) => `
+      <div class="wc-grouphd">${esc(g.cat)}<span class="n">${g.list.length} 人</span></div>
+      <div class="wc-list">${g.list.map((s) => {
+        const c = cmap[String(s.id)];
+        const tag = dutyPunchTag(c, leaveUids.has(String(s.id)), dk, today);
+        const inT = c && c.inAt ? fmtTime(c.inAt) : "—";
+        const outT = c && c.outAt ? fmtTime(c.outAt) : "—";
+        return `<div class="wc-item">
+          <div class="row1">
+            <div class="wc-acct">
+              ${dutyAvatarHtml(s, "av")}
+              <div class="info"><div class="nm">${esc(s.name)}</div><div class="sub">${esc(s.category)}${s.title ? "・" + esc(s.title) : ""}</div></div>
+            </div>
+            <span class="wc-tag ${tag.cls}">${esc(tag.label)}</span>
+          </div>
+          <div class="time">上班 ${esc(inT)}　·　下班 ${esc(outT)}</div>
+        </div>`;
+      }).join("")}</div>`).join("");
+    pane.innerHTML = `
+      <section class="wc-card">
+        <div class="hd"><div><h2>打卡狀況</h2><p>與社區前台勤務打卡同步</p></div></div>
+        <div class="wc-datebar" style="margin-bottom:12px;">
+          <button class="wc-date-arrow" type="button" id="wdDutyPrevDay" aria-label="前一日">‹</button>
+          <div class="wc-weeklabel">${esc(fmtDateKey(dk))}</div>
+          <button class="wc-date-arrow" type="button" id="wdDutyNextDay" aria-label="後一日"${dk >= today ? " hidden" : ""}>›</button>
+        </div>
+        ${staff.length === 0 ? `<div class="wc-empty">尚無勤務人員。</div>` : `<div style="display:grid;gap:10px;">${groupHtml}</div>`}
+      </section>`;
+    const prev = pane.querySelector("#wdDutyPrevDay");
+    if (prev) prev.onclick = () => { st.dutyPunchDate = shiftDateKey(dk, -1); resubDutyPunch(ctx, st); };
+    const next = pane.querySelector("#wdDutyNextDay");
+    if (next) next.onclick = () => { const k = shiftDateKey(dk, 1); st.dutyPunchDate = k > today ? today : k; resubDutyPunch(ctx, st); };
+  }
+
+  /* ---- 帳號 ---- */
+  /* 幹部頁可新增社區勤務帳號（與前台共用同一份 users 資料） */
+  async function sha256Hex(text) {
+    const v = String(text || "");
+    const c = window.crypto && window.crypto.subtle ? window.crypto : null;
+    if (!c) return "";
+    const data = new TextEncoder().encode(v);
+    const buf = await c.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function normalizePhoneDigits(v) { return String(v || "").replace(/[^\d]/g, ""); }
+  function getSecondaryAuth() {
+    const fb = window.firebase;
+    if (!fb || !fbConfig) return null;
+    try { return fb.app("nwapp-secondary").auth(); }
+    catch { try { return fb.initializeApp(fbConfig, "nwapp-secondary").auth(); } catch { return null; } }
+  }
+  async function createDutyAuthUser(email, password) {
+    const a = getSecondaryAuth();
+    if (!a) throw new Error("no-secondary-auth");
+    const cred = await a.createUserWithEmailAndPassword(String(email || ""), String(password || ""));
+    const uid = cred && cred.user ? String(cred.user.uid) : "";
+    if (!uid) throw new Error("no-uid");
+    return uid;
+  }
+  async function upsertDutyUserLookup({ phoneNormalized, email, phone, uid, community, role }) {
+    const key = normalizePhoneDigits(phoneNormalized);
+    if (!key) return;
+    await db.collection("user_lookup").doc(key).set({
+      uid: String(uid || ""), email: String(email || ""), phone: String(phone || ""),
+      phoneNormalized: key, community: String(community || ""), communityCode: "",
+      role: String(role || ""), updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+  }
+  function dutyAccountErrMsg(err) {
+    const code = String((err && err.code) || "");
+    if (code.includes("email-already-in-use")) return "此帳號（Email）已被使用。";
+    if (code.includes("invalid-email")) return "Email 格式不正確。";
+    if (code.includes("weak-password")) return "密碼強度不足（至少 6 碼）。";
+    if (code.includes("permission-denied")) return "權限不足，無法建立帳號。";
+    const msg = String((err && err.message) || "");
+    if (msg === "no-secondary-auth") return "無法建立帳號（認證服務未就緒）。";
+    return msg || "建立失敗，請稍後再試。";
+  }
+  function ensureDutyAccountModal() {
+    let modal = document.getElementById("wdDutyAccountModal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.className = "modal";
+    modal.id = "wdDutyAccountModal";
+    modal.hidden = true;
+    const cats = DUTY_CATEGORY_ORDER.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    modal.innerHTML = `
+      <div class="modal-backdrop" data-wd-acct-close="1"></div>
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="wdDutyAccountTitle">
+        <div class="modal-hd">
+          <h3 class="modal-title" id="wdDutyAccountTitle">新增勤務帳號</h3>
+          <button class="modal-close" type="button" data-wd-acct-close="1" aria-label="關閉">×</button>
+        </div>
+        <form id="wdDutyAccountForm">
+          <div class="modal-body">
+            <div class="wc-field"><label>社區名稱</label><div id="wdAcctCommunity" style="padding:11px 12px;border-radius:12px;border:1px solid var(--wc-line);font-size:16px;font-weight:700;background:#f3f4f6;color:var(--wc-ink);">—</div></div>
+            <div class="wc-field"><label for="wdAcctName">姓名</label><input id="wdAcctName" type="text" autocomplete="off" required /></div>
+            <div class="wc-field"><label for="wdAcctCategory">職別</label><select id="wdAcctCategory" required>${cats}</select></div>
+            <div class="wc-field"><label for="wdAcctEmail">帳號（Email）</label><input id="wdAcctEmail" type="email" autocomplete="off" inputmode="email" required /></div>
+            <div class="wc-field"><label for="wdAcctPhone">手機號碼</label><input id="wdAcctPhone" type="tel" autocomplete="off" inputmode="tel" /></div>
+            <div class="wc-field"><label for="wdAcctPassword">密碼</label><input id="wdAcctPassword" type="password" autocomplete="new-password" required /></div>
+            <div id="wdDutyAccountStatus" hidden style="font-size:13px;font-weight:800;line-height:1.5;"></div>
+          </div>
+          <div class="modal-ft">
+            <button class="btn" type="button" data-wd-acct-close="1">取消</button>
+            <button class="btn btn-primary" type="submit" id="wdDutyAccountSubmit">建立帳號</button>
+          </div>
+        </form>
+      </div>`;
+    document.body.appendChild(modal);
+    return modal;
+  }
+  function openDutyAccountModal(ctx, onCreated) {
+    const modal = ensureDutyAccountModal();
+    const form = modal.querySelector("#wdDutyAccountForm");
+    const statusEl = modal.querySelector("#wdDutyAccountStatus");
+    const submit = modal.querySelector("#wdDutyAccountSubmit");
+    const setStatus = (msg, isErr) => {
+      if (!statusEl) return;
+      statusEl.textContent = msg || "";
+      statusEl.hidden = !msg;
+      statusEl.style.color = isErr ? "#b91c1c" : "#15803d";
+    };
+    form.reset();
+    setStatus("");
+    const commEl = modal.querySelector("#wdAcctCommunity");
+    if (commEl) {
+      const cname = String((ctx && (ctx.communityName || ctx.communityId)) || "").trim();
+      commEl.textContent = cname || "—";
+    }
+    const close = () => { modal.hidden = true; document.body.style.overflow = ""; };
+    modal.querySelectorAll("[data-wd-acct-close]").forEach((b) => { b.onclick = close; });
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    const nameEl = modal.querySelector("#wdAcctName");
+    if (nameEl) setTimeout(() => { try { nameEl.focus(); } catch {} }, 60);
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const name = String(modal.querySelector("#wdAcctName").value || "").trim();
+      const category = String(modal.querySelector("#wdAcctCategory").value || "").trim();
+      const email = String(modal.querySelector("#wdAcctEmail").value || "").trim();
+      const phone = String(modal.querySelector("#wdAcctPhone").value || "").trim();
+      const password = String(modal.querySelector("#wdAcctPassword").value || "");
+      if (!name) { setStatus("請填寫姓名。", true); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setStatus("Email 格式不正確。", true); return; }
+      if (password.length < 6) { setStatus("密碼至少 6 碼。", true); return; }
+      const cid = ctx && ctx.communityId;
+      if (!cid) { setStatus("缺少社區資訊。", true); return; }
+      setStatus("");
+      submit.disabled = true;
+      submit.textContent = "建立中…";
+      try {
+        const uid = await createDutyAuthUser(email, password);
+        const phoneNormalized = normalizePhoneDigits(phone);
+        const passwordHash = await sha256Hex(password);
+        const payload = {
+          role: "工作",
+          category,
+          displayName: name,
+          username: email,
+          email,
+          community: cid,
+          communityIds: [cid],
+          enabled: true,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        };
+        if (phone) payload.phone = phone;
+        if (phoneNormalized) payload.phoneNormalized = phoneNormalized;
+        if (passwordHash) {
+          payload.passwordHash = passwordHash;
+          payload.passwordHashAlg = "SHA-256";
+          payload.passwordUpdatedAt = firebase.firestore.FieldValue.serverTimestamp();
+        }
+        await db.collection("users").doc(uid).set(payload, { merge: true });
+        await upsertDutyUserLookup({ phoneNormalized, email, phone, uid, community: cid, role: "工作" }).catch(() => {});
+        submit.disabled = false;
+        submit.textContent = "建立帳號";
+        close();
+        toast(`已新增勤務帳號：${name}`);
+        if (typeof onCreated === "function") onCreated();
+      } catch (err) {
+        console.warn("create duty account failed", err);
+        submit.disabled = false;
+        submit.textContent = "建立帳號";
+        setStatus(dutyAccountErrMsg(err), true);
+      }
+    };
+  }
+  function renderDutyAccountsPane(pane, ctx, st) {
+    if (!st.dutyStaffLoaded) { pane.innerHTML = `<section class="wc-card"><div class="wc-empty">載入中…</div></section>`; return; }
+    const staff = st.dutyStaff || [];
+    const canAdd = String((ctx && ctx.role) || "").trim() === "company";
+    const body = dutyGroups(staff).map((g) => `
+      <div class="wc-grouphd">${esc(g.cat)}<span class="n">${g.list.length} 人</span></div>
+      <div class="wc-list">${g.list.map((s) => `
+        <div class="wc-item">
+          <div class="wc-acct">
+            ${dutyAvatarHtml(s, "av")}
+            <div class="info">
+              <div class="nm">${esc(s.name)}</div>
+              <div class="sub">${esc(s.category)}${s.title ? "・" + esc(s.title) : ""}</div>
+            </div>
+            ${(s.email || s.phone) ? `<div style="margin-left:auto;text-align:right;flex:0 1 auto;min-width:0;">
+              ${s.email ? `<div class="sub" style="word-break:break-all;">${esc(s.email)}</div>` : ""}
+              ${s.phone ? `<div class="sub">${esc(s.phone)}</div>` : ""}
+            </div>` : ""}
+          </div>
+        </div>`).join("")}</div>`).join("");
+    pane.innerHTML = `
+      <section class="wc-card">
+        <div class="hd">
+          <div><h2>勤務帳號</h2><p>社區勤務人員清單，共 ${staff.length} 人</p></div>
+          ${canAdd ? `<button class="wc-btn-sm" type="button" id="wdDutyAcctAdd">＋ 新增帳號</button>` : ""}
+        </div>
+        ${staff.length === 0
+          ? `<div class="wc-empty">尚無勤務人員。${canAdd ? "<br />點擊右上角「＋ 新增帳號」建立。" : ""}</div>`
+          : `<div style="display:grid;gap:10px;">${body}</div>`}
+      </section>`;
+    const addBtn = pane.querySelector("#wdDutyAcctAdd");
+    if (addBtn) addBtn.onclick = () => openDutyAccountModal(ctx, () => loadDutyStaff(ctx.communityId, st, st.dutyRerender));
+  }
+
+  /* ---- 設定（與社區前台勤務設定相同） ---- */
+  const DEFAULT_ROLE_SHIFTS = {
+    "總幹事": [{ name: "早班", start: "08:00", end: "17:00" }, { name: "晚班", start: "13:00", end: "22:00" }],
+    "秘書": [{ name: "早班", start: "08:00", end: "17:00" }, { name: "晚班", start: "13:00", end: "22:00" }],
+    "清潔": [{ name: "早班", start: "07:00", end: "16:00" }, { name: "晚班", start: "12:00", end: "21:00" }],
+    "機電": [{ name: "早班", start: "08:00", end: "17:00" }, { name: "晚班", start: "13:00", end: "22:00" }],
+    "保全": [{ name: "日班", start: "07:00", end: "19:00" }, { name: "夜班", start: "19:00", end: "07:00" }],
+  };
+  function dutyRoleShiftRows(item) {
+    const it = item || {};
+    return `
+      <div data-wd-rsrow style="display:grid;gap:6px;border:1px solid var(--wc-line);border-radius:12px;padding:8px;">
+        <input type="text" data-wd-rsname value="${esc(it.name || "")}" placeholder="班別名稱（如：早班）" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <input type="time" data-wd-rsstart value="${esc(it.start || "")}" aria-label="上班時間" />
+          <input type="time" data-wd-rsend value="${esc(it.end || "")}" aria-label="下班時間" />
+        </div>
+        <button class="wc-btn-sm danger" type="button" data-wd-rsdel style="margin-top:0;justify-self:start;">刪除</button>
+      </div>`;
+  }
+  function renderDutySettingsPane(pane, ctx, st) {
+    const s = st.dutySettings || mergedDuty(null);
+    const rs = s.roleShifts || {};
+    const groups = DUTY_CATEGORY_ORDER.map((cat) => {
+      const list = (rs[cat] && rs[cat].length) ? rs[cat] : (DEFAULT_ROLE_SHIFTS[cat] || []);
+      const rows = (list.length ? list : [null]).map((x) => dutyRoleShiftRows(x)).join("");
+      return `<div class="wc-field" data-wd-rsgroup="${esc(cat)}">
+        <label>${esc(cat)}</label>
+        <div data-wd-rsrows style="display:grid;gap:8px;">${rows}</div>
+        <button class="wc-btn-sm" type="button" data-wd-rsadd style="margin-top:2px;justify-self:start;">＋ 新增班別</button>
+      </div>`;
+    }).join("");
+    const WIN_LABEL = { inBefore: "上班前", inAfter: "上班後", outBefore: "下班前", outAfter: "下班後" };
+    const GWIN_LABEL = { inBefore: "接班前", inAfter: "接班後", outBefore: "交班前", outAfter: "交班後" };
+    const numField = (id, label, v, ph) => `<div class="wc-field" style="margin-bottom:0;"><label>${esc(label)}</label><input id="${id}" type="number" min="0" value="${esc(String(v))}" placeholder="${esc(ph || "")}" /></div>`;
+    const winGroup = (prefix, title, labels, w) => `
+      <div class="wc-field">
+        <label>${esc(title)}</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          ${["inBefore", "inAfter", "outBefore", "outAfter"].map((k) => numField(`wdCfg${prefix}_${k}`, labels[k], w[k], "分鐘")).join("")}
+        </div>
+      </div>`;
+    pane.innerHTML = `
+      <section class="wc-card">
+        <div class="hd"><div><h2>勤務設定</h2><p>與社區前台勤務設定同步</p></div></div>
+        <div class="wc-note" style="text-align:left;margin:0 0 12px;">分別為「總幹事、秘書、清潔、機電、保全」設定各自的班別與上下班時間；排班時將依人員角色提供對應班別，並可選「假別」標記請假。</div>
+        <div style="display:grid;gap:12px;">${groups}</div>
+        <div class="wc-field"><label>假別（逗號分隔）</label><input id="wdCfgLeaves" type="text" value="${esc((s.leaveTypes || []).join(","))}" placeholder="特休,事假,病假,公假,婚假,喪假,產假,其他" /></div>
+        <div class="wc-field"><label>假日別（逗號分隔）</label><input id="wdCfgHolidays" type="text" value="${esc((s.holidayTypes || []).join(","))}" placeholder="例假,休假" /></div>
+        <div class="wc-field"><label>出勤規則（適用於總幹事／秘書／清潔／機電；保全另有交接窗）</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            ${numField("wdCfg_break", "休息扣除（分鐘）", s.breakMinutes, "0＝不扣")}
+            ${numField("wdCfg_grace", "遲到／早退緩衝（分鐘）", s.graceMinutes, "10")}
+            ${numField("wdCfg_ot", "加班起算（逾時分鐘）", s.otAfterMinutes, "30")}
+          </div>
+        </div>
+        ${winGroup("pw", "一般打卡時間窗", WIN_LABEL, s.punchWindow || {})}
+        ${winGroup("gw", "保全交接時間窗", GWIN_LABEL, s.guardPunchWindow || {})}
+        <div class="wc-field"><label>需交接的職別（逗號分隔）</label><input id="wdCfgHandover" type="text" value="${esc((s.needHandover || []).join(","))}" placeholder="保全" /></div>
+        <div class="wc-field"><label>備註／注意事項</label><textarea id="wdCfgNote" placeholder="例如：現場人員須於上班前 10 分鐘至管理室簽到">${esc(s.note || "")}</textarea></div>
+        <button class="wc-btn primary" type="button" id="wdDutySetSave">儲存設定</button>
+      </section>`;
+    pane.addEventListener("click", (e) => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const add = t.closest("[data-wd-rsadd]");
+      if (add) {
+        const grp = add.closest("[data-wd-rsgroup]");
+        const rows = grp && grp.querySelector("[data-wd-rsrows]");
+        if (rows) {
+          rows.insertAdjacentHTML("beforeend", dutyRoleShiftRows(null));
+          const inp = rows.lastElementChild && rows.lastElementChild.querySelector("[data-wd-rsname]");
+          if (inp) inp.focus();
+        }
+        return;
+      }
+      const del = t.closest("[data-wd-rsdel]");
+      if (del) {
+        const row = del.closest("[data-wd-rsrow]");
+        const box = row && row.parentNode;
+        if (row) row.remove();
+        if (box && !box.querySelector("[data-wd-rsrow]")) box.insertAdjacentHTML("beforeend", dutyRoleShiftRows(null));
+      }
+    });
+    const saveBtn = pane.querySelector("#wdDutySetSave");
+    if (saveBtn) saveBtn.onclick = () => saveDutySettings(ctx, st, pane, saveBtn);
+  }
+  async function saveDutySettings(ctx, st, pane, saveBtn) {
+    const cid = ctx && ctx.communityId;
+    if (!cid) return;
+    const s = st.dutySettings || mergedDuty(null);
+    const splitList = (v) => String(v || "").split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
+    const valOf = (sel) => { const el = pane.querySelector(sel); return el ? String(el.value || "") : ""; };
+    const collectRoleShifts = () => {
+      const out = {};
+      DUTY_CATEGORY_ORDER.forEach((cat) => {
+        const grp = pane.querySelector(`[data-wd-rsgroup="${cat}"]`);
+        const list = [];
+        const seen = new Set();
+        if (grp) grp.querySelectorAll("[data-wd-rsrow]").forEach((row) => {
+          const name = String((row.querySelector("[data-wd-rsname]") || {}).value || "").trim();
+          if (!name || seen.has(name)) return;
+          seen.add(name);
+          list.push({
+            name,
+            start: String((row.querySelector("[data-wd-rsstart]") || {}).value || "").trim(),
+            end: String((row.querySelector("[data-wd-rsend]") || {}).value || "").trim(),
+          });
+        });
+        out[cat] = list.length ? list : (DEFAULT_ROLE_SHIFTS[cat] || []).map((x) => Object.assign({}, x));
+      });
+      return out;
+    };
+    const numVal = (sel, fallback) => {
+      const n = Number(valOf(sel));
+      return Number.isFinite(n) && n >= 0 ? n : fallback;
+    };
+    const winVal = (prefix, fb) => {
+      const out = {};
+      Object.keys(fb).forEach((k) => { out[k] = numVal(`#wdCfg${prefix}_${k}`, fb[k]); });
+      return out;
+    };
+    const roleShifts = collectRoleShifts();
+    const union = [];
+    DUTY_CATEGORY_ORDER.forEach((cat) => (roleShifts[cat] || []).forEach((x) => { if (x && x.name && union.indexOf(x.name) < 0) union.push(x.name); }));
+    const leaveTypes = splitList(valOf("#wdCfgLeaves"));
+    const holidayTypes = splitList(valOf("#wdCfgHolidays"));
+    const needHandover = splitList(valOf("#wdCfgHandover"));
+    const firstWithTime = DUTY_CATEGORY_ORDER.reduce((acc, cat) => acc || (roleShifts[cat] || []).find((x) => x.start && x.end), null);
+    const payload = {
+      workStart: String((firstWithTime && firstWithTime.start) || s.workStart || DEFAULT_DUTY.workStart),
+      workEnd: String((firstWithTime && firstWithTime.end) || s.workEnd || DEFAULT_DUTY.workEnd),
+      roleShifts,
+      shifts: union.length ? union : DEFAULT_DUTY.shifts.slice(),
+      leaveTypes: leaveTypes.length ? leaveTypes : DEFAULT_DUTY.leaveTypes.slice(),
+      holidayTypes: holidayTypes.length ? holidayTypes : DEFAULT_DUTY.holidayTypes.slice(),
+      note: valOf("#wdCfgNote").trim(),
+      breakMinutes: numVal("#wdCfg_break", DEFAULT_DUTY.breakMinutes),
+      graceMinutes: numVal("#wdCfg_grace", DEFAULT_DUTY.graceMinutes),
+      otAfterMinutes: numVal("#wdCfg_ot", DEFAULT_DUTY.otAfterMinutes),
+      punchWindow: winVal("pw", DEFAULT_DUTY.punchWindow),
+      guardPunchWindow: winVal("gw", DEFAULT_DUTY.guardPunchWindow),
+      needHandover: needHandover.length ? needHandover : DEFAULT_DUTY.needHandover.slice(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedBy: String((ctx && ctx.userName) || ""),
+    };
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "儲存中…"; }
+    try {
+      await dutySettingRef(cid).set(payload, { merge: false });
+      toast("已儲存勤務設定");
+    } catch (e) {
+      console.warn("save duty settings failed", e);
+      toast("儲存設定失敗", true);
+    } finally {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "儲存設定"; }
+    }
+  }
+
+  /* ---- tab 整合 ---- */
+  function switchDutySub(ctx, st, sub) {
+    clearSubs(st.dutySchedSubs);
+    clearSubs(st.dutyPunchSubs);
+    st.dutySub = sub;
+    if (sub === "schedule") setupDutySchedule(ctx, st, st.dutyRerender);
+    else if (sub === "punch") setupDutyPunch(ctx, st, st.dutyRerender);
+    else if (sub === "accounts") loadDutyStaff(ctx.communityId, st, st.dutyRerender);
+    if (typeof st.dutyRerender === "function") st.dutyRerender();
+  }
+  function dutySubKey(v) {
+    return v === "punch" ? "punch" : (v === "accounts" ? "accounts" : (v === "settings" ? "settings" : "schedule"));
+  }
+  function renderDutyTab(root, ctx, st) {
+    const sub = dutySubKey(st.dutySub);
+    st.dutySub = sub;
+    const tabBtn = (k, label) => `<button class="wc-subtab" type="button" role="tab" data-wd-dutysub="${k}"${sub === k ? ' aria-current="page"' : ""}>${label}</button>`;
+    root.innerHTML = `
+      <div class="wc-subtabs" role="tablist" aria-label="勤務子分頁">
+        ${tabBtn("schedule", "班表")}${tabBtn("punch", "打卡")}${tabBtn("accounts", "帳號")}${tabBtn("settings", "設定")}
+      </div>
+      <div id="wdDutyPane" class="wc-dutypane"></div>`;
+    root.querySelectorAll("[data-wd-dutysub]").forEach((b) => {
+      b.onclick = () => {
+        const k = b.getAttribute("data-wd-dutysub");
+        if (k === st.dutySub) return;
+        switchDutySub(ctx, st, k);
+      };
+    });
+    const pane = root.querySelector("#wdDutyPane");
+    if (!pane) return;
+    if (sub === "schedule") renderDutySchedulePane(pane, ctx, st);
+    else if (sub === "punch") renderDutyPunchPane(pane, ctx, st);
+    else if (sub === "accounts") renderDutyAccountsPane(pane, ctx, st);
+    else renderDutySettingsPane(pane, ctx, st);
+  }
+  function subscribeDutyTab(root, ctx, st, rerender) {
+    st.dutySub = dutySubKey(st.dutySub);
+    st.dutyRerender = rerender;
+    st.dutyStaff = st.dutyStaff || [];
+    st.dutySchedSubs = [];
+    st.dutyPunchSubs = [];
+    track(() => { clearSubs(st.dutySchedSubs); clearSubs(st.dutyPunchSubs); });
+    subscribeDutySettings(ctx.communityId, (d) => { st.dutySettings = mergedDuty(d); if (typeof rerender === "function") rerender(); });
+    loadDutyStaff(ctx.communityId, st, rerender);
+    if (st.dutySub === "schedule") setupDutySchedule(ctx, st, rerender);
+    else if (st.dutySub === "punch") setupDutyPunch(ctx, st, rerender);
+  }
+
+  /* ==================================================================== */
   /* exports                                                              */
   /* ==================================================================== */
   const tabs = {
     punch: makeTab({ render: renderPunchTab, subscribe: subscribePunchTab }),
     leave: makeTab({ render: renderLeaveTab, subscribe: subscribeLeaveTab }),
     record: makeTab({ render: renderRecordTab, subscribe: subscribeRecordTab }),
+    duty: makeTab({ render: renderDutyTab, subscribe: subscribeDutyTab }),
     course: courseTab,
   };
 
@@ -1868,7 +2597,7 @@
     const role = String((profile && profile.role) || "").trim();
     const cat = String((profile && profile.category) || "").trim();
     if (role === "住戶" || role === "resident" || role === "停用") return false;
-    if (role === "工作" || role === "worker" || role === "清潔" || role === "清潔人員") return true;
+    if (role === "工作" || role === "worker" || role === "清潔" || role === "清潔人員" || role === "幹部") return true;
     if (WORK_CATEGORIES.includes(cat)) return true;
     if (role === "系統" || role === "系統管理員" || role === "系統管理者" || role === "admin") return true;
     return !!(user && user.email === "nwapp.eason@gmail.com");
@@ -2320,7 +3049,7 @@
         cid,
         uid: user.uid,
         userName: name,
-        category: meta.category,
+        category: String((profile && profile.category) || "").trim() || meta.category,
         role: roleKey,
         communityId: cid,
         communityName,
@@ -2341,7 +3070,26 @@
     const modal = document.getElementById("profileModal");
     if (!modal) return;
     const ft = modal.querySelector(".modal-ft");
-    if (!ft || ft.querySelector("#wcProfilePass")) return;
+    if (!ft) return;
+
+    /* 幹部專用：社區後台入口（置於「課程達成」左側），可於幹部頁與社區後台來回切換 */
+    const roleKey = String(document.body.getAttribute("data-duty-role") || "").trim();
+    if (roleKey === "company" && !ft.querySelector("#wcProfileCommunity")) {
+      const communityBtn = document.createElement("button");
+      communityBtn.type = "button";
+      communityBtn.id = "wcProfileCommunity";
+      communityBtn.setAttribute("aria-label", "社區後台");
+      communityBtn.title = "社區後台";
+      communityBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 10.3 12 5.7l7.5 4.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path><path d="M6.2 10.3V19h11.6v-8.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path><path d="M9 19v-5.3h6V19" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+      communityBtn.addEventListener("click", () => {
+        const cid = activeCommunityId();
+        try { sessionStorage.setItem("csp_role", "community"); } catch {}
+        location.href = "admin.html" + (cid ? "?c=" + encodeURIComponent(cid) : "") + "#community/community-dashboard";
+      });
+      ft.insertBefore(communityBtn, ft.firstChild);
+    }
+
+    if (ft.querySelector("#wcProfilePass")) return;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.id = "wcProfilePass";
@@ -2351,7 +3099,9 @@
       const cid = activeCommunityId();
       location.href = "worker-pass.html" + (cid ? "?c=" + encodeURIComponent(cid) : "");
     });
-    ft.insertBefore(btn, ft.firstChild);
+    const communityBtn = ft.querySelector("#wcProfileCommunity");
+    if (communityBtn) ft.insertBefore(btn, communityBtn.nextSibling);
+    else ft.insertBefore(btn, ft.firstChild);
   }
 
   function boot() {

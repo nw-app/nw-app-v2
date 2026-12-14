@@ -1647,6 +1647,12 @@ html.force-portrait-rotate .pwa-install {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
+  /* 固定在捲動區域頂端，不隨社區清單上下捲動 */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fff;
+  padding-top: 12px; /* 補回 modal-body 上緣內距，讓固定列貼齊頂端 */
 }
 .community-picker-filter-btn {
   min-width: 72px;
@@ -1691,6 +1697,7 @@ html.force-portrait-rotate .pwa-install {
   overflow-y: auto;
   min-height: 0;
   -webkit-overflow-scrolling: touch;
+  padding-top: 0; /* 上方內距交由社群篩選列（sticky）提供，避免其可捲動時露出縫隙 */
 }
 
 .community-picker-btn {
