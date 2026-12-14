@@ -2871,6 +2871,79 @@
     };
   }
 
+  /* ==================================================================== */
+  /* 「功能」底部上拉選單（僅具 data-wd-func-open 的頁面啟用）              */
+  /* ==================================================================== */
+  function ensureFuncSheetStyles() {
+    if (document.getElementById("wdFuncSheetStyles")) return;
+    const st = document.createElement("style");
+    st.id = "wdFuncSheetStyles";
+    st.textContent = `
+      body[data-duty-role="company"] .wc-nav-btn{padding:6px 4px 6px;gap:2px;}
+      body[data-duty-role="company"] .wc-nav-btn svg{width:40px;height:40px;}
+      #wdFuncSheet .modal-backdrop{background:rgba(17,24,39,.2);opacity:0;transition:opacity .2s ease;}
+      #wdFuncSheet.open .modal-backdrop{opacity:1;}
+      .wc-func-pop{position:fixed;z-index:1;display:grid;gap:6px;padding:8px;background:linear-gradient(180deg,var(--wc-navy),var(--wc-navy-dark));border:1px solid rgba(255,255,255,.08);border-radius:16px;box-shadow:0 -10px 24px rgba(15,23,42,.35);opacity:0;transform:translateY(8px) scale(.96);transform-origin:bottom center;transition:transform .22s cubic-bezier(.22,.61,.36,1),opacity .22s ease;}
+      #wdFuncSheet.open .wc-func-pop{opacity:1;transform:translateY(0) scale(1);}
+      .wc-func-item{width:100%;text-align:center;font:inherit;font-size:13px;font-weight:900;color:#94a3b8;background:transparent;border:none;border-radius:12px;padding:10px 6px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s ease,color .15s ease;}
+      .wc-func-item:active{background:linear-gradient(180deg,var(--wc-red-light),var(--wc-red) 45%,var(--wc-red-dark));color:#fff;}
+    `;
+    document.head.appendChild(st);
+  }
+
+  let funcSheetModal = null;
+  function ensureFuncSheet() {
+    if (funcSheetModal && document.body.contains(funcSheetModal)) return funcSheetModal;
+    const modal = document.createElement("div");
+    modal.className = "modal";
+    modal.id = "wdFuncSheet";
+    modal.hidden = true;
+    modal.innerHTML = `
+      <div class="modal-backdrop" data-wd-func-close="1"></div>
+      <div class="wc-func-pop" role="menu" aria-label="功能">
+        <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="journal">日誌</button>
+        <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="patrol">巡邏</button>
+        <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="clean">清潔</button>
+      </div>`;
+    document.body.appendChild(modal);
+    funcSheetModal = modal;
+    return modal;
+  }
+
+  function bindFuncSheet(nav) {
+    const trigger = nav.querySelector("[data-wd-func-open]");
+    if (!trigger) return;
+    ensureFuncSheetStyles();
+    const modal = ensureFuncSheet();
+    const pop = modal.querySelector(".wc-func-pop");
+    let closeTimer = 0;
+    const close = () => {
+      if (modal.hidden) return;
+      modal.classList.remove("open");
+      window.clearTimeout(closeTimer);
+      closeTimer = window.setTimeout(() => { modal.hidden = true; }, 240);
+    };
+    const open = () => {
+      window.clearTimeout(closeTimer);
+      /* 緊貼按鈕上方、寬度與按鈕一致 */
+      const r = trigger.getBoundingClientRect();
+      pop.style.left = `${Math.round(r.left)}px`;
+      pop.style.width = `${Math.round(r.width)}px`;
+      pop.style.bottom = `${Math.round(window.innerHeight - r.top + 8)}px`;
+      pop.style.top = "auto";
+      modal.hidden = false;
+      requestAnimationFrame(() => modal.classList.add("open"));
+    };
+    trigger.onclick = () => {
+      if (modal.hidden || !modal.classList.contains("open")) open();
+      else close();
+    };
+    modal.querySelectorAll("[data-wd-func-close]").forEach((b) => { b.onclick = close; });
+    /* 選項目前僅為 UI：點擊後收合，暫不進行跳轉 */
+    modal.querySelectorAll("[data-wd-func-item]").forEach((b) => { b.onclick = close; });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) close(); });
+  }
+
   function bootStandalone() {
     const roleKey = String(document.body.getAttribute("data-duty-role") || "manager");
     const meta = ROLE_META[roleKey] || ROLE_META.manager;
@@ -3027,6 +3100,7 @@
         showTab(t);
       };
     });
+    bindFuncSheet(nav);
     if (els.userChip) els.userChip.onclick = () => openProfileModal();
     bindProfileModal();
 

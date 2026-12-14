@@ -338,6 +338,13 @@
           reportTo: "",
           mapZone: "all",
         };
+        // 支援以 hash 指定初始子分頁：#community/clean/<tab>（例：patrol → 打卡）
+        {
+          const hp = String(location.hash || "").replace(/^#/, "").split("/");
+          if (hp[0] === "community" && hp[1] === "clean" && hp[2] && TABS.some((t) => t.key === hp[2])) {
+            state.tab = hp[2];
+          }
+        }
         let unsubReports = null;
         let unsubLocations = null;
         let unsubPatrols = null;
@@ -795,6 +802,7 @@
 
         /* ================= 打卡 ================= */
         function patrolView() {
+          const readonly = document.body.classList.contains("nw-embed");
           const locs = patrolLocs();
           const done = locs.filter((l) => patrolOf(l.id));
           const rate = locs.length ? Math.round((done.length / locs.length) * 100) : 0;
@@ -803,7 +811,6 @@
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <button class="btn btn-sm btn-ghost" type="button" id="clnPatrolPrev">‹ 前一日</button>
                 <input id="clnPatrolDate" type="date" value="${esc(state.patrolDate)}" style="padding:8px 10px;border-radius:10px;border:1px solid rgba(17,24,39,.14);font-weight:800;font-family:inherit;"/>
-                <button class="btn btn-sm btn-ghost" type="button" id="clnPatrolToday">今日</button>
                 <button class="btn btn-sm btn-ghost" type="button" id="clnPatrolNext">後一日 ›</button>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -812,7 +819,7 @@
             </div>
 
             <div class="cln-metrics">
-              ${metric("應巡點數", locs.length, "點")}
+              ${metric("打卡點數", locs.length, "點")}
               ${metric("已完成", done.length, "點", "green")}
               ${metric("完成率", rate, "%", rate >= 100 ? "green" : (rate > 0 ? "amber" : "red"))}
             </div>
@@ -833,7 +840,7 @@
                           </div>
                           <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
                             ${ok ? `<span class="tag green">已完成</span>` : `<span class="tag red">未完成</span>`}
-                            <button class="btn btn-sm ${ok ? "btn-ghost" : "btn-primary"}" type="button" data-cln-patrol="${esc(l.id)}" data-cln-patrol-done="${ok ? "0" : "1"}">${ok ? "取消" : "標記完成"}</button>
+                            ${readonly ? "" : `<button class="btn btn-sm ${ok ? "btn-ghost" : "btn-primary"}" type="button" data-cln-patrol="${esc(l.id)}" data-cln-patrol-done="${ok ? "0" : "1"}">${ok ? "取消" : "標記完成"}</button>`}
                           </div>
                         </div>
                       </div>`;
@@ -1020,10 +1027,11 @@
         }
 
         function render() {
-          renderTabs();
+          const embed = document.body.classList.contains("nw-embed");
+          if (!embed) renderTabs();
           container.innerHTML = `
             <section class="card meter-page">
-              ${header()}
+              ${embed ? "" : header()}
               <div class="card-bd" style="display:grid;gap:12px;">
                 ${bodyView()}
               </div>
@@ -1066,8 +1074,6 @@
           if (prev) prev.onclick = () => { state.patrolDate = shiftDateKey(state.patrolDate, -1); watchPatrols(state.patrolDate); render(); };
           const next = container.querySelector("#clnPatrolNext");
           if (next) next.onclick = () => { state.patrolDate = shiftDateKey(state.patrolDate, 1); watchPatrols(state.patrolDate); render(); };
-          const tdy = container.querySelector("#clnPatrolToday");
-          if (tdy) tdy.onclick = () => { state.patrolDate = todayKey(); watchPatrols(state.patrolDate); render(); };
           const pd = container.querySelector("#clnPatrolDate");
           if (pd) pd.onchange = () => {
             const v = String(pd.value || "").trim();
@@ -1335,6 +1341,7 @@
 
         /* ================= 動作：打卡 ================= */
         async function togglePatrol(locId, markDone) {
+          if (document.body.classList.contains("nw-embed")) return;
           const loc = state.locations.find((x) => x.id === locId);
           if (!loc) return;
           const docId = `${state.patrolDate}__${loc.id}`;

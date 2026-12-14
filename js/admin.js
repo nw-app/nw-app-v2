@@ -20,6 +20,29 @@
     });
   } catch {}
 
+  /* 內嵌模式：前台以彈出視窗開啟本頁時（?embed=1），僅顯示模組內容，隱藏後台頁首／導覽／頁尾。 */
+  const __nwEmbed = (() => {
+    try { return new URLSearchParams(location.search).get("embed") === "1"; } catch { return false; }
+  })();
+  if (__nwEmbed) {
+    try {
+      document.body.classList.add("nw-embed");
+      if (!document.getElementById("nwAdminEmbedStyles")) {
+        const st = document.createElement("style");
+        st.id = "nwAdminEmbedStyles";
+        st.textContent = `
+          .nw-embed .frame-hd,
+          .nw-embed .frame-midtop,
+          .nw-embed .frame-subnav-wrap,
+          .nw-embed .frame-ft { display: none !important; }
+          .nw-embed .layout { display: block !important; height: auto !important; min-height: 0 !important; }
+          .nw-embed .frame-bd { padding: 12px !important; }
+        `;
+        document.head.appendChild(st);
+      }
+    } catch {}
+  }
+
   /* 掃碼鏡頭：手機／平板優先前鏡頭（沿用 pwa.js 的行動裝置偵測），優先鏡頭失敗時自動改用另一顆鏡頭。
      用法：await nwStartScannerWithFacing(scanner, 設定, 成功回呼, 錯誤回呼) */
   async function nwStartScannerWithFacing(scanner, options, onScan, onErr) {

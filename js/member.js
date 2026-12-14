@@ -523,8 +523,8 @@
     { name: "例行會議", icon: "photo/k04.png", url: "#", openExternal: false },
     { name: "每日日誌", icon: "photo/k05.png", url: "#", openExternal: false },
     { name: "每日督巡", icon: "photo/k06.png", url: "#", openExternal: false },
-    { name: "每日巡邏", icon: "photo/k07.png", url: "#", openExternal: false },
-    { name: "每日清潔", icon: "photo/k08.png", url: "#", openExternal: false },
+    { name: "每日巡邏", icon: "photo/k07.png", url: "admin.html#community/patrol-report/patrol", openExternal: false },
+    { name: "每日清潔", icon: "photo/k08.png", url: "admin.html#community/clean/patrol", openExternal: false },
   ];
 
   const state = {

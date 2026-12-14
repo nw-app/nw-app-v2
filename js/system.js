@@ -716,8 +716,8 @@
     { name: "例行會議", icon: "photo/k04.png", url: "#", openExternal: false },
     { name: "工作日誌", icon: "photo/k05.png", url: "#", openExternal: false },
     { name: "督勤記錄", icon: "photo/k06.png", url: "#", openExternal: false },
-    { name: "巡邏記錄", icon: "photo/k07.png", url: "#", openExternal: false },
-    { name: "清潔記錄", icon: "photo/k08.png", url: "#", openExternal: false },
+    { name: "巡邏記錄", icon: "photo/k07.png", url: "admin.html#community/patrol-report/patrol", openExternal: false },
+    { name: "清潔記錄", icon: "photo/k08.png", url: "admin.html#community/clean/patrol", openExternal: false },
   ];
 
   // AI 九宮格白色簡易圖形（以 "i:" 開頭的 token 對應內嵌 SVG，於設定預覽與 ai-service.html 一致呈現）
