@@ -582,6 +582,54 @@ service cloud.firestore {
         );
       }
 
+      // 巡邏位置設定：住戶端需讀取可選位置，故開放公開讀取；寫入限管理員／社區人員
+      match /patrol_locations/{locationId} {
+        allow read: if true;
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      // 巡邏打卡紀錄：管理員／社區人員（含巡邏）可讀寫
+      match /patrol_patrols/{recordId} {
+        allow read, write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      // 巡邏通報：住戶可建立自己的通報並讀取自己的紀錄；社區人員（含巡邏）可讀取與更新狀態
+      match /patrol_reports/{reportId} {
+        allow read: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.reporterUid == request.auth.uid
+        );
+        allow create: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || (
+            request.resource.data.reporterUid == request.auth.uid
+            && request.resource.data.status == "pending"
+          )
+        );
+        allow update, delete: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      // 巡邏人員上下班打卡：本人可讀寫自己的打卡紀錄；管理員／社區人員可讀寫全部
+      match /patrol_checkins/{recordId} {
+        allow read: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.uid == request.auth.uid
+        );
+        allow create, update: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || request.resource.data.uid == request.auth.uid
+        );
+        allow delete: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.uid == request.auth.uid
+        );
+      }
+
       // 勤務管理：出勤打卡（本人可讀寫自己的紀錄；管理員／社區人員可讀寫全部）
       match /duty_checkins/{recordId} {
         allow read: if request.auth != null && (
@@ -636,6 +684,33 @@ service cloud.firestore {
           || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
           || resource.data.fromUid == request.auth.uid
         );
+      }
+
+      // 課程系統：分頁設定（courseConfig）／課程內容（courses）／學習紀錄（courseRecords）
+      // 讀取：管理員、本社區人員（含工作角色帳號）；寫入：管理員／社區人員
+      match /courseConfig/{configId} {
+        allow read: if request.auth != null && (isAdmin() || userCanAccessCommunitySlug(slug));
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      match /courses/{courseId} {
+        allow read: if request.auth != null && (isAdmin() || userCanAccessCommunitySlug(slug));
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      // 學習紀錄：本人可讀寫自己的紀錄；管理員／社區人員可讀寫全部；刪除限管理方
+      match /courseRecords/{recordId} {
+        allow read: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.uid == request.auth.uid
+        );
+        allow create, update: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || request.resource.data.uid == request.auth.uid
+        );
+        allow delete: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
       }
 
       match /careCheckins/{recordId} {
@@ -749,6 +824,18 @@ service cloud.firestore {
           (isCommunityStaff() && userCanAccessCommunitySlug(slug)) ||
           userCanAccessCommunitySlug(slug)
         );
+      }
+
+      // 車位管理：社區車位清單（以車位為主角；與住戶造冊／財報／綠色停車連通）
+      match /parkingSpaces/{spaceId} {
+        allow read: if request.auth != null && (isAdmin() || userCanAccessCommunitySlug(slug));
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      // 車位管理設定：車位類別（子分頁）與性質選項
+      match /parkingSpaceConfig/{configId} {
+        allow read: if request.auth != null && (isAdmin() || userCanAccessCommunitySlug(slug));
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
       }
 
       match /parking_residents/{docId} {
@@ -985,6 +1072,52 @@ service cloud.firestore {
         allow write: if request.auth != null && (isAdmin() || userCanAccessCommunitySlug(slug));
       }
 
+      // ---- 車道管制（車牌辨識／白名單／事件）----
+      match /lanes/{laneId} {
+        allow read, list: if request.auth != null;
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      match /lane_devices/{deviceId} {
+        allow read, list: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      // 車道辨識攝影機清單（跨裝置同步；文件：lane_cameras/config → { list: [...] }）
+      match /lane_cameras/{docId} {
+        allow read, list: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      match /access_whitelist/{entryId} {
+        allow read, list: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
+      match /access_events/{eventId} {
+        allow read, list: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+        allow create: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+        allow update, delete: if isAdmin();
+      }
+
+      match /residents_vehicles/{docId} {
+        allow read, list: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || (userCanAccessCommunitySlug(slug) && resource.data.ownerUid == request.auth.uid)
+        );
+        allow create: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || (userCanAccessCommunitySlug(slug) && request.resource.data.ownerUid == request.auth.uid)
+        );
+        allow update, delete: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || (userCanAccessCommunitySlug(slug) && resource.data.ownerUid == request.auth.uid)
+        );
+      }
+
       match /liveMeetingHistory/{docId} {
         allow read, list: if true;
         allow create, update, delete: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
@@ -1118,6 +1251,12 @@ service cloud.firestore {
         allow read, create: if request.auth != null && isCallParticipant(callId);
         allow update, delete: if false;
       }
+    }
+
+    // 課程系統：「適用所有社區」的全域共享課程（所有已登入者可讀，僅管理員可寫）
+    match /sharedCourses/{courseId} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
     }
 
     match /{document=**} {
