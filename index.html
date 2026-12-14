@@ -18,9 +18,12 @@
           if (!("serviceWorker" in navigator)) return;
           if (sessionStorage.getItem("nw_local_sw_reset_done") === "1") return;
           sessionStorage.setItem("nw_local_sw_reset_done", "1");
+          var changed = false;
           navigator.serviceWorker.getRegistrations()
             .then(function (regs) {
-              return Promise.all((regs || []).map(function (reg) {
+              var list = regs || [];
+              if (list.length) changed = true;
+              return Promise.all(list.map(function (reg) {
                 try { return reg.unregister(); } catch (e) { return false; }
               }));
             })
@@ -29,17 +32,21 @@
               if (!window.caches || !caches.keys) return [];
               return caches.keys().then(function (keys) {
                 return Promise.all((keys || []).map(function (key) {
-                  return /^nwapp-v/i.test(String(key || "")) ? caches.delete(key) : false;
+                  if (!/^nwapp-v/i.test(String(key || ""))) return false;
+                  changed = true;
+                  return caches.delete(key);
                 }));
               });
             })
             .catch(function () {})
-            .then(function () { location.replace(location.pathname + location.search + location.hash); });
+            .then(function () {
+              if (changed) location.replace(location.pathname + location.search + location.hash);
+            });
         } catch (e) {}
       })();
     </script>
     <link rel="stylesheet" href="css/index.css" />
-    <link rel="stylesheet" href="css/pwa.css?v=6" />
+    <link rel="stylesheet" href="css/pwa.css?v=7" />
   </head>
   <body>
     <main class="wrap" aria-label="登入頁面">
@@ -109,7 +116,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <script src="js/firebase-config.js"></script>
-    <script src="js/index.js?v=11"></script>
-    <script src="js/pwa.js?v=17"></script>
+    <script src="js/index.js?v=12"></script>
+    <script src="js/pwa.js?v=20"></script>
   </body>
 </html>

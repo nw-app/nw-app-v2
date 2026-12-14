@@ -224,6 +224,18 @@
                       <div class="image-placeholder" id="residentAvatarPlaceholder">上傳大頭照</div>
                       <input id="residentAvatarInput" type="file" accept="image/*" hidden />
                     </div>
+                    <div class="field" id="field_r_role">
+                      <label for="modal_r_role">角色</label>
+                      <select id="modal_r_role" required>
+                        <option value="resident">住戶</option>
+                        <option value="board">看板</option>
+                        <option value="table">桌板</option>
+                        <option value="shop">商店</option>
+                        <option value="community">社區</option>
+                        <option value="worker">工作</option>
+                        <option value="company">幹部</option>
+                      </select>
+                    </div>
                     <div class="field" id="field_r_category">
                       <label for="modal_r_category">類別</label>
                       <select id="modal_r_category" required>
@@ -672,8 +684,8 @@
     <script src="js/pdf-viewer-launcher.js?v=4"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/course.js?v=17"></script>
-    <script src="js/system.js?v=66"></script>
-    <script src="js/pwa.js?v=18"></script>
+    <script src="js/system.js?v=71"></script>
+    <script src="js/pwa.js?v=20"></script>
 
     <div class="modal" id="profileModal" hidden>
       <div class="modal-backdrop" data-modal-close="1"></div>

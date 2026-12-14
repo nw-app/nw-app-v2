@@ -39,10 +39,10 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="css/admin.css?v=100" />
+    <link rel="stylesheet" href="css/admin.css?v=107" />
     <link rel="stylesheet" href="css/parcel.css?v=4" />
     <link rel="stylesheet" href="css/lane-recognize.css?v=9" />
-    <link rel="stylesheet" href="css/pwa.css?v=6" />
+    <link rel="stylesheet" href="css/pwa.css?v=7" />
     <link rel="stylesheet" href="css/meter-reading.css?v=2" />
   </head>
   <body>
@@ -68,7 +68,15 @@
 
       <div class="frame-midtop" id="frameMidtop" aria-label="頁中上"></div>
 
-      <div class="frame-subnav" id="subnav" aria-label="子分頁按鈕列"></div>
+      <div class="frame-subnav-wrap">
+        <button class="frame-subnav-arrow prev" type="button" id="subnavPrev" aria-label="向左捲動" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5 8 12l7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="frame-subnav" id="subnav" aria-label="子分頁按鈕列"></div>
+        <button class="frame-subnav-arrow next" type="button" id="subnavNext" aria-label="向右捲動" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
 
       <main class="frame-bd" aria-label="頁中">
         <section id="content" aria-live="polite"></section>
@@ -193,18 +201,19 @@
     <script src="js/firebase-config.js"></script>
     <script src="js/meter-reading.js?v=21"></script>
     <script src="js/admin-community.js?v=3"></script>
-    <script src="js/admin-clean.js?v=9"></script>
-    <script src="js/admin-duty.js?v=24"></script>
-    <script src="js/finance.js?v=93"></script>
+    <script src="js/admin-clean.js?v=17"></script>
+    <script src="js/admin-patrol.js?v=1"></script>
+    <script src="js/admin-duty.js?v=25"></script>
+    <script src="js/finance.js?v=105"></script>
     <script src="js/fee-notice.js?v=3"></script>
     <script src="js/pdf-viewer-launcher.js?v=4"></script>
     <script src="js/live-shared.js?v=2"></script>
     <script src="js/activity-shared.js?v=2"></script>
     <script src="js/lpr-core.js?v=5"></script>
-    <script src="js/lane-recognize.js?v=24"></script>
+    <script src="js/lane-recognize.js?v=27"></script>
     <script src="js/parking-space.js?v=8"></script>
-    <script src="js/admin.js?v=495"></script>
-    <script src="js/pwa.js?v=18"></script>
+    <script src="js/admin.js?v=502"></script>
+    <script src="js/pwa.js?v=20"></script>
 
     <div class="modal" id="profileModal" hidden>
       <div class="modal-backdrop" data-modal-close="1"></div>
