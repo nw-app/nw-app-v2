@@ -190,6 +190,9 @@
       ".fin-toolbar-tx .fin-tb-actions > .btn,",
       ".fin-toolbar-tx .fin-tb-actions > details > summary{justify-content:center;text-align:center;}",
       ".fin-toolbar-tx .fin-tb-actions > details > summary{width:100%;box-sizing:border-box;}",
+      /* 批次刪除：全選控制項與選取筆數 */
+      ".fin-toolbar-tx .fin-sel-all{display:inline-flex;align-items:center;gap:6px;padding:10px 12px;border-radius:12px;border:1px solid rgba(17,24,39,.12);background:#fff;font-size:calc(13px * var(--fs, 1));font-weight:800;color:#374151;cursor:pointer;white-space:nowrap;}",
+      ".fin-toolbar-tx .fin-sel-all input{width:18px;height:18px;cursor:pointer;}",
       /* 篩選：以下拉面板一次呈現所有篩選欄位 */
       ".fin-filter{position:relative;display:inline-flex;}",
       ".fin-filter > summary{list-style:none;}",
@@ -249,6 +252,7 @@
       ".fin-page.fin-fit > .card-hd{flex:0 0 auto;}",
       ".fin-page.fin-fit > .card-bd{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:14px;}",
       ".fin-page.fin-fit .fin-sticky-hd{position:static;flex:0 0 auto;}",
+      ".fin-page.fin-fit .fin-list{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;}",
       ".fin-page.fin-fit .fin-table-wrap.fin-cards{flex:1 1 auto;min-height:0;overflow:auto;}",
       ".fin-page.fin-fit .fin-table th{top:0;}",
       ".fin-table{width:100%;border-collapse:collapse;min-width:640px;}",
@@ -257,6 +261,8 @@
       ".fin-table tbody tr:last-child td{border-bottom:none;}",
       ".fin-table td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:800;}",
       ".fin-table .ops{display:flex;gap:6px;flex-wrap:wrap;}",
+      ".fin-table .fin-check-col{width:40px;text-align:center;}",
+      ".fin-table .fin-check-col input{width:18px;height:18px;cursor:pointer;vertical-align:middle;}",
       ".fin-btn-notice{background:#b45309;border-color:rgba(0,0,0,.08);color:#fff;}",
       ".fin-btn-notice:hover{box-shadow:0 12px 26px rgba(180,83,9,.32);}",
       ".btn-line{background:#06C755;border-color:rgba(0,0,0,0);color:#fff;}",
@@ -297,6 +303,7 @@
       ".fin-cards .fin-table td[data-label=\"\"]::before,.fin-cards .fin-table td:not([data-label])::before{content:none;}",
       ".fin-cards .fin-table td.fin-empty{display:block;text-align:center;}",
       ".fin-cards .fin-table td.fin-empty::before{content:none;}",
+      ".fin-cards .fin-table td.fin-check-col{justify-content:flex-end;padding-top:10px;padding-bottom:2px;border-bottom:0;}",
       ".fin-cards .fin-table td .ops{justify-content:flex-end;flex-wrap:wrap;}",
       "}",
       ".fin-print{position:absolute;left:-99999px;top:0;width:794px;background:#fff;color:#111827;padding:32px 38px;font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}",
@@ -3824,6 +3831,7 @@
         targets.sort(function (a, b) { return a.localeCompare(b, "zh-Hant"); });
         const hasFilter = !!(f.month || f.category || f.target || f.from || f.to || f.q || f.noBook);
         return "" +
+          '<div class="fin-sticky-hd">' +
           '<div class="fin-toolbar fin-toolbar-tx">' +
           '<div class="fin-tb-actions">' +
           (canWrite ? '<button class="btn btn-primary" type="button" data-fin-add="' + kind + '">＋ 新增' + esc(meta.label) + "</button>" : "") +
@@ -3862,9 +3870,14 @@
           "</details>" +
           '<button class="btn btn-ghost" type="button" data-fin-print-tx="' + kind + '">列印</button>' +
           '<button class="btn btn-ghost" type="button" data-fin-clear="' + kind + '">清除</button>' +
+          (canDelete && list.length
+            ? '<label class="fin-sel-all"><input type="checkbox" data-fin-check-all="' + kind + '"/> 全選</label>' +
+              '<button class="btn btn-danger" type="button" data-fin-del-sel="' + kind + '">刪除選取 (<span data-fin-sel-count="' + kind + '">0</span>)</button>'
+            : "") +
           "</div>" +
           "</div>" +
-          '<div id="fin_list_' + kind + '">' + renderTxTable(kind, list) + "</div>";
+          "</div>" +
+          '<div class="fin-list" id="fin_list_' + kind + '">' + renderTxTable(kind, list) + "</div>";
       };
 
       const renderTxTable = function (kind, list) {
@@ -3874,10 +3887,12 @@
             (canWrite ? "，可點擊「＋ 新增" + esc(meta.label) + "」建立第一筆。" : "。") + "</div></div>";
         }
         return '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead><tr>' +
+          (canDelete ? '<th class="fin-check-col"><input type="checkbox" data-fin-check-all="' + kind + '" aria-label="全選"/></th>' : "") +
           "<th>日期</th><th>沖銷月份</th><th>類別</th><th>戶號</th><th>姓名</th><th>金額</th><th>收款方式</th><th>單據編號</th><th>備註</th>" +
           '<th style="text-align:left;">操作</th></tr></thead><tbody>' +
           list.map(function (t) {
             return "<tr>" +
+              (canDelete ? '<td class="fin-check-col" data-label=""><input type="checkbox" data-fin-check="' + esc(t.id) + '" data-fin-check-kind="' + kind + '" aria-label="選取"/></td>' : "") +
               '<td data-label="日期">' + esc(t.date) + "</td>" +
               '<td data-label="沖銷月份">' + esc((t.months && t.months.length) ? t.months.join("、") : "—") + "</td>" +
               '<td data-label="類別"><span class="fin-tag" style="background:' + meta.bg + ";color:" + meta.color + ';">' + esc(t.category || "未分類") + "</span></td>" +
@@ -7190,6 +7205,11 @@
         container.querySelectorAll("[data-fin-del]").forEach(function (btn) {
           btn.onclick = function () { removeTx(btn.getAttribute("data-fin-del")); };
         });
+        container.querySelectorAll("[data-fin-del-sel]").forEach(function (btn) {
+          btn.onclick = function () { removeSelectedTx(btn.getAttribute("data-fin-del-sel")); };
+        });
+        bindTxChecks("income");
+        bindTxChecks("expense");
         container.querySelectorAll("[data-fin-shot]").forEach(function (btn) {
           btn.onclick = function () { openShotModal(btn.getAttribute("data-fin-shot")); };
         });
@@ -7617,6 +7637,7 @@
         const target = container.querySelector("#fin_list_" + kind);
         if (!target) return;
         target.innerHTML = renderTxTable(kind, filterTx(kind));
+        bindTxChecks(kind);
       };
 
       /* ---------------- 單號自動生成 ---------------- */
@@ -8237,16 +8258,20 @@
       };
 
       /** 刪除需二次授權：必填刪除原因後才可執行，並留下稽核紀錄 */
-      const askDeleteReason = function (row) {
+      const askDeleteReason = function (rows) {
+        const list = Array.isArray(rows) ? rows : [rows];
+        const headText = list.length === 1
+          ? "即將刪除「" + esc((KIND[list[0].kind] || {}).label || "") + "｜" + esc(list[0].category || "未分類") + "｜NT$ " +
+            fmtMoney(list[0].amount) + "（" + esc(list[0].date) + "）」。此操作無法復原。"
+          : "即將刪除已勾選的 " + list.length + " 筆資料。此操作無法復原。";
         return new Promise(function (resolve) {
           const m = openModal({
-            title: "刪除確認（需填寫原因）",
+            title: list.length === 1 ? "刪除確認（需填寫原因）" : "批次刪除確認（需填寫原因）",
             width: "min(92vw, 520px)",
             bodyHtml:
               '<div style="display:grid;gap:12px;">' +
               '<div style="padding:12px 14px;border-radius:14px;background:rgba(220,38,38,.08);border:1.5px solid rgba(220,38,38,.22);color:#991b1b;font-weight:800;font-size:calc(13px * var(--fs, 1));line-height:1.7;">' +
-              "即將刪除「" + esc((KIND[row.kind] || {}).label || "") + "｜" + esc(row.category || "未分類") + "｜NT$ " +
-              fmtMoney(row.amount) + "（" + esc(row.date) + "）」。此操作無法復原。" +
+              headText +
               "</div>" +
               field("刪除原因 *", '<textarea id="fin_del_reason" rows="3" placeholder="例如：重複登錄、金額誤 key、附件錯誤…" style="' +
                 inputStyle + 'resize:vertical;"></textarea>') +
@@ -8281,38 +8306,51 @@
         });
       };
 
+      const txSnapshot = function (row) {
+        return {
+          id: row.id,
+          kind: row.kind,
+          date: row.date,
+          category: row.category,
+          amount: row.amount,
+          target: row.target,
+          method: row.method,
+          months: row.months,
+          receiptNo: row.receiptNo,
+          note: row.note
+        };
+      };
+
+      const txAuditSummary = function (row) {
+        return (KIND[row.kind] || {}).label + "｜" + (row.category || "未分類") + "｜NT$ " +
+          fmtMoney(row.amount) + "（" + row.date + "）";
+      };
+
+      /** 收入若含折扣，會自動產生一筆對應支出；刪除時需一併帶走 */
+      const linkedExpenseOf = function (id) {
+        return state.tx.find(function (t) {
+          return t.kind === "expense" && String(t.linkedTxId || "") === String(id);
+        });
+      };
+
       const removeTx = function (id) {
         if (!canDelete) { toast("您沒有刪除權限", true); return; }
         const row = state.tx.find(function (t) { return t.id === id; });
         if (!row) return;
         askDeleteReason(row).then(function (reason) {
           if (!reason) return;
-          const snapshot = {
-            id: row.id,
-            kind: row.kind,
-            date: row.date,
-            category: row.category,
-            amount: row.amount,
-            target: row.target,
-            method: row.method,
-            months: row.months,
-            receiptNo: row.receiptNo,
-            note: row.note
-          };
+          const snapshot = txSnapshot(row);
           Model.removeTx(db, cid, id).then(function () {
             /* 若刪除的是收入，一併刪除由折扣自動產生的對應支出 */
             if (row.kind === "income") {
-              const linked = state.tx.find(function (t) {
-                return t.kind === "expense" && String(t.linkedTxId || "") === String(id);
-              });
+              const linked = linkedExpenseOf(id);
               if (linked) return Model.removeTx(db, cid, linked.id);
             }
           }).then(function () {
             toast("已刪除，並留下稽核紀錄");
             return Model.saveAudit(db, cid, {
               action: "delete",
-              summary: (KIND[row.kind] || {}).label + "｜" + (row.category || "未分類") + "｜NT$ " +
-                fmtMoney(row.amount) + "（" + row.date + "）",
+              summary: txAuditSummary(row),
               reason: reason,
               detail: snapshot
             }, { uid: context.uid, name: context.name });
@@ -8320,6 +8358,87 @@
             toast("刪除失敗：" + (e && e.message ? e.message : "請稍後再試"), true);
           });
         });
+      };
+
+      /** 批次刪除：依勾選的 id 清單，一次填寫原因後刪除，並留下各自稽核紀錄 */
+      const removeSelectedTx = function (kind) {
+        if (!canDelete) { toast("您沒有刪除權限", true); return; }
+        const listEl = container.querySelector("#fin_list_" + kind);
+        const ids = listEl
+          ? Array.prototype.map.call(listEl.querySelectorAll("[data-fin-check]:checked"), function (x) {
+              return x.getAttribute("data-fin-check");
+            })
+          : [];
+        const rows = ids.map(function (id) {
+          return state.tx.find(function (t) { return t.id === id; });
+        }).filter(Boolean);
+        if (!rows.length) { toast("請先勾選要刪除的資料", true); return; }
+        askDeleteReason(rows).then(function (reason) {
+          if (!reason) return;
+          /* 收入連動的折扣支出也需一併刪除，先組出完整（去重）清單 */
+          const allIds = [];
+          rows.forEach(function (r) {
+            allIds.push(r.id);
+            if (r.kind === "income") {
+              const linked = linkedExpenseOf(r.id);
+              if (linked) allIds.push(linked.id);
+            }
+          });
+          const uniq = allIds.filter(function (v, i) { return allIds.indexOf(v) === i; });
+          Promise.all(uniq.map(function (id) { return Model.removeTx(db, cid, id); }))
+            .then(function () {
+              return Promise.all(rows.map(function (r) {
+                return Model.saveAudit(db, cid, {
+                  action: "delete",
+                  summary: txAuditSummary(r),
+                  reason: reason,
+                  detail: txSnapshot(r)
+                }, { uid: context.uid, name: context.name });
+              }));
+            })
+            .then(function () {
+              toast("已刪除 " + rows.length + " 筆，並留下稽核紀錄");
+            })
+            .catch(function (e) {
+              toast("批次刪除失敗：" + (e && e.message ? e.message : "請稍後再試"), true);
+            });
+        });
+      };
+
+      /** 同步「全選」勾選狀態與工具列上的已選筆數 */
+      const updateSelCount = function (kind) {
+        const listEl = container.querySelector("#fin_list_" + kind);
+        const cntEl = container.querySelector('[data-fin-sel-count="' + kind + '"]');
+        if (!listEl) {
+          if (cntEl) cntEl.textContent = "0";
+          return;
+        }
+        const boxes = listEl.querySelectorAll("[data-fin-check]");
+        const checked = listEl.querySelectorAll("[data-fin-check]:checked");
+        if (cntEl) cntEl.textContent = String(checked.length);
+        const isAll = boxes.length > 0 && checked.length === boxes.length;
+        const isPartial = checked.length > 0 && checked.length < boxes.length;
+        container.querySelectorAll('[data-fin-check-all="' + kind + '"]').forEach(function (all) {
+          all.checked = isAll;
+          all.indeterminate = isPartial;
+        });
+      };
+
+      /** 綁定單筆勾選與全選控制（輸入關鍵字即時刷新清單後需再次呼叫） */
+      const bindTxChecks = function (kind) {
+        container.querySelectorAll('[data-fin-check-all="' + kind + '"]').forEach(function (cb) {
+          cb.onchange = function () {
+            const listEl = container.querySelector("#fin_list_" + kind);
+            if (listEl) {
+              listEl.querySelectorAll("[data-fin-check]").forEach(function (x) { x.checked = cb.checked; });
+            }
+            updateSelCount(kind);
+          };
+        });
+        container.querySelectorAll('[data-fin-check-kind="' + kind + '"]').forEach(function (cb) {
+          cb.onchange = function () { updateSelCount(kind); };
+        });
+        updateSelCount(kind);
       };
 
       const removeBank = function (id) {
