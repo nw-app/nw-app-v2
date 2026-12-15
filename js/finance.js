@@ -3170,6 +3170,18 @@
         return r ? String(r.name || "") : "";
       };
 
+      /** 將對象字串拆為 { unit, name }：住戶標籤 → 戶號＋姓名；非住戶對象 → 只回傳名稱 */
+      const targetUnitNameOf = function (target) {
+        const raw = String(target || "").trim();
+        if (!raw) return { unit: "", name: "" };
+        const unit = residentUnitOf(raw);
+        if (unit) {
+          const rest = raw.slice(unit.length).trim();
+          return { unit: unit, name: rest || residentNameOf(unit) };
+        }
+        return { unit: "", name: raw };
+      };
+
       /**
        * 批次匯入的對象欄位正規化：
        * - 若只輸入戶號，自動補上姓名 → "戶號 姓名"
@@ -3862,14 +3874,17 @@
             (canWrite ? "，可點擊「＋ 新增" + esc(meta.label) + "」建立第一筆。" : "。") + "</div></div>";
         }
         return '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead><tr>' +
-          "<th>日期</th><th>沖銷月份</th><th>類別</th><th>對象</th><th>金額</th><th>收款方式</th><th>單據編號</th><th>備註</th>" +
+          "<th>日期</th><th>沖銷月份</th><th>類別</th><th>戶號</th><th>姓名</th><th>金額</th><th>收款方式</th><th>單據編號</th><th>備註</th>" +
           '<th style="text-align:left;">操作</th></tr></thead><tbody>' +
           list.map(function (t) {
             return "<tr>" +
               '<td data-label="日期">' + esc(t.date) + "</td>" +
               '<td data-label="沖銷月份">' + esc((t.months && t.months.length) ? t.months.join("、") : "—") + "</td>" +
               '<td data-label="類別"><span class="fin-tag" style="background:' + meta.bg + ";color:" + meta.color + ';">' + esc(t.category || "未分類") + "</span></td>" +
-              '<td data-label="對象">' + esc(t.target || "—") + "</td>" +
+              (function (tu) {
+                return '<td data-label="戶號">' + esc(tu.unit || "—") + "</td>" +
+                  '<td data-label="姓名">' + esc(tu.name || "—") + "</td>";
+              })(targetUnitNameOf(t.target)) +
               '<td class="num" data-label="金額" style="color:' + meta.color + ';">' + (kind === "expense" ? "-" : "+") + fmtMoney(t.amount) +
               (kind === "income" && toNum(t.discount, 0) > 0
                 ? '<div style="font-size:calc(11px * var(--fs, 1));font-weight:800;color:#b91c1c;margin-top:2px;">折扣 ' + fmtMoney(t.discount) + '</div>'
@@ -7691,10 +7706,24 @@
                 "</div>" +
                 '<div class="fin-hint">若填入折扣金額，系統將自動新增一筆對應類別的支出明細（例如「超商手續費」）。</div>';
             })() : "") +
-            field("對象（" + (kind === "income" ? "住戶戶號 / 繳費人" : "受款廠商 / 個人") + "）",
-              '<input id="fin_tx_target" list="fin_target_list" value="' + esc(cur.target) + '" style="' + inputStyle + '" placeholder="' +
-              (kind === "income" ? "例如：A-12-3 王先生" : "例如：大大清潔公司") + '"/>' +
-              '<datalist id="fin_target_list">' + targets.map(function (v) { return '<option value="' + esc(v) + '"></option>'; }).join("") + "</datalist>") +
+            (function () {
+              const tu = targetUnitNameOf(cur.target);
+              const unitList = [];
+              const nameList = [];
+              targets.forEach(function (v) {
+                const p = targetUnitNameOf(v);
+                if (p.unit && unitList.indexOf(p.unit) === -1) unitList.push(p.unit);
+                if (p.name && nameList.indexOf(p.name) === -1) nameList.push(p.name);
+              });
+              return '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">' +
+                field("戶號", '<input id="fin_tx_unit" list="fin_unit_list" value="' + esc(tu.unit) + '" style="' + inputStyle + '" placeholder="' +
+                  (kind === "income" ? "例如：A-12-3" : "選填") + '"/>' +
+                  '<datalist id="fin_unit_list">' + unitList.map(function (v) { return '<option value="' + esc(v) + '"></option>'; }).join("") + "</datalist>") +
+                field("姓名", '<input id="fin_tx_name" list="fin_name_list" value="' + esc(tu.name) + '" style="' + inputStyle + '" placeholder="' +
+                  (kind === "income" ? "例如：王先生" : "例如：大大清潔公司") + '"/>' +
+                  '<datalist id="fin_name_list">' + nameList.map(function (v) { return '<option value="' + esc(v) + '"></option>'; }).join("") + "</datalist>") +
+                "</div>";
+            })() +
             '<div class="field" style="gap:6px;margin:0;">' +
             '<label style="font-size:calc(11px * var(--fs, 1));font-weight:800;color:#6b7280;">沖銷月份（可單選或複選）</label>' +
             '<div style="display:flex;gap:8px;align-items:center;">' +
@@ -7740,6 +7769,18 @@
           dateInput.onchange = function () {
             receiptInput.value = nextReceiptNo(kind, String(dateInput.value || "").trim(), "");
           };
+        }
+
+        /* 對象：輸入戶號自動帶入住戶姓名（僅在姓名為空時） */
+        const unitInput = m.modal.querySelector("#fin_tx_unit");
+        const nameInput = m.modal.querySelector("#fin_tx_name");
+        if (unitInput && nameInput) {
+          unitInput.addEventListener("change", function () {
+            const u = String(unitInput.value || "").trim();
+            if (!u || String(nameInput.value || "").trim()) return;
+            const nm = residentNameOf(u);
+            if (nm) nameInput.value = nm;
+          });
         }
 
         /* 沖銷月份：可單選或複選 */
@@ -7851,7 +7892,10 @@
             date: date,
             category: category,
             amount: amount,
-            target: String((m.modal.querySelector("#fin_tx_target") || {}).value || "").trim(),
+            target: [
+              String((m.modal.querySelector("#fin_tx_unit") || {}).value || "").trim(),
+              String((m.modal.querySelector("#fin_tx_name") || {}).value || "").trim()
+            ].filter(Boolean).join(" "),
             method: method,
             bookId: bookId,
             months: months.slice(),
@@ -8437,7 +8481,17 @@
           }
           const date = toYmd(pick(raw, ["日期", "date"]));
           const category = String(pick(raw, ["類別", "类别", "科目", "category"])).trim();
-          const target = normalizeTarget(pick(raw, ["對象", "对象", "繳費人", "target"]));
+          /* 戶號與姓名：支援新格式（分開兩欄）與舊格式（單一「對象」欄） */
+          let unit = String(pick(raw, ["戶號", "户号", "unit", "門牌"])).trim();
+          let name = String(pick(raw, ["姓名", "name"])).trim();
+          if (!unit && !name) {
+            const legacy = targetUnitNameOf(normalizeTarget(pick(raw, ["對象", "对象", "繳費人", "target"])));
+            unit = legacy.unit;
+            name = legacy.name;
+          } else if (unit && !name) {
+            name = residentNameOf(unit); /* 只填戶號時自動補上姓名 */
+          }
+          const target = [unit, name].filter(Boolean).join(" ");
           const amountText = String(pick(raw, ["金額", "金额", "amount"])).replace(/[,\s$]/g, "");
           const amount = Number(amountText);
           const bookName = String(pick(raw, ["帳本", "帐本", "帳戶", "book"])).trim();
@@ -8464,6 +8518,7 @@
           }
           return {
             no: i + 1, kind: kind, date: date, category: category, target: target,
+            unit: unit, name: name,
             amount: Number.isFinite(amount) ? amount : 0,
             bookId: bk ? String(bk.id) : "", bookName: bk ? String(bk.name || "") : "",
             months: months, receiptNo: receiptNo, note: note, errs: errs,
@@ -8478,7 +8533,7 @@
             '<div style="display:grid;gap:12px;">' +
             '<div class="fin-hint">支援 Excel（.xlsx／.xls）與 CSV。欄位：' +
             (onlyKind ? "" : "類型（收入／支出）、") +
-            '日期、類別、對象（可只填戶號，系統自動補上姓名）、金額、帳本、沖銷月份（選填）、備註（選填）' +
+            '日期、類別、戶號、姓名（可只填戶號，系統自動補上姓名）、金額、帳本、沖銷月份（選填）、備註（選填）' +
             (onlyKind === "income" || !onlyKind ? "、折扣金額（選填，收入適用）、折扣類別（選填，收入適用）" : "") +
             '。「帳本」請填帳本名稱，找不到對應帳本者該列不匯入。單號由系統自動產生。' +
             (onlyKind ? " 本次匯入將全部視為「" + (onlyKind === "expense" ? "支出" : "收入") + "」。" : "") +
@@ -8524,18 +8579,20 @@
             const discHeader = showDiscount ? "<th>折扣</th>" : "";
             listEl.innerHTML = parsed.length
               ? '<div class="fin-table-wrap"><table class="fin-table"><thead><tr>' +
-                "<th>列</th>" + typeHeader + "<th>日期</th><th>類別</th><th>對象</th><th>金額</th>" + discHeader + "<th>帳本</th><th>狀態</th>" +
+                "<th>列</th>" + typeHeader + "<th>日期</th><th>類別</th><th>戶號</th><th>姓名</th><th>金額</th>" + discHeader + "<th>帳本</th><th>狀態</th>" +
                 "</tr></thead><tbody>" +
-                show.map(function (r) {
+                show.map(function (r, idx) {
                   const discCell = showDiscount
                     ? '<td class="num">' + (r.kind === "income" && r.discount > 0 ? fmtMoney(r.discount) : "—") + "</td>"
                     : "";
+                  const editStyle = inputStyle + "padding:6px 8px;font-weight:700;";
                   return "<tr>" +
                     "<td>" + esc(String(r.no)) + "</td>" +
                     (onlyKind ? "" : "<td>" + (r.kind === "expense" ? "支出" : "收入") + "</td>") +
                     "<td>" + esc(r.date || "—") + "</td>" +
                     "<td>" + esc(r.category || "—") + "</td>" +
-                    "<td>" + esc(r.target || "—") + "</td>" +
+                    '<td><input data-imp-unit="' + idx + '" value="' + esc(r.unit || "") + '" style="' + editStyle + '"/></td>' +
+                    '<td><input data-imp-name="' + idx + '" value="' + esc(r.name || "") + '" style="' + editStyle + '"/></td>' +
                     '<td class="num">' + fmtMoney(r.amount) + "</td>" +
                     discCell +
                     "<td>" + esc(r.bookName || "—") + "</td>" +
@@ -8547,6 +8604,31 @@
                 "</tbody></table></div>" +
                 (parsed.length > show.length ? '<div class="fin-hint">僅顯示前 200 列，其餘將一併匯入。</div>' : "")
               : "";
+            /* 戶號／姓名可直接於預覽表編輯；只填戶號時自動補上姓名 */
+            listEl.querySelectorAll("[data-imp-unit]").forEach(function (inp) {
+              inp.onchange = function () {
+                const r = parsed[Number(inp.getAttribute("data-imp-unit"))];
+                if (!r) return;
+                r.unit = String(inp.value || "").trim();
+                if (!String(r.name || "").trim() && r.unit) {
+                  const auto = residentNameOf(r.unit);
+                  if (auto) {
+                    r.name = auto;
+                    const nameInp = listEl.querySelector('[data-imp-name="' + inp.getAttribute("data-imp-unit") + '"]');
+                    if (nameInp) nameInp.value = auto;
+                  }
+                }
+                r.target = [r.unit, r.name].filter(Boolean).join(" ");
+              };
+            });
+            listEl.querySelectorAll("[data-imp-name]").forEach(function (inp) {
+              inp.onchange = function () {
+                const r = parsed[Number(inp.getAttribute("data-imp-name"))];
+                if (!r) return;
+                r.name = String(inp.value || "").trim();
+                r.target = [r.unit, r.name].filter(Boolean).join(" ");
+              };
+            });
           }
           if (okBtn) {
             okBtn.disabled = !good.length;
@@ -8561,19 +8643,20 @@
           const bkName = state.books.length ? String(state.books[0].name || "") : "";
           const typeLabel = onlyKind === "expense" ? "支出" : onlyKind === "income" ? "收入" : "收入";
           const sampleCat = onlyKind === "expense" ? "清潔維護" : onlyKind === "income" ? "管理費" : "管理費";
-          const sampleTarget = onlyKind === "expense" ? "大大清潔公司" : onlyKind === "income" ? "A-1-1 王大明" : "A-1-1 王大明";
+          const sampleUnit = onlyKind === "expense" ? "" : "A-1-1";
+          const sampleName = onlyKind === "expense" ? "大大清潔公司" : "王大明";
           const sampleAmt = onlyKind === "expense" ? 8000 : onlyKind === "income" ? 1500 : 1500;
           const sampleNote = onlyKind === "expense" ? "每月清潔" : onlyKind === "income" ? "當月管理費" : "當月管理費";
           const showDiscount = onlyKind === "income" || !onlyKind;
           const headers = onlyKind
-            ? ["日期", "類別", "對象", "金額", "帳本", "沖銷月份", "備註"]
+            ? ["日期", "類別", "戶號", "姓名", "金額", "帳本", "沖銷月份", "備註"]
                 .concat(showDiscount ? ["折扣金額", "折扣類別"] : [])
-            : ["類型", "日期", "類別", "對象", "金額", "帳本", "沖銷月份", "備註"]
+            : ["類型", "日期", "類別", "戶號", "姓名", "金額", "帳本", "沖銷月份", "備註"]
                 .concat(showDiscount ? ["折扣金額", "折扣類別"] : []);
           const sample = onlyKind
-            ? [todayStr(), sampleCat, sampleTarget, sampleAmt, bkName, todayStr().slice(0, 7), sampleNote]
+            ? [todayStr(), sampleCat, sampleUnit, sampleName, sampleAmt, bkName, todayStr().slice(0, 7), sampleNote]
                 .concat(showDiscount ? [15, DEFAULT_DISCOUNT_CATEGORY] : [])
-            : [typeLabel, todayStr(), sampleCat, sampleTarget, sampleAmt, bkName, todayStr().slice(0, 7), sampleNote]
+            : [typeLabel, todayStr(), sampleCat, sampleUnit, sampleName, sampleAmt, bkName, todayStr().slice(0, 7), sampleNote]
                 .concat(showDiscount ? [15, DEFAULT_DISCOUNT_CATEGORY] : []);
           try {
             const wb = XLSX.utils.book_new();
