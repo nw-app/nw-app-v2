@@ -791,11 +791,11 @@
   /* 清潔＋打卡＋紀錄合併分頁：三個子分頁 */
   function renderCleanGroup() {
     const root = cleanRoot();
-    if (state.cleanSub !== "patrol" && state.cleanSub !== "record") state.cleanSub = "clean";
+    if (state.cleanSub !== "clean" && state.cleanSub !== "record") state.cleanSub = "patrol";
     root.innerHTML = `
       <div class="wc-subtabs" role="tablist" aria-label="清潔子分頁">
-        <button class="wc-subtab" type="button" role="tab" data-clean-sub="clean"${state.cleanSub === "clean" ? ' aria-current="page"' : ""}>清潔</button>
         <button class="wc-subtab" type="button" role="tab" data-clean-sub="patrol"${state.cleanSub === "patrol" ? ' aria-current="page"' : ""}>打卡</button>
+        <button class="wc-subtab" type="button" role="tab" data-clean-sub="clean"${state.cleanSub === "clean" ? ' aria-current="page"' : ""}>清潔</button>
         <button class="wc-subtab" type="button" role="tab" data-clean-sub="record"${state.cleanSub === "record" ? ' aria-current="page"' : ""}>紀錄</button>
       </div>
       <div id="wcCleanPane"></div>
@@ -2115,8 +2115,18 @@
     }
   }
 
-  function openScanModal() {
-    if (typeof Html5Qrcode !== "function") { toast("掃碼元件未載入，請重新整理", true); return; }
+  async function openScanModal() {
+    if (typeof Html5Qrcode !== "function") {
+      try {
+        toast("載入掃碼元件中…");
+        await loadScriptOnce("https://unpkg.com/html5-qrcode");
+      } catch (e) {
+        console.warn("load html5-qrcode failed", e);
+        toast("掃碼元件載入失敗，請檢查網路後重試", true);
+        return;
+      }
+      if (typeof Html5Qrcode !== "function") { toast("掃碼元件未載入，請重新整理", true); return; }
+    }
     if (state.scanner) return;
     const wrap = document.createElement("div");
     wrap.id = "wcScanWrap";
