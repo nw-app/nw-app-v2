@@ -16,9 +16,9 @@
     });
   } catch {}
 
-  /* 掃碼鏡頭：手機／平板優先前鏡頭（沿用 pwa.js 的行動裝置偵測），優先鏡頭失敗時自動改用另一顆鏡頭 */
+  /* 掃碼鏡頭：手機／平板預設使用「後鏡頭」（適合掃描巡邏點 QR code），失敗時自動改用前鏡頭 */
   async function nwStartScannerWithFacing(scanner, options, onScan, onErr) {
-    const order = (typeof window.nwScanFacingOrder === "function") ? window.nwScanFacingOrder() : ["environment"];
+    const order = ["environment", "user"];
     let lastErr = null;
     for (let i = 0; i < order.length; i++) {
       try {
@@ -2115,6 +2115,46 @@
     }
   }
 
+  /* ---------- 掃描成功：提示音 ＋ 畫面提示 ---------- */
+  /* 以 WebAudio 產生短促提示音，無需額外音檔 */
+  function playScanBeep() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.setValueAtTime(1318, now + 0.09);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.3, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+      osc.onended = () => { try { ctx.close(); } catch {} };
+    } catch (e) { console.warn("scan beep failed", e); }
+  }
+
+  /* 掃描成功：於掃碼畫面上覆蓋綠色打勾提示，並震動（支援時） */
+  function showScanSuccess() {
+    playScanBeep();
+    if (navigator.vibrate) { try { navigator.vibrate(60); } catch {} }
+    const wrap = document.getElementById("wcScanWrap");
+    if (!wrap || document.getElementById("wcScanOk")) return;
+    const ok = document.createElement("div");
+    ok.id = "wcScanOk";
+    ok.style.cssText = "position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(16,185,129,.88);color:#fff;";
+    ok.innerHTML = `
+      <div style="width:78px;height:78px;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-size:46px;line-height:1;">&#10003;</div>
+      <div style="font-size:19px;font-weight:900;">掃描成功</div>
+    `;
+    wrap.appendChild(ok);
+  }
+
   async function openScanModal() {
     if (typeof Html5Qrcode !== "function") {
       try {
@@ -2157,11 +2197,14 @@
     nwStartScannerWithFacing(scanner, cfg, async (text) => {
       if (!state.scanner) return;
       state.scanner = null;
+      showScanSuccess();
       try { await scanner.stop(); } catch {}
       try { scanner.clear(); } catch {}
-      const w = document.getElementById("wcScanWrap");
-      if (w && w.parentNode) w.parentNode.removeChild(w);
-      handlePatrolCode(text);
+      window.setTimeout(() => {
+        const w = document.getElementById("wcScanWrap");
+        if (w && w.parentNode) w.parentNode.removeChild(w);
+        handlePatrolCode(text);
+      }, 650);
     }, () => {}).catch((err) => {
       console.warn("camera start failed", err);
       state.scanner = null;
@@ -2266,8 +2309,7 @@
     if (window.NwWorkerDuty && typeof window.NwWorkerDuty.bindFuncSheet === "function") {
       window.NwWorkerDuty.bindFuncSheet(el.nav, (k) => {
         if (k === "journal") switchTab("journal");
-        else if (k === "clean") switchTab("clean");
-        else if (k === "patrol") switchTab("patrol");
+        else if (k === "clean" || k === "patrol") switchTab("patrol");
       });
     }
     if (el.userChip) el.userChip.onclick = () => openProfileModal();
@@ -2330,7 +2372,7 @@
       embedCtx = o;
       embedRoot = o.root || null;
       state.tab = "clean";
-      state.cleanSub = o.sub === "patrol" ? "patrol" : "clean";
+      state.cleanSub = o.sub === "clean" ? "clean" : "patrol";
       state.communityId = String(o.communityId || "");
       state.user = o.user || null;
       state.profile = o.profile || {};

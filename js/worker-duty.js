@@ -3778,7 +3778,7 @@
     }
 
     function showTab(t) {
-      if (t === "clean") { openCleanTab("clean"); return; }
+      if (t === "clean") { openCleanTab("patrol"); return; }
       if (!tabs[t]) return;
       if (currentTab === "clean") unmountClean();
       currentTab = t;
@@ -3806,7 +3806,7 @@
     });
     bindFuncSheet(nav, (k) => {
       if (k === "journal") showTab("journal");
-      else if (k === "clean") openCleanTab("clean");
+      else if (k === "clean") openCleanTab("patrol");
       else if (k === "patrol") openCleanTab("patrol");
     });
     if (els.userChip) els.userChip.onclick = () => openProfileModal();
