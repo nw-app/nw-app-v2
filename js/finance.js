@@ -263,6 +263,10 @@
       ".fin-table .ops{display:flex;gap:6px;flex-wrap:wrap;}",
       ".fin-table .fin-check-col{width:40px;text-align:center;}",
       ".fin-table .fin-check-col input{width:18px;height:18px;cursor:pointer;vertical-align:middle;}",
+      /* 費用總覽：點擊金額儲存格直接編輯 */
+      ".fin-fee-cell{cursor:pointer;}",
+      ".fin-fee-cell:hover{background:rgba(37,99,235,.06);}",
+      ".fin-cell-input{flex:1 1 auto;width:100%;min-width:0;padding:4px 6px;border:1.5px solid rgba(37,99,235,.55);border-radius:8px;font-size:calc(13px * var(--fs, 1));font-weight:800;text-align:right;box-sizing:border-box;}",
       ".fin-btn-notice{background:#b45309;border-color:rgba(0,0,0,.08);color:#fff;}",
       ".fin-btn-notice:hover{box-shadow:0 12px 26px rgba(180,83,9,.32);}",
       ".btn-line{background:#06C755;border-color:rgba(0,0,0,0);color:#fff;}",
@@ -466,7 +470,11 @@
       formCodes: { day: "D", month: "M", year: "Y", custom: "C" },
       detailFormCodes: { income: "IN", expense: "EX" },
       subtitle: "QAi生活網　財報系統產出"
-    }
+    },
+    /* PDF 簽核欄位預設名稱（可於匯出 PDF 時自訂名稱，並記住設定） */
+    pdfSigns: ["主任委員", "副主任委員", "財務委員", "監察委員", "物業公司", "製表人"],
+    /* 管理費／費用名目的預設起算月份（YYYY-MM；可於「設定」子分頁統一設定，個別住戶仍可自訂覆寫） */
+    feeStartMonth: ""
   };
 
   /** 財報類型 → 類別設定的 key */
@@ -577,6 +585,11 @@
         const ed = payload.enableDate.trim();
         data.enableDate = /^\d{4}-\d{2}-\d{2}$/.test(ed) ? ed : "";
       }
+      // 管理費／費用名目的預設起算月份（未帶入時不覆寫既有值）
+      if (payload && typeof payload.feeStartMonth === "string") {
+        const fs = payload.feeStartMonth.trim();
+        data.feeStartMonth = /^\d{4}-\d{2}$/.test(fs) ? fs : "";
+      }
       // 定期收支項目（未帶入時不覆寫既有值）
       if (payload && Array.isArray(payload.recurring)) {
         data.recurring = Model.normalizeRecurring(payload.recurring);
@@ -588,6 +601,10 @@
       // PDF 抬頭設定（LOGO、表單編號格式、副標語）
       if (payload && payload.pdfHeader && typeof payload.pdfHeader === "object") {
         data.pdfHeader = Model.normalizePdfHeader(payload.pdfHeader);
+      }
+      // PDF 簽核欄位名稱（未帶入時不覆寫既有值）
+      if (payload && Array.isArray(payload.pdfSigns)) {
+        data.pdfSigns = Model.normalizePdfSigns(payload.pdfSigns);
       }
       // 各費用名目「帶入的車位類別」設定（未帶入時不覆寫既有值）
       if (payload && payload.feeParkingSel && typeof payload.feeParkingSel === "object") {
@@ -631,6 +648,21 @@
         },
         subtitle: String(src.subtitle != null ? src.subtitle : def.subtitle)
       };
+    },
+
+    /** PDF 簽核欄位名稱：正規化為去除空白、去重（保留順序）的名稱陣列；全空時退回預設 */
+    normalizePdfSigns: function (list) {
+      const def = DEFAULT_CONFIG.pdfSigns;
+      if (!Array.isArray(list)) return def.slice();
+      const seen = {};
+      const out = [];
+      list.forEach(function (x) {
+        const v = String(x == null ? "" : x).trim();
+        if (!v || seen[v]) return;
+        seen[v] = true;
+        out.push(v);
+      });
+      return out.length ? out : def.slice();
     },
 
     /** 催收通知函內容設定：正規化欄位 */
@@ -1267,18 +1299,14 @@
         return sec(no, title, '<div class="note">' + esc(noteText || Export.autoNote(kind, agg, fees)) + "</div>");
       };
 
-      /* 簽核欄位 */
-      const SIGN_ALL = ["主任委員", "副主任委員", "財務委員", "監察委員", "物業公司", "製表人"];
+      /* 簽核欄位（名稱可由設定自訂；未帶入時採預設） */
       const signBlock = function () {
         const by = String(cfg.exportedBy || "").trim();
-        let selected;
-        if (Array.isArray(cfg.signatures)) {
-          selected = cfg.signatures;
-        } else {
-          selected = SIGN_ALL;
-        }
-        const items = SIGN_ALL.filter(function (n) { return selected.indexOf(n) !== -1; })
-          .map(function (n) { return [n, n === "製表人" ? by : ""]; });
+        /* 直接採帶入的名稱（已為自訂後的名稱），不再對照固定清單，避免自訂名稱被過濾掉 */
+        const selected = Array.isArray(cfg.signatures)
+          ? cfg.signatures.map(function (n) { return String(n == null ? "" : n).trim(); }).filter(Boolean)
+          : DEFAULT_CONFIG.pdfSigns.slice();
+        const items = selected.map(function (n) { return [n, n === "製表人" ? by : ""]; });
         if (!items.length) return "";
         const cols = items.length;
         return '<div class="sign" style="grid-template-columns:repeat(' + cols + ',1fr);">' + items.map(function (it) {
@@ -1369,11 +1397,20 @@
             { k: "銀行期末餘額", v: agg.bankBalance }
           ]), from) +
           sec("二、", "收支類別統計", catDual) +
-          (fees ? sec("三、", "管理費收繳統計", tableHtml(
-            ["應收總額(元)", "實收總額(元)", "未收金額(元)", "收繳率"],
-            [[moneyCell(fees.due), moneyCell(fees.received), moneyCell((fees.due || 0) - (fees.received || 0)),
-              ctr(fees.rate !== null && fees.rate !== undefined ? fees.rate.toFixed(1) + "%" : "—")]]
-          )) : "") +
+          (fees ? sec("三、", "管理費收繳統計", (function () {
+            const col = fees.collection || {};
+            const labelCell = function (t) { return "<td>" + esc(t) + "</td>"; };
+            return tableHtml(
+              ["項目", "金額(元)"],
+              [
+                [labelCell("本月應收已收"), moneyCell(col.curReceived)],
+                [labelCell("本月應收未收"), moneyCell(col.curOwe)],
+                [labelCell("前期應收本月已收"), moneyCell(col.priorPaid)],
+                [labelCell("前期應收本月未收"), moneyCell(col.priorOwe)],
+                [labelCell("預收"), moneyCell(col.advance)]
+              ]
+            );
+          })()) : "") +
           sec("四、", "銀行帳戶月結", tableHtml(
             ["帳本／帳戶", "期初餘額(元)", "本月存入(元)", "本月提出(元)", "期末餘額(元)"],
             bankRows,
@@ -2391,6 +2428,8 @@
         fees: [],
         feeExtras: [],
         feeSubTab: "base",
+        /* 費用總覽搜尋關鍵字（編號／戶號／姓名），重繪後仍保留 */
+        feeQ: "",
         budgets: {},
         activeBookId: "",
         arrearsSort: "owe",
@@ -2412,7 +2451,9 @@
           recurring: [],
           notice: Object.assign({}, DEFAULT_CONFIG.notice),
           pdfHeader: Model.normalizePdfHeader(DEFAULT_CONFIG.pdfHeader),
-          enableDate: ""
+          pdfSigns: DEFAULT_CONFIG.pdfSigns.slice(),
+          enableDate: "",
+          feeStartMonth: ""
         },
         configUpdatedAt: "",
         residents: [],
@@ -2499,7 +2540,9 @@
           recurring: cfgList("recurring").map(function (it) { return Object.assign({}, it); }),
           notice: Object.assign({}, DEFAULT_CONFIG.notice, (state.config && state.config.notice) || {}),
           pdfHeader: Model.normalizePdfHeader(Object.assign({}, DEFAULT_CONFIG.pdfHeader, (state.config && state.config.pdfHeader) || {})),
-          enableDate: String((state.config && state.config.enableDate) || "")
+          pdfSigns: Model.normalizePdfSigns((state.config && state.config.pdfSigns) || DEFAULT_CONFIG.pdfSigns),
+          enableDate: String((state.config && state.config.enableDate) || ""),
+          feeStartMonth: String((state.config && state.config.feeStartMonth) || "")
         };
       };
 
@@ -2773,8 +2816,10 @@
               };
             }) : [],
             enableDate: v && typeof v.enableDate === "string" ? v.enableDate : "",
+            feeStartMonth: v && typeof v.feeStartMonth === "string" ? v.feeStartMonth : "",
             notice: Object.assign({}, DEFAULT_CONFIG.notice, (v && v.notice) || {}),
-            pdfHeader: Model.normalizePdfHeader(Object.assign({}, DEFAULT_CONFIG.pdfHeader, (v && v.pdfHeader) || {}))
+            pdfHeader: Model.normalizePdfHeader(Object.assign({}, DEFAULT_CONFIG.pdfHeader, (v && v.pdfHeader) || {})),
+            pdfSigns: Model.normalizePdfSigns(v && v.pdfSigns)
           };
           /* 各費用名目已帶入的車位類別：由設定值還原（重整後仍保留） */
           state.feeParkingSel = Object.assign({}, state.config.feeParkingSel);
@@ -3220,11 +3265,17 @@
         return state.fees.find(function (f) { return f.userId === String(userId || ""); }) || null;
       };
 
-      /** 該住戶的管理費起算月份（YYYY-MM）：未設定時為空（不預設啟用月份，可取消起算月份） */
+      /** 「設定」子分頁統一設定的預設起算月份（YYYY-MM；未設定時為空＝不限制） */
+      const defaultFeeStart = function () {
+        const s = String((state.config && state.config.feeStartMonth) || "").trim();
+        return /^\d{4}-\d{2}$/.test(s) ? s : "";
+      };
+
+      /** 該住戶的管理費起算月份（YYYY-MM）：住戶個別設定優先，未設定時採用「設定」子分頁的統一預設 */
       const feeStartMonth = function (userId) {
         const f = feeOf(userId);
         const s = f ? String(f.startMonth || "").trim() : "";
-        return /^\d{4}-\d{2}$/.test(s) ? s : "";
+        return /^\d{4}-\d{2}$/.test(s) ? s : defaultFeeStart();
       };
 
       /** 管理費的固定科目名稱（其餘費用名目為社區自訂） */
@@ -3242,10 +3293,10 @@
         return extraItemsOf(userId).find(function (it) { return String(it.category || "") === cat; }) || null;
       };
 
-      /** 額外名目的起算月份（YYYY-MM）：未設定時為空（不預設啟用月份，可取消起算月份） */
+      /** 額外名目的起算月份（YYYY-MM）：個別設定優先，未設定時採用「設定」子分頁的統一預設 */
       const extraStartMonth = function (item) {
         const s = item ? String(item.startMonth || "").trim() : "";
-        return /^\d{4}-\d{2}$/.test(s) ? s : "";
+        return /^\d{4}-\d{2}$/.test(s) ? s : defaultFeeStart();
       };
 
       /** 指定月份「科目（category）→ 收入對象（住戶）」的實收金額索引 */
@@ -3336,6 +3387,67 @@
           owe: due - received,
           rows: rows,
           unpaid: rows.filter(function (x) { return x.owe > 0; })
+        };
+      };
+
+      /**
+       * 指定月份的管理費收繳明細（月報表「管理費收繳統計」用）：
+       * - curReceived：本月應收且已收（費用權利認列於本月）
+       * - curOwe：本月應收未收
+       * - priorPaid：本月入帳（依認列日期）、沖銷前期月份（< 本月）的金額
+       * - priorOwe：截至本月之前、前期累計未收金額
+       * - advance：本月入帳、沖銷未來月份（> 本月）的金額（預收）
+       */
+      const feeCollectionStats = function (mm) {
+        const s = feeSummary(mm);
+        /* 費用科目集合（管理費＋自訂費用名目），用以辨識費用收入紀錄 */
+        const catSet = {};
+        catSet[BASE_FEE_CAT] = true;
+        cfgList("feeCategories").forEach(function (c) { catSet[String(c || "").trim()] = true; });
+        const isFeeCat = function (cat) { return !!catSet[String(cat || "").trim()]; };
+
+        /* 本月入帳（依認列日期）沖銷前期／未來月份的金額 */
+        let priorPaid = 0;
+        let advance = 0;
+        state.tx.forEach(function (t) {
+          if (t.kind === "expense") return;
+          if (!isFeeCat(t.category)) return;
+          const cashMonth = String(t.date || "").slice(0, 7);
+          if (cashMonth !== mm) return;
+          const covered = (Array.isArray(t.months) && t.months.length)
+            ? t.months.map(function (x) { return String(x || ""); })
+            : [cashMonth];
+          const per = toNum(t.amount, 0) / covered.length;
+          covered.forEach(function (cm) {
+            if (cm < mm) priorPaid += per;
+            else if (cm > mm) advance += per;
+          });
+        });
+
+        /* 前期累計未收：自最早起算月起，統計所有早於本月的月份之欠繳 */
+        let from = String(enableDate() || "").slice(0, 7);
+        const noteFrom = function (v) {
+          const s2 = String(v || "").slice(0, 7);
+          if (/^\d{4}-\d{2}$/.test(s2) && (!from || s2 < from)) from = s2;
+        };
+        state.residents.forEach(function (r) {
+          noteFrom(feeStartMonth(r.id));
+          extraItemsOf(r.id).forEach(function (it) { noteFrom(extraStartMonth(it)); });
+        });
+        let priorOwe = 0;
+        if (/^\d{4}-\d{2}$/.test(from) && from < mm) {
+          monthsOfRange(from, shiftMonth(mm, -1)).forEach(function (m2) {
+            priorOwe += feeSummary(m2).owe;
+          });
+        }
+
+        return {
+          curDue: s.due,
+          curReceived: s.received,
+          curOwe: s.owe,
+          priorPaid: priorPaid,
+          priorOwe: priorOwe,
+          advance: advance
         };
       };
 
@@ -3481,6 +3593,12 @@
         return h;
       };
 
+      /** 取得 PDF 簽核欄位名稱清單（可由設定自訂；預設為主任委員…製表人） */
+      const pdfSignsCfg = function (over) {
+        if (over != null) return Model.normalizePdfSigns(over);
+        return Model.normalizePdfSigns((state.config && state.config.pdfSigns) || DEFAULT_CONFIG.pdfSigns);
+      };
+
       /** 組出通知函內容（含自訂用語與繳納期限天數） */
       const buildNoticePayload = function (resident, months, override) {
         const cfg = noticeCfg(override);
@@ -3583,7 +3701,9 @@
         return {
           due: due,
           received: received,
-          rate: r.preset === "month" ? (due > 0 ? (received / due) * 100 : 0) : null
+          rate: r.preset === "month" ? (due > 0 ? (received / due) * 100 : 0) : null,
+          /* 月報表：管理費收繳統計五項明細（前期／預收以本月入帳日為判斷基準） */
+          collection: r.preset === "month" ? feeCollectionStats(months[0]) : null
         };
       };
 
@@ -3768,7 +3888,20 @@
         page.style.setProperty("--fin-sticky-offset", hd.offsetHeight + "px");
       };
 
+      /* 上一次渲染的內容情境（分頁＋子分頁），用於判斷重繪後是否還原捲動位置 */
+      let lastRenderCtx = "";
+
       const render = function () {
+        /* 重繪會整個面板重建，先記下目前捲動位置，稍後還原（避免儲存後跳回頂端） */
+        const renderCtx = String(state.tab || "") + "|" + (state.tab === "fees" ? String(state.feeSubTab || "") : "");
+        const prevWrap = (function () {
+          const page = container.querySelector(".fin-page");
+          return page ? page.querySelector(".fin-table-wrap") : null;
+        })();
+        const prevTop = prevWrap ? prevWrap.scrollTop : 0;
+        const prevLeft = prevWrap ? prevWrap.scrollLeft : 0;
+        const restoreScroll = !!prevWrap && renderCtx === lastRenderCtx;
+
         renderTabs();
         const tabMeta = TABS.find(function (t) { return t.id === state.tab; }) || {};
         const tabTitle = tabMeta.label || "財報系統";
@@ -3812,6 +3945,16 @@
 
         bindEvents();
         syncStickyOffset();
+
+        /* 同一分頁重繪（如即時同步）時還原捲動位置，讓畫面停留在原列 */
+        if (restoreScroll) {
+          const wrap = container.querySelector(".fin-table-wrap");
+          if (wrap) {
+            wrap.scrollTop = prevTop;
+            wrap.scrollLeft = prevLeft;
+          }
+        }
+        lastRenderCtx = renderCtx;
       };
 
       /* ---------------- 財報面板（收入 / 支出共用） ---------------- */
@@ -4388,132 +4531,108 @@
 
       /* ---------------- 管理費 ---------------- */
 
-      const renderFeesPanel = function () {
+      /* 費用總覽：彙整每位住戶 × 每個費用名目的金額、實收與欠繳 */
+      const feeOverviewData = function () {
+        const cats = cfgList("feeCategories").slice();
+        const allCats = [BASE_FEE_CAT].concat(cats);
+        const mm = todayStr().slice(0, 7);
+        const idx = paidIndex(mm);
+        const arrears = feeArrears();
+        const residentRows = state.residents.map(function (r) {
+          const amounts = {};
+          let total = 0;
+          let collected = 0;
+          allCats.forEach(function (catName) {
+            let amount = 0;
+            if (catName === BASE_FEE_CAT) {
+              const f = feeOf(r.id);
+              amount = f ? toNum(f.amount, 0) : 0;
+            } else {
+              const it = extraItemOf(r.id, catName);
+              amount = it ? toNum(it.amount, 0) : 0;
+            }
+            amounts[catName] = amount;
+            total += amount;
+            const got = paidLookup(idx, catName, r.label);
+            collected += Math.min(got, amount);
+          });
+          const owes = (arrears[r.id] || []).length > 0 || (total > 0 && collected < total);
+          return { r: r, amounts: amounts, total: total, collected: collected, owes: owes };
+        });
+        const ovNoNum = function (r) {
+          const s = String(r.unitNo || "").trim();
+          if (s === "") return null;
+          const n = Number(s);
+          return Number.isNaN(n) ? null : n;
+        };
+        residentRows.sort(function (a, b) {
+          const an = ovNoNum(a.r), bn = ovNoNum(b.r);
+          if (an !== null && bn !== null && an !== bn) return an - bn;
+          if ((an !== null) !== (bn !== null)) return an !== null ? -1 : 1;
+          const au = String(a.r.unitNo || ""), bu = String(b.r.unitNo || "");
+          if (au !== bu) return au.localeCompare(bu, "zh-Hant");
+          return String(a.r.label || "").localeCompare(String(b.r.label || ""), "zh-Hant");
+        });
+        const grandTotal = residentRows.reduce(function (a, x) { return a + x.total; }, 0);
+        const grandCollected = residentRows.reduce(function (a, x) { return a + x.collected; }, 0);
+        const unpaidCount = residentRows.filter(function (x) { return x.owes; }).length;
+        return {
+          allCats: allCats, rows: residentRows, mm: mm,
+          grandTotal: grandTotal, grandCollected: grandCollected, unpaidCount: unpaidCount
+        };
+      };
+
+      /* 費用面板：住戶列是否符合搜尋關鍵字（編號／戶號／姓名） */
+      const feeOverviewMatches = function (x, q) {
+        if (!q) return true;
+        /* 總覽列為 { r: 住戶 }；管理費／自訂名目列為扁平物件 */
+        const r = x.r || x;
+        const hay = [String(r.unitNo || ""), String(r.unit || ""), String(r.label || ""), String(r.name || "")]
+          .join(" ").toLowerCase();
+        return hay.indexOf(q) !== -1;
+      };
+
+      /* 費用總覽：依指定住戶列產生表格（表頭＋住戶列＋合計列） */
+      const feeOverviewTableHtml = function (allCats, rows, q) {
+        const catTotals = {};
+        allCats.forEach(function (c) { catTotals[c] = 0; });
+        rows.forEach(function (x) { allCats.forEach(function (c) { catTotals[c] += x.amounts[c]; }); });
+        const grandTotal = rows.reduce(function (a, x) { return a + x.total; }, 0);
+        const head = "<tr><th>編號</th><th>住戶</th>" +
+          allCats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
+          '<th class="num">合計</th></tr>';
+        const body = rows.map(function (x) {
+          const nameHtml = esc(x.r.label || "未命名住戶") +
+            (x.r.isCommittee ? ' <span class="fin-tag" style="background:rgba(245,158,11,.16);color:#b45309;">委員</span>' : "");
+          return '<tr' + (x.owes ? ' style="background:#fee2e2;"' : "") + ">" +
+            '<td data-label="編號">' + esc(x.r.unitNo || "—") + "</td>" +
+            '<td data-label="住戶" style="font-weight:800;">' + nameHtml + "</td>" +
+            allCats.map(function (c) {
+              const a = x.amounts[c];
+              return '<td class="num' + (canWrite ? " fin-fee-cell" : "") + '" data-label="' + esc(c) + '"' +
+                (canWrite ? ' data-fin-fee-cell="1" data-user-id="' + esc(x.r.id) + '" data-cat="' + esc(c) + '" title="點擊可編輯"' : "") +
+                ">" + (a ? fmtMoney(a) : "—") + "</td>";
+            }).join("") +
+            '<td class="num" data-label="合計" style="font-weight:900;color:#15803d;">' + (x.total ? fmtMoney(x.total) : "—") + "</td>" +
+            "</tr>";
+        }).join("");
+        const emptyRow = '<tr><td colspan="' + (allCats.length + 3) + '" class="fin-empty">' +
+          (q ? "找不到符合的住戶。" : "此社區尚無住戶帳號。") + "</td></tr>";
+        const footRow = '<tr style="background:rgba(17,24,39,.04);font-weight:900;">' +
+          '<td colspan="2">合計（' + rows.length + " 戶）</td>" +
+          allCats.map(function (c) { return '<td class="num">' + fmtMoney(catTotals[c]) + "</td>"; }).join("") +
+          '<td class="num" style="color:#15803d;">' + fmtMoney(grandTotal) + "</td>" +
+          "</tr>";
+        return '<table class="fin-table"><thead>' + head + "</thead><tbody>" +
+          (rows.length ? body : emptyRow) + footRow + "</tbody></table>";
+      };
+
+      /* 管理費／自訂名目子分頁：彙整住戶列與統計 */
+      const feeListData = function (isBase, active) {
         const mm = todayStr().slice(0, 7);
         const idx = paidIndex(mm);
         const arrears = feeArrears();
         const prevMonth = prevMonthStr();
-        /* 子分頁：overview＝總覽（所有費用名目加總）；base＝管理費；其餘為社區自訂費用名目 */
-        const cats = cfgList("feeCategories").slice();
-        const sub = String(state.feeSubTab || "base");
-        const isOverview = sub === "overview";
-        const isBase = !isOverview && (sub === "base" || cats.indexOf(sub) === -1);
-        const active = isBase ? BASE_FEE_CAT : sub;
-        /* 是否顯示「車位編號」欄位（資料來源：車位管理各子分頁，設定子分頁除外；依所選類別帶入）
-           僅於自訂費用名目子分頁顯示；「管理費」子分頁不使用此設定。各子分頁設定各自獨立。 */
-        const parkingSel = parkingSelOf(active);
-        const showParking = !isBase && parkingSel.length > 0;
-
-        /* 子分頁列：總覽｜管理費｜各費用名目｜新增項目 */
-        const subBtn = function (key, label) {
-          const on = (key === "overview" && isOverview) ||
-            (key === "base" && isBase) ||
-            (key !== "base" && key !== "overview" && key === active);
-          return '<button class="btn btn-sm' + (on ? " btn-primary" : "") + '" type="button" data-fin-fee-subtab="' +
-            esc(key) + '">' + esc(label) + "</button>";
-        };
-        const subBar = '<div class="fin-toolbar" style="gap:6px;flex-wrap:wrap;align-items:center;">' +
-          subBtn("overview", "總覽") +
-          subBtn("base", "管理費") +
-          cats.map(function (c) { return subBtn(c, c); }).join("") +
-          (canWrite ? '<button class="btn btn-sm" type="button" data-fin-fee-cat-manage="1">＋ 新增／管理項目</button>' : "") +
-          '<button class="btn btn-sm btn-warning" type="button" data-fin-fee-pdf="1" title="匯出目前子分頁為 A4 PDF（直式，含預覽）">匯出 PDF</button>' +
-          "</div>";
-
-        /* 總覽：依「各住戶」分開列出其所有費用名目金額，並逐戶加總（橫列＝住戶、直欄＝費用名目） */
-        if (isOverview) {
-          const allCats = [BASE_FEE_CAT].concat(cats);
-          /* 每位住戶 × 每個費用名目的金額與加總 */
-          const residentRows = state.residents.map(function (r) {
-            const amounts = {};
-            let total = 0;
-            let collected = 0;
-            allCats.forEach(function (catName) {
-              let amount = 0;
-              if (catName === BASE_FEE_CAT) {
-                const f = feeOf(r.id);
-                amount = f ? toNum(f.amount, 0) : 0;
-              } else {
-                const it = extraItemOf(r.id, catName);
-                amount = it ? toNum(it.amount, 0) : 0;
-              }
-              amounts[catName] = amount;
-              total += amount;
-              const got = paidLookup(idx, catName, r.label);
-              collected += Math.min(got, amount);
-            });
-            /* 欠繳戶判定（與「管理費」子分頁紅底一致）：有往月欠繳或本月未繳 */
-            const owes = (arrears[r.id] || []).length > 0 || (total > 0 && collected < total);
-            return { r: r, amounts: amounts, total: total, collected: collected, owes: owes };
-          });
-          /* 依編號（數值優先）→ 戶號 → 姓名 排序 */
-          const ovNoNum = function (r) {
-            const s = String(r.unitNo || "").trim();
-            if (s === "") return null;
-            const n = Number(s);
-            return Number.isNaN(n) ? null : n;
-          };
-          residentRows.sort(function (a, b) {
-            const an = ovNoNum(a.r), bn = ovNoNum(b.r);
-            if (an !== null && bn !== null && an !== bn) return an - bn;
-            if ((an !== null) !== (bn !== null)) return an !== null ? -1 : 1;
-            const au = String(a.r.unitNo || ""), bu = String(b.r.unitNo || "");
-            if (au !== bu) return au.localeCompare(bu, "zh-Hant");
-            return String(a.r.label || "").localeCompare(String(b.r.label || ""), "zh-Hant");
-          });
-          /* 各費用名目欄合計 */
-          const catTotals = {};
-          allCats.forEach(function (c) { catTotals[c] = 0; });
-          residentRows.forEach(function (x) {
-            allCats.forEach(function (c) { catTotals[c] += x.amounts[c]; });
-          });
-          const grandTotal = residentRows.reduce(function (a, x) { return a + x.total; }, 0);
-          const grandCollected = residentRows.reduce(function (a, x) { return a + x.collected; }, 0);
-          const grandOwe = Math.max(0, grandTotal - grandCollected);
-          const unpaidCount = residentRows.filter(function (x) { return x.owes; }).length;
-
-          const head = "<tr><th>編號</th><th>住戶</th>" +
-            allCats.map(function (c) { return '<th class="num">' + esc(c) + "</th>"; }).join("") +
-            '<th class="num">合計</th></tr>';
-          const body = residentRows.map(function (x) {
-            const nameHtml = esc(x.r.label || "未命名住戶") +
-              (x.r.isCommittee ? ' <span class="fin-tag" style="background:rgba(245,158,11,.16);color:#b45309;">委員</span>' : "");
-            return '<tr' + (x.owes ? ' style="background:#fee2e2;"' : "") + ">" +
-              '<td data-label="編號">' + esc(x.r.unitNo || "—") + "</td>" +
-              '<td data-label="住戶" style="font-weight:800;">' + nameHtml + "</td>" +
-              allCats.map(function (c) {
-                const a = x.amounts[c];
-                return '<td class="num" data-label="' + esc(c) + '">' + (a ? fmtMoney(a) : "—") + "</td>";
-              }).join("") +
-              '<td class="num" data-label="合計" style="font-weight:900;color:#15803d;">' + (x.total ? fmtMoney(x.total) : "—") + "</td>" +
-              "</tr>";
-          }).join("");
-          const footRow = '<tr style="background:rgba(17,24,39,.04);font-weight:900;">' +
-            '<td colspan="2">合計（' + residentRows.length + " 戶）</td>" +
-            allCats.map(function (c) { return '<td class="num">' + fmtMoney(catTotals[c]) + "</td>"; }).join("") +
-            '<td class="num" style="color:#15803d;">' + fmtMoney(grandTotal) + "</td>" +
-            "</tr>";
-
-          return "" +
-            '<div class="fin-sticky-hd">' +
-            '<div class="fin-stat-grid">' +
-            statCard("住戶數", String(residentRows.length), "#374151") +
-            statCard("費用名目數", String(allCats.length), "#1d4ed8") +
-            statCard("每月應收合計", fmtMoney(grandTotal), "#15803d") +
-            statCard("本月已收（" + mm + "）", fmtMoney(grandCollected), "#b45309") +
-            statCard("欠繳戶數", String(unpaidCount), unpaidCount > 0 ? "#b91c1c" : "#374151") +
-            "</div>" +
-            '<div class="fin-toolbar" style="justify-content:space-between;">' +
-            '<div class="fin-hint" style="font-weight:800;">各住戶所有費用名目分開列出與加總（橫列＝住戶，直欄＝費用名目）。</div>' +
-            "</div>" +
-            subBar +
-            "</div>" +
-            '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead>' + head + "</thead><tbody>" +
-            (body || '<tr><td colspan="' + (allCats.length + 3) + '" class="fin-empty">此社區尚無住戶帳號。</td></tr>') +
-            footRow +
-            "</tbody></table></div>";
-        }
-
         const rows = state.residents.map(function (r) {
           let amount = 0;
           let startMonth = "";
@@ -4561,27 +4680,35 @@
           if (ua !== ub) return ua.localeCompare(ub, "zh-Hant");
           return String(a.name || "").localeCompare(String(b.name || ""), "zh-Hant");
         });
-        const total = rows.reduce(function (a, x) { return a + x.amount; }, 0);
-        const setCount = rows.filter(function (x) { return x.amount > 0; }).length;
-        const collected = rows.reduce(function (a, x) { return a + Math.min(x.got, x.amount); }, 0);
-        /* 已發送的通知紀錄：顯示「已通知」標記與最近通知日期 */
-        const noticeMap = noticeByResident();
-        /* 欠繳戶判定（與表格紅底一致）：管理費＝含往月欠繳或本月未繳；自訂名目＝本月未繳 */
+        /* 欠繳戶判定（管理費＝含往月欠繳或本月未繳；自訂名目＝本月未繳） */
         const owedOf = function (x) {
           return isBase
             ? ((arrears[x.id] || []).length > 0 || (x.amount > 0 && x.got < x.amount))
             : (x.amount > 0 && x.got < x.amount);
         };
+        const total = rows.reduce(function (a, x) { return a + x.amount; }, 0);
+        const setCount = rows.filter(function (x) { return x.amount > 0; }).length;
+        const collected = rows.reduce(function (a, x) { return a + Math.min(x.got, x.amount); }, 0);
         const unpaidCount = rows.filter(owedOf).length;
-        const amountLabel = isBase ? "每月管理費" : "每月" + active;
+        const noticeMap = noticeByResident();
+        return {
+          mm: mm, idx: idx, arrears: arrears, prevMonth: prevMonth, rows: rows,
+          noticeMap: noticeMap, owedOf: owedOf, total: total, setCount: setCount,
+          collected: collected, unpaidCount: unpaidCount,
+          amountLabel: isBase ? "每月管理費" : "每月" + active
+        };
+      };
 
+      /* 管理費／自訂名目子分頁：依指定住戶列產生表格（表頭＋住戶列） */
+      const feeListTableHtml = function (data, isBase, active, showParking, rows) {
+        const amountLabel = data.amountLabel;
         const body = rows.map(function (x) {
           let ops;
           if (isBase) {
             /* 上月管理費未繳 → 提供「通知」按鈕（隔月 1 日起顯示） */
-            const list = arrears[x.id] || [];
-            const overdue = list.some(function (a) { return a.month === prevMonth; });
-            const rec = noticeMap[x.id];
+            const list = data.arrears[x.id] || [];
+            const overdue = list.some(function (a) { return a.month === data.prevMonth; });
+            const rec = data.noticeMap[x.id];
             const notifiedTag = rec
               ? '<span class="fin-tag" style="background:rgba(21,128,61,.14);color:#15803d;" title="最近通知：' +
                 esc(rec.notifiedAt || rec.issuedAt || "") + '">已通知 ' + esc(noticeDayLabel(rec)) + "</span>"
@@ -4605,8 +4732,8 @@
               : '<span style="color:#9ca3af;font-size:calc(12px * var(--fs, 1));">唯讀</span>';
           }
           const parkHtml = showParking ? parkingCellOf(x.id, active) : "";
-          /* 欠繳戶：整列顯示淺紅色底色（同一判定，見上方 owedOf） */
-          return '<tr' + (owedOf(x) ? ' style="background:#fee2e2;"' : "") + ">" +
+          /* 欠繳戶：整列顯示淺紅色底色 */
+          return '<tr' + (data.owedOf(x) ? ' style="background:#fee2e2;"' : "") + ">" +
             '<td data-label="編號">' + esc(x.unitNo || "—") + "</td>" +
             '<td data-label="戶號">' + esc(x.unit || "—") + "</td>" +
             '<td data-label="姓名">' + esc(x.name || "—") +
@@ -4619,45 +4746,117 @@
             '<td data-label="操作"><div class="ops">' + ops + "</div></td>" +
             "</tr>";
         }).join("");
-
-        const hintText = isBase
-          ? "住戶名單由住戶造冊帳號自動帶入；每月管理費金額可個別設定。"
-          : "「" + esc(active) + "」為社區自訂費用名目，僅對需要的住戶設定金額；未設定者不列入應收。";
-        const batchBtns = isBase
-          ? '<button class="btn btn-ghost" type="button" data-fin-fee-import="1">批次匯入</button>' +
-            '<button class="btn btn-ghost" type="button" data-fin-notice-batch="1">批次催收通知</button>' +
-            '<button class="btn btn-primary" type="button" data-fin-fee-batch="1">批次產生管理費收入</button>'
-          : '<button class="btn btn-ghost" type="button" data-fin-fee-import="1" data-fin-fee-import-cat="' + esc(active) + '">批次匯入</button>' +
-            '<button class="btn btn-primary" type="button" data-fin-fee-batch="1" data-fin-fee-batch-cat="' +
-            esc(active) + '">批次產生' + esc(active) + "收入</button>";
-        const lastCard = isBase
-          ? statCard("欠繳戶數", String(unpaidCount), "#b91c1c")
-          : statCard("本月未收", fmtMoney(Math.max(0, total - collected)), (total - collected) > 0 ? "#b91c1c" : "#374151");
-
-        return "" +
-          '<div class="fin-sticky-hd">' +
-          '<div class="fin-stat-grid">' +
-          statCard("住戶數", String(rows.length), "#374151") +
-          statCard("已設定戶數", String(setCount), "#1d4ed8") +
-          statCard("每月應收合計", fmtMoney(total), "#15803d") +
-          statCard("本月已收（" + mm + "）", fmtMoney(collected), "#b45309") +
-          lastCard +
-          "</div>" +
-          '<div class="fin-toolbar" style="justify-content:space-between;">' +
-          '<div class="fin-hint" style="font-weight:800;">' + hintText + "</div>" +
-          (canWrite ? '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + batchBtns + "</div>" : "") +
-          "</div>" +
-          subBar +
-          "</div>" +
-          '<div class="fin-table-wrap fin-cards"><table class="fin-table"><thead><tr>' +
+        const emptyMsg = state.feeQ
+          ? "找不到符合的住戶。"
+          : "此社區尚無住戶帳號。住戶需先於住戶造冊建立帳號後才會顯示於此。";
+        return '<table class="fin-table"><thead><tr>' +
           '<th>編號</th><th>戶號</th><th>姓名</th><th>' + esc(amountLabel) + "</th><th>開始月份</th><th>本月已繳</th>" +
           (showParking ? "<th>車位編號</th>" : "") +
           "<th>備註</th>" +
           '<th style="text-align:left;">操作' +
           (isBase ? "" : ' <button class="btn btn-sm' + (showParking ? " btn-primary" : "") + '" type="button" data-fin-fee-parking="1" data-fin-fee-parking-cat="' + esc(active) + '" title="選擇要帶入的車位類別（來源：車位管理）">⚙</button>') +
           "</th></tr></thead><tbody>" +
-          (body || '<tr><td colspan="' + (showParking ? 9 : 8) + '" class="fin-empty">此社區尚無住戶帳號。住戶需先於住戶造冊建立帳號後才會顯示於此。</td></tr>') +
-          "</tbody></table></div>";
+          (body || '<tr><td colspan="' + (showParking ? 9 : 8) + '" class="fin-empty">' + emptyMsg + "</td></tr>") +
+          "</tbody></table>";
+      };
+
+      const renderFeesPanel = function () {
+        /* 子分頁：overview＝總覽（所有費用名目加總）；base＝管理費；其餘為社區自訂費用名目 */
+        const cats = cfgList("feeCategories").slice();
+        const sub = String(state.feeSubTab || "base");
+        const isOverview = sub === "overview";
+        const isBase = !isOverview && (sub === "base" || cats.indexOf(sub) === -1);
+        const active = isBase ? BASE_FEE_CAT : sub;
+        /* 是否顯示「車位編號」欄位（資料來源：車位管理各子分頁，設定子分頁除外；依所選類別帶入）
+           僅於自訂費用名目子分頁顯示；「管理費」子分頁不使用此設定。各子分頁設定各自獨立。 */
+        const parkingSel = parkingSelOf(active);
+        const showParking = !isBase && parkingSel.length > 0;
+
+        /* 子分頁列：總覽｜管理費｜各費用名目｜新增項目 */
+        const subBtn = function (key, label) {
+          const on = (key === "overview" && isOverview) ||
+            (key === "base" && isBase) ||
+            (key !== "base" && key !== "overview" && key === active);
+          return '<button class="btn btn-sm' + (on ? " btn-primary" : "") + '" type="button" data-fin-fee-subtab="' +
+            esc(key) + '">' + esc(label) + "</button>";
+        };
+        const subBar = '<div class="fin-toolbar" style="gap:6px;flex-wrap:wrap;align-items:center;">' +
+          subBtn("overview", "總覽") +
+          subBtn("base", "管理費") +
+          cats.map(function (c) { return subBtn(c, c); }).join("") +
+          (canWrite ? '<button class="btn btn-sm" type="button" data-fin-fee-cat-manage="1">＋ 新增／管理項目</button>' : "") +
+          '<button class="btn btn-sm btn-warning" type="button" data-fin-fee-pdf="1" title="匯出目前子分頁為 A4 PDF（直式，含預覽）">匯出 PDF</button>' +
+          "</div>";
+
+        /* 總覽：依「各住戶」分開列出其所有費用名目金額，並逐戶加總（橫列＝住戶、直欄＝費用名目） */
+        if (isOverview) {
+          const data = feeOverviewData();
+          const q = String(state.feeQ || "").trim().toLowerCase();
+          const shown = q ? data.rows.filter(function (x) { return feeOverviewMatches(x, q); }) : data.rows;
+          return "" +
+            '<div class="fin-sticky-hd">' +
+            '<div class="fin-stat-grid">' +
+            statCard("住戶數", String(data.rows.length), "#374151") +
+            statCard("費用名目數", String(data.allCats.length), "#1d4ed8") +
+            statCard("每月應收合計", fmtMoney(data.grandTotal), "#15803d") +
+            statCard("本月已收（" + data.mm + "）", fmtMoney(data.grandCollected), "#b45309") +
+            statCard("欠繳戶數", String(data.unpaidCount), data.unpaidCount > 0 ? "#b91c1c" : "#374151") +
+            "</div>" +
+            '<div class="fin-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">' +
+            '<div class="fin-hint" style="font-weight:800;">各住戶所有費用名目分開列出與加總（橫列＝住戶，直欄＝費用名目）。</div>' +
+            '<div style="flex:1 1 200px;max-width:280px;">' +
+            '<input type="search" data-fin-fee-q="1" value="' + esc(state.feeQ || "") + '" placeholder="搜尋 編號／戶號／姓名" style="' + inputStyle + '"/>' +
+            "</div>" +
+            "</div>" +
+            subBar +
+            "</div>" +
+            '<div class="fin-table-wrap fin-cards" id="fin_fee_overview">' +
+            feeOverviewTableHtml(data.allCats, shown, q) +
+            "</div>";
+        }
+
+        /* 管理費／自訂名目：彙整住戶列與統計，依搜尋關鍵字篩選後產生表格 */
+        const listData = feeListData(isBase, active);
+        const lq = String(state.feeQ || "").trim().toLowerCase();
+        const listShown = lq ? listData.rows.filter(function (x) { return feeOverviewMatches(x, lq); }) : listData.rows;
+
+        const hintText = isBase
+          ? "住戶名單由住戶造冊帳號自動帶入；每月管理費金額可個別設定。"
+          : "「" + esc(active) + "」為社區自訂費用名目，僅對需要的住戶設定金額；未設定者不列入應收。";
+        const batchBtns = isBase
+          ? '<button class="btn btn-sm btn-ghost" type="button" style="white-space:nowrap;flex:0 0 auto;" data-fin-fee-import="1">批次匯入</button>' +
+            '<button class="btn btn-sm btn-ghost" type="button" style="white-space:nowrap;flex:0 0 auto;" data-fin-notice-batch="1">批次催收通知</button>' +
+            '<button class="btn btn-sm btn-primary" type="button" style="white-space:nowrap;flex:0 0 auto;" data-fin-fee-batch="1">批次產生管理費收入</button>'
+          : '<button class="btn btn-sm btn-ghost" type="button" style="white-space:nowrap;flex:0 0 auto;" data-fin-fee-import="1" data-fin-fee-import-cat="' + esc(active) + '">批次匯入</button>' +
+            '<button class="btn btn-sm btn-primary" type="button" style="white-space:nowrap;flex:0 0 auto;" data-fin-fee-batch="1" data-fin-fee-batch-cat="' +
+            esc(active) + '">批次產生' + esc(active) + "收入</button>";
+        const lastCard = isBase
+          ? statCard("欠繳戶數", String(listData.unpaidCount), "#b91c1c")
+          : statCard("本月未收", fmtMoney(Math.max(0, listData.total - listData.collected)), (listData.total - listData.collected) > 0 ? "#b91c1c" : "#374151");
+
+        return "" +
+          '<div class="fin-sticky-hd">' +
+          '<div class="fin-stat-grid">' +
+          statCard("住戶數", String(listData.rows.length), "#374151") +
+          statCard("已設定戶數", String(listData.setCount), "#1d4ed8") +
+          statCard("每月應收合計", fmtMoney(listData.total), "#15803d") +
+          statCard("本月已收（" + listData.mm + "）", fmtMoney(listData.collected), "#b45309") +
+          lastCard +
+          "</div>" +
+          '<div class="fin-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">' +
+          '<div class="fin-hint" style="font-weight:800;">' + hintText + "</div>" +
+          '<div style="display:flex;gap:8px;flex-wrap:nowrap;align-items:center;justify-content:flex-end;">' +
+          (canWrite ? batchBtns : "") +
+          '<div style="flex:0 1 220px;min-width:160px;">' +
+          '<input type="search" data-fin-fee-q="1" value="' + esc(state.feeQ || "") + '" placeholder="搜尋 編號／戶號／姓名" style="' + inputStyle + '"/>' +
+          "</div>" +
+          "</div>" +
+          "</div>" +
+          subBar +
+          "</div>" +
+          '<div class="fin-table-wrap fin-cards" id="fin_fee_list">' +
+          feeListTableHtml(listData, isBase, active, showParking, listShown) +
+          "</div>";
       };
 
       /** 依目前費用子分頁（總覽／管理費／自訂費用名目）組 A4 直式 PDF 並開啟預覽 */
@@ -4813,7 +5012,7 @@
             field("開始月份（起算月份）", '<div style="display:flex;gap:8px;align-items:center;">' +
               '<input type="month" id="fin_fee_start" value="' + esc(startDefault) + '" style="' + inputStyle + 'flex:1;"/>' +
               '<button class="btn btn-ghost btn-sm" type="button" id="fin_fee_start_clear" style="white-space:nowrap;">清除</button>' +
-              "</div>") +
+              "</div>" + '<div class="fin-hint" style="margin-top:4px;">留空＝採用「設定」子分頁的統一預設' + (defaultFeeStart() ? "（目前：" + esc(defaultFeeStart()) + "）" : "（目前未設定，不限制）") + "。</div>") +
             field("備註", '<input id="fin_fee_note" value="' + esc(cur.note) + '" style="' + inputStyle + '" placeholder="例如：含車位清潔費"/>') +
             '<div id="fin_fee_err" style="display:none;padding:10px 12px;border-radius:12px;font-size:calc(12px * var(--fs, 1));font-weight:800;background:rgba(211,47,47,.08);color:#9f1c1c;border:1px solid rgba(211,47,47,.22);"></div>' +
             "</div>",
@@ -4904,6 +5103,132 @@
         }, { uid: context.uid, name: context.name });
       };
 
+      /** 費用總覽表格：點擊金額儲存格即可直接編輯（僅具寫入權限時） */
+      const startInlineFeeEdit = function (td) {
+        if (!canWrite || td.getAttribute("data-fin-editing") === "1") return;
+        const userId = td.getAttribute("data-user-id");
+        const cat = td.getAttribute("data-cat");
+        const r = state.residents.find(function (x) { return x.id === userId; });
+        if (!r || !cat) return;
+        const isBase = cat === BASE_FEE_CAT;
+        const prevItem = isBase ? feeOf(userId) : extraItemOf(userId, cat);
+        const curNum = prevItem ? toNum(prevItem.amount, 0) : 0;
+        const prevHtml = td.innerHTML;
+        /* 輸入框初始內容與目前顯示一致：非零顯示千分位（如 2,035），零顯示為空（對應「—」） */
+        const curText = curNum ? fmtMoney(curNum) : "";
+        td.setAttribute("data-fin-editing", "1");
+        td.innerHTML = '<input type="text" inputmode="numeric" autocomplete="off" class="fin-cell-input" value="' + esc(curText) + '"/>';
+        const input = td.querySelector("input");
+        if (!input) { td.removeAttribute("data-fin-editing"); return; }
+        input.focus();
+        input.select();
+        let done = false;
+        const restore = function () {
+          td.innerHTML = prevHtml;
+          td.removeAttribute("data-fin-editing");
+        };
+        const finish = function (save) {
+          if (done) return;
+          done = true;
+          const raw = String(input.value || "").trim();
+          if (!save) { restore(); return; }
+          /* 空值視為 0；其餘去除千分位後解析 */
+          const amount = raw === "" ? 0 : toNum(raw, NaN);
+          if (!Number.isFinite(amount) || amount < 0) {
+            toast("請輸入有效的金額（≥ 0）", true);
+            restore();
+            return;
+          }
+          if (amount === curNum) { restore(); return; }
+          const p = isBase
+            ? Model.saveFee(db, cid, {
+                userId: userId,
+                unit: r.unit,
+                name: r.name,
+                amount: amount,
+                startMonth: prevItem ? String(prevItem.startMonth || "") : "",
+                note: prevItem ? String(prevItem.note || "") : ""
+              }, { uid: context.uid, name: context.name })
+            : saveFeeItem(userId, cat, { amount: amount });
+          p.then(function () {
+            toast("已更新金額");
+            td.innerHTML = amount ? esc(fmtMoney(amount)) : "—";
+            td.removeAttribute("data-fin-editing");
+          }).catch(function (e) {
+            restore();
+            toast("更新失敗：" + (e && e.message ? e.message : "請稍後再試"), true);
+          });
+        };
+        input.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); finish(true); }
+          else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+        });
+        input.addEventListener("blur", function () { finish(true); });
+      };
+
+      /** 綁定費用總覽金額儲存格的點擊編輯 */
+      const bindFeeCells = function () {
+        container.querySelectorAll("[data-fin-fee-cell]").forEach(function (td) {
+          td.onclick = function () { startInlineFeeEdit(td); };
+        });
+      };
+
+      /** 綁定管理費／自訂名目列表的列內按鈕（局部重繪後需重新綁定） */
+      const bindFeeListActions = function () {
+        container.querySelectorAll("[data-fin-fee-edit]").forEach(function (btn) {
+          btn.onclick = function () { openFeeModal(btn.getAttribute("data-fin-fee-edit")); };
+        });
+        container.querySelectorAll("[data-fin-fee-del]").forEach(function (btn) {
+          btn.onclick = function () { removeFee(btn.getAttribute("data-fin-fee-del")); };
+        });
+        container.querySelectorAll("[data-fin-fee-notice]").forEach(function (btn) {
+          btn.onclick = function () { openFeeNoticeModal(btn.getAttribute("data-fin-fee-notice")); };
+        });
+        container.querySelectorAll("[data-fin-fee-parking]").forEach(function (btn) {
+          btn.onclick = function (e) {
+            if (e) e.stopPropagation();
+            openParkingMenu(btn, btn.getAttribute("data-fin-fee-parking-cat") || "");
+          };
+        });
+        container.querySelectorAll("[data-fin-fee-item-edit]").forEach(function (btn) {
+          btn.onclick = function () {
+            openFeeItemModal(btn.getAttribute("data-fin-fee-item-edit"), btn.getAttribute("data-fin-fee-item-cat"));
+          };
+        });
+        container.querySelectorAll("[data-fin-fee-item-del]").forEach(function (btn) {
+          btn.onclick = function () {
+            removeFeeItem(btn.getAttribute("data-fin-fee-item-del"), btn.getAttribute("data-fin-fee-item-cat"));
+          };
+        });
+      };
+
+      /** 費用總覽：依搜尋關鍵字即時更新表格（僅重建表格，保留輸入框焦點） */
+      const refreshFeeOverview = function () {
+        const wrap = container.querySelector("#fin_fee_overview");
+        if (!wrap) return;
+        const data = feeOverviewData();
+        const q = String(state.feeQ || "").trim().toLowerCase();
+        const shown = q ? data.rows.filter(function (x) { return feeOverviewMatches(x, q); }) : data.rows;
+        wrap.innerHTML = feeOverviewTableHtml(data.allCats, shown, q);
+        bindFeeCells();
+      };
+
+      /** 管理費／自訂名目列表：依搜尋關鍵字即時更新表格（僅重建表格，保留輸入框焦點） */
+      const refreshFeeList = function () {
+        const wrap = container.querySelector("#fin_fee_list");
+        if (!wrap) return;
+        const cats = cfgList("feeCategories").slice();
+        const sub = String(state.feeSubTab || "base");
+        const isBase = !(sub === "overview") && (sub === "base" || cats.indexOf(sub) === -1);
+        const active = isBase ? BASE_FEE_CAT : sub;
+        const showParking = !isBase && parkingSelOf(active).length > 0;
+        const listData = feeListData(isBase, active);
+        const lq = String(state.feeQ || "").trim().toLowerCase();
+        const listShown = lq ? listData.rows.filter(function (x) { return feeOverviewMatches(x, lq); }) : listData.rows;
+        wrap.innerHTML = feeListTableHtml(listData, isBase, active, showParking, listShown);
+        bindFeeListActions();
+      };
+
       /** 每戶的額外費用名目金額設定 Modal（比照管理費：金額＋開始月份＋備註） */
       const openFeeItemModal = function (userId, category) {
         if (!canWrite) { toast("您沒有修改權限", true); return; }
@@ -4941,7 +5266,7 @@
             field("開始月份（起算月份）", '<div style="display:flex;gap:8px;align-items:center;">' +
               '<input type="month" id="fin_fee_item_start" value="' + esc(startDefault) + '" style="' + inputStyle + 'flex:1;"/>' +
               '<button class="btn btn-ghost btn-sm" type="button" id="fin_fee_item_start_clear" style="white-space:nowrap;">清除</button>' +
-              "</div>") +
+              "</div>" + '<div class="fin-hint" style="margin-top:4px;">留空＝採用「設定」子分頁的統一預設' + (defaultFeeStart() ? "（目前：" + esc(defaultFeeStart()) + "）" : "（目前未設定，不限制）") + "。</div>") +
             field("備註", '<input id="fin_fee_item_note" value="' + esc(cur.note) + '" style="' + inputStyle + '"/>') +
             '<div id="fin_fee_item_err" style="display:none;padding:10px 12px;border-radius:12px;font-size:calc(12px * var(--fs, 1));font-weight:800;background:rgba(211,47,47,.08);color:#9f1c1c;border:1px solid rgba(211,47,47,.22);"></div>' +
             "</div>",
@@ -6978,6 +7303,25 @@
           '<input type="date" data-fin-enable-date value="' + esc(enableVal) + '"' + (canWrite ? "" : " disabled") + ' style="' + inputStyle + '"/></div>' +
           '<div class="fin-hint" style="margin-top:4px;">' + enableHint + "</div>" +
           "</section>" +
+          (function () {
+            const feeStartVal = String((state.config && state.config.feeStartMonth) || "").trim();
+            const feeStartHint = feeStartVal
+              ? "目前統一預設：<b>" + esc(feeStartVal) + "</b>（個別住戶或費用名目若已設定起算月份，會以各自的設定為優先）"
+              : "目前未設定（不限制起算月份）；個別住戶或費用名目可於各自的設定中指定起算月份。";
+            return '<section style="border:1px solid rgba(17,24,39,.1);border-radius:14px;padding:12px;">' +
+              '<div style="font-weight:800;">管理費／費用名目起算月份</div>' +
+              '<div class="fin-hint">統一設定管理費與費用名目的預設起算月份（該月起算前的期間不列入應收）；個別住戶或名目可於各自的設定中自訂覆寫。</div>' +
+              '<div class="field" style="max-width:240px;margin-top:8px;"><label>起算月份</label>' +
+              '<input type="month" data-fin-fee-start-month value="' + esc(feeStartVal) + '"' + (canWrite ? "" : " disabled") + ' style="' + inputStyle + '"/></div>' +
+              '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">' +
+              (canWrite
+                ? '<button class="btn btn-ghost" type="button" data-fin-fee-start-month-clear>清除</button>' +
+                  '<button class="btn btn-primary" type="button" data-fin-fee-start-apply>套用至所有住戶</button>'
+                : "") +
+              "</div>" +
+              '<div class="fin-hint" style="margin-top:4px;">' + feeStartHint + "</div>" +
+              "</section>";
+          })() +
           renderNoticeSettings() +
           renderPdfHeaderSettings() +
           renderChipEditor("收入類別", "incomeCategories", "例如：管理費", "#15803d", "套用於收入明細的類別選項。") +
@@ -7188,6 +7532,91 @@
           });
         });
 
+        container.querySelectorAll("[data-fin-fee-start-month]").forEach(function (el) {
+          el.addEventListener("change", function () {
+            const v = String(el.value || "").trim();
+            const next = currentConfig();
+            next.feeStartMonth = /^\d{4}-\d{2}$/.test(v) ? v : "";
+            saveConfig(next, next.feeStartMonth ? "已設定預設起算月份" : "已清除預設起算月份");
+          });
+        });
+        container.querySelectorAll("[data-fin-fee-start-month-clear]").forEach(function (btn) {
+          btn.onclick = function () {
+            const next = currentConfig();
+            next.feeStartMonth = "";
+            saveConfig(next, "已清除預設起算月份");
+          };
+        });
+        /* 套用至所有住戶：將目前設定的起算月份寫入每位住戶的管理費與費用名目 */
+        container.querySelectorAll("[data-fin-fee-start-apply]").forEach(function (btn) {
+          btn.onclick = function () {
+            const input = container.querySelector("[data-fin-fee-start-month]");
+            const month = String((input && input.value) || "").trim();
+            if (!/^\d{4}-\d{2}$/.test(month)) { toast("請先設定起算月份", true); return; }
+            const targets = state.residents.filter(function (r) {
+              const f = feeOf(r.id);
+              return (f && toNum(f.amount, 0) > 0) || extraItemsOf(r.id).length > 0;
+            });
+            if (!targets.length) { toast("沒有可更新的住戶費用設定"); return; }
+            confirmDialog({
+              title: "統一更新起算月份",
+              message: "確定將 " + targets.length + " 戶住戶的管理費與費用名目起算月份更新為「" + month + "」？\n此動作會覆寫各住戶已自訂的起算月份。",
+              okText: "確定更新"
+            }).then(function (ok) {
+              if (!ok) return;
+              btn.disabled = true;
+              const prevText = btn.textContent;
+              btn.textContent = "更新中…";
+              const jobs = targets.map(function (r) {
+                const f = feeOf(r.id);
+                const tasks = [];
+                if (f && toNum(f.amount, 0) > 0) {
+                  tasks.push(Model.saveFee(db, cid, {
+                    userId: r.id,
+                    unit: r.unit,
+                    name: r.name,
+                    amount: toNum(f.amount, 0),
+                    startMonth: month,
+                    note: String(f.note || "")
+                  }, { uid: context.uid, name: context.name }));
+                }
+                const items = extraItemsOf(r.id);
+                if (items.length) {
+                  tasks.push(Model.saveFeeExtra(db, cid, {
+                    userId: r.id,
+                    unit: r.unit,
+                    name: r.name,
+                    items: items.map(function (it) {
+                      return {
+                        category: it.category,
+                        amount: it.amount,
+                        startMonth: month,
+                        note: it.note,
+                        spaces: it.spaces
+                      };
+                    })
+                  }, { uid: context.uid, name: context.name }));
+                }
+                return Promise.all(tasks);
+              });
+              Promise.all(jobs).then(function () {
+                if (String((state.config && state.config.feeStartMonth) || "") !== month) {
+                  const nextConf = currentConfig();
+                  nextConf.feeStartMonth = month;
+                  state.config.feeStartMonth = month;
+                  Model.saveConfig(db, cid, nextConf, { uid: context.uid, name: context.name }).catch(function () {});
+                }
+                toast("已更新 " + targets.length + " 戶起算月份");
+                render();
+              }).catch(function (e) {
+                btn.disabled = false;
+                btn.textContent = prevText;
+                toast("更新失敗：" + (e && e.message ? e.message : "請稍後再試"), true);
+              });
+            });
+          };
+        });
+
         container.querySelectorAll("[data-fin-add]").forEach(function (btn) {
           btn.onclick = function () {
             const kind = btn.getAttribute("data-fin-add");
@@ -7228,26 +7657,22 @@
           btn.onclick = function () { removeBank(btn.getAttribute("data-fin-del-bank")); };
         });
 
-        container.querySelectorAll("[data-fin-fee-edit]").forEach(function (btn) {
-          btn.onclick = function () { openFeeModal(btn.getAttribute("data-fin-fee-edit")); };
-        });
-        container.querySelectorAll("[data-fin-fee-del]").forEach(function (btn) {
-          btn.onclick = function () { removeFee(btn.getAttribute("data-fin-fee-del")); };
-        });
-        container.querySelectorAll("[data-fin-fee-notice]").forEach(function (btn) {
-          btn.onclick = function () { openFeeNoticeModal(btn.getAttribute("data-fin-fee-notice")); };
+        /* 管理費／自訂名目列表按鈕（列內編輯／清除／通知／車位，初次渲染） */
+        bindFeeListActions();
+        bindFeeCells();
+        /* 費用面板搜尋：即時篩選住戶列（編號／戶號／姓名），適用總覽與管理費／自訂名目子分頁 */
+        container.querySelectorAll("[data-fin-fee-q]").forEach(function (el) {
+          el.addEventListener("input", function () {
+            state.feeQ = String(el.value || "");
+            refreshFeeOverview();
+            refreshFeeList();
+          });
         });
 
         container.querySelectorAll("[data-fin-fee-subtab]").forEach(function (btn) {
           btn.onclick = function () {
             state.feeSubTab = btn.getAttribute("data-fin-fee-subtab") || "base";
             render();
-          };
-        });
-        container.querySelectorAll("[data-fin-fee-parking]").forEach(function (btn) {
-          btn.onclick = function (e) {
-            if (e) e.stopPropagation();
-            openParkingMenu(btn, btn.getAttribute("data-fin-fee-parking-cat") || "");
           };
         });
         container.querySelectorAll("[data-fin-space-pick]").forEach(function (btn) {
@@ -7262,16 +7687,6 @@
                 toast("更新失敗：" + (err && err.message ? err.message : "請稍後再試"), true);
               });
             });
-          };
-        });
-        container.querySelectorAll("[data-fin-fee-item-edit]").forEach(function (btn) {
-          btn.onclick = function () {
-            openFeeItemModal(btn.getAttribute("data-fin-fee-item-edit"), btn.getAttribute("data-fin-fee-item-cat"));
-          };
-        });
-        container.querySelectorAll("[data-fin-fee-item-del]").forEach(function (btn) {
-          btn.onclick = function () {
-            removeFeeItem(btn.getAttribute("data-fin-fee-item-del"), btn.getAttribute("data-fin-fee-item-cat"));
           };
         });
         container.querySelectorAll("[data-fin-fee-cat-manage]").forEach(function (btn) {
@@ -7522,7 +7937,9 @@
           recurring: (Array.isArray(next.recurring) ? next.recurring : cfgList("recurring")).map(function (it) { return Object.assign({}, it); }),
           notice: Model.normalizeNotice(Object.assign({}, (state.config && state.config.notice) || {}, next.notice || {})),
           pdfHeader: Model.normalizePdfHeader(Object.assign({}, (state.config && state.config.pdfHeader) || {}, next.pdfHeader || {})),
-          enableDate: String(next.enableDate != null ? next.enableDate : ((state.config && state.config.enableDate) || ""))
+          pdfSigns: Model.normalizePdfSigns(next.pdfSigns != null ? next.pdfSigns : ((state.config && state.config.pdfSigns) || DEFAULT_CONFIG.pdfSigns)),
+          enableDate: String(next.enableDate != null ? next.enableDate : ((state.config && state.config.enableDate) || "")),
+          feeStartMonth: String(next.feeStartMonth != null ? next.feeStartMonth : ((state.config && state.config.feeStartMonth) || ""))
         };
         render();
         Model.saveConfig(db, cid, next, { uid: context.uid, name: context.name }).then(function () {
@@ -8913,19 +9330,25 @@
       };
 
       const doExportPdf = function () {
-        const SIGN_ITEMS = ["主任委員", "副主任委員", "財務委員", "監察委員", "物業公司", "製表人"];
+        const signItems = pdfSignsCfg();
+        const nameInputStyle = "flex:1 1 auto;min-width:0;padding:8px 10px;border-radius:10px;" +
+          "border:1px solid rgba(17,24,39,.12);font-weight:700;font-size:13px;";
         const m = openModal({
           title: "匯出報表 PDF",
-          width: "min(92vw, 520px)",
+          width: "min(92vw, 560px)",
           bodyHtml:
             '<div style="display:grid;gap:10px;">' +
             '<div style="font-weight:800;font-size:13px;">簽核欄位顯示</div>' +
-            '<div class="fin-hint">勾選要顯示的簽核欄位（預設全選），將以一行顯示於報表末端。</div>' +
-            '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;">' +
-            SIGN_ITEMS.map(function (n) {
-              return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;">' +
-                '<input type="checkbox" data-fin-pdf-sign="' + esc(n) + '" checked style="width:16px;height:16px;accent-color:#d32f2f;"/>' +
-                esc(n) + '</label>';
+            '<div class="fin-hint">勾選要顯示的簽核欄位（預設全選），將以一行顯示於報表末端；名稱可直接修改，修改後自動儲存。</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;">' +
+            signItems.map(function (n, i) {
+              return '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+                '<label style="display:flex;align-items:center;cursor:pointer;flex:0 0 auto;">' +
+                '<input type="checkbox" data-fin-pdf-sign="' + i + '" checked style="width:16px;height:16px;accent-color:#d32f2f;"/>' +
+                "</label>" +
+                '<input type="text" data-fin-pdf-sign-name="' + i + '" value="' + esc(n) + '" maxlength="20"' +
+                (canWrite ? "" : " disabled") + ' style="' + nameInputStyle + '"/>' +
+                "</div>";
             }).join("") +
             "</div></div>",
           footerHtml:
@@ -8934,13 +9357,34 @@
         });
         if (!m.modal) return;
         const q = function (sel) { return m.modal.querySelector(sel); };
+        /* 讀取目前輸入框中的簽核欄位名稱（依序） */
+        const readSignNames = function () {
+          const arr = [];
+          m.modal.querySelectorAll("[data-fin-pdf-sign-name]").forEach(function (el) {
+            arr.push(String(el.value || "").trim());
+          });
+          return arr;
+        };
+        /* 名稱修改後（失焦）自動儲存為自訂名稱 */
+        m.modal.querySelectorAll("[data-fin-pdf-sign-name]").forEach(function (el) {
+          el.addEventListener("change", function () {
+            if (!canWrite) return;
+            const next = currentConfig();
+            next.pdfSigns = Model.normalizePdfSigns(readSignNames());
+            saveConfig(next, "已儲存簽核欄位名稱");
+          });
+        });
         const cancelBtn = q("#fin_pdf_cancel");
         if (cancelBtn) cancelBtn.onclick = function () { m.close(); };
         const goBtn = q("#fin_pdf_go");
         if (goBtn) goBtn.onclick = function () {
-          const selected = SIGN_ITEMS.filter(function (n) {
-            const cb = m.modal.querySelector('[data-fin-pdf-sign="' + n + '"]');
-            return cb && cb.checked;
+          const names = readSignNames();
+          const selected = [];
+          m.modal.querySelectorAll("[data-fin-pdf-sign]").forEach(function (cb) {
+            if (!cb.checked) return;
+            const idx = Number(cb.getAttribute("data-fin-pdf-sign"));
+            const name = String(names[idx] || "").trim();
+            if (name) selected.push(name);
           });
           const r = state.report;
           const presetLabel = { day: "本日", month: "本月", year: "本年", custom: "自訂" }[r.preset] || "自訂";

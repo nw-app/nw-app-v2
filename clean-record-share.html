@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>清潔打卡紀錄｜分享</title>
+    <link rel="icon" type="image/svg+xml" href="logo.svg?v=5" />
+    <meta name="theme-color" content="#d32f2f" />
+    <style>
+      * { box-sizing: border-box; }
+      :root {
+        --brand: #d32f2f;
+        --brand-dark: #b91c1c;
+        --line: #e5e7eb;
+        --ink: #111827;
+        --muted: #6b7280;
+      }
+      html, body { margin: 0; }
+      body {
+        background: #f6f7f9;
+        color: var(--ink);
+        font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+        min-height: 100dvh;
+      }
+      .app { min-height: 100dvh; display: flex; flex-direction: column; }
+      .hd {
+        display: flex; align-items: center; gap: 12px;
+        padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--line);
+        position: sticky; top: 0; z-index: 5;
+      }
+      .logo {
+        flex: 0 0 auto; width: 44px; height: 44px; border-radius: 13px;
+        background: var(--brand); color: #fff; display: grid; place-items: center;
+      }
+      .logo svg { width: 60%; height: 60%; }
+      .titles { flex: 1 1 auto; min-width: 0; }
+      .community { font-size: 18px; font-weight: 900; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .project { font-size: 13px; font-weight: 800; color: var(--muted); margin-top: 2px; }
+      .bd { flex: 1 1 auto; padding: 14px 14px 28px; display: grid; gap: 12px; align-content: start; }
+      .status { text-align: center; color: var(--muted); font-size: 15px; font-weight: 700; padding: 32px 0; }
+      .status.error { color: var(--brand-dark); }
+      .empty { text-align: center; color: var(--muted); font-size: 15px; font-weight: 700; padding: 32px 0; }
+      .daycard {
+        background: #fff; border: 1px solid var(--line); border-radius: 16px;
+        box-shadow: 0 6px 16px rgba(17, 24, 39, .04); overflow: hidden;
+      }
+      .dayhd {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 12px 14px; border-bottom: 1px solid var(--line);
+        font-size: 15px; font-weight: 900; background: #fbfbfc;
+      }
+      .dayhd .cnt { font-size: 12px; font-weight: 800; color: var(--muted); }
+      .list { display: grid; }
+      .row { padding: 12px 14px; border-top: 1px solid var(--line); }
+      .row:first-child { border-top: none; }
+      .row1 { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+      .row .nm { font-size: 15px; font-weight: 900; }
+      .row .tm { font-size: 13px; color: var(--muted); margin-top: 5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .tag {
+        flex: 0 0 auto; font-size: 12px; font-weight: 900; border-radius: 999px; padding: 4px 11px;
+        background: rgba(211, 47, 47, .10); color: var(--brand-dark);
+      }
+      .tag.done { background: rgba(22, 163, 74, .12); color: #15803d; }
+      .flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .flag {
+        font-size: 12px; font-weight: 800; border-radius: 8px; padding: 3px 9px;
+        background: rgba(220, 38, 38, .10); color: #b91c1c;
+      }
+      .flag.ot { background: rgba(37, 99, 235, .10); color: #1d4ed8; }
+      .ft {
+        padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+        text-align: center; font-size: 12px; font-weight: 700; color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="hd">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M7 10.5 10 13.5 17 6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M6.5 4.5h11A2 2 0 0 1 19.5 6.5v11a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="titles">
+          <div class="community" id="communityName">載入中…</div>
+          <div class="project">清潔打卡紀錄</div>
+        </div>
+      </header>
+
+      <main class="bd" id="bd">
+        <div class="status" id="status">載入中…</div>
+      </main>
+
+      <footer class="ft" id="ft"></footer>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        const params = new URLSearchParams(location.search);
+        const cid = String(params.get("c") || "").trim();
+        const token = String(params.get("t") || "").trim();
+        const el = (id) => document.getElementById(id);
+
+        function pad2(n) { return String(n).padStart(2, "0"); }
+        function esc(v) {
+          return String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+          }[ch]));
+        }
+        function fmtTime(ms) {
+          if (ms == null) return "--:--";
+          const d = new Date(ms);
+          if (isNaN(d.getTime())) return "--:--";
+          return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        }
+        function fmtDate(key) {
+          const p = String(key || "").split("-").map((x) => Number(x));
+          if (p.length !== 3 || p.some((n) => !Number.isFinite(n))) return String(key || "");
+          const w = ["日", "一", "二", "三", "四", "五", "六"][new Date(p[0], p[1] - 1, p[2]).getDay()] || "";
+          return `${key}（${w}）`;
+        }
+        function fmtDateTime(ts) {
+          if (!ts) return "";
+          let d = null;
+          if (typeof ts.toDate === "function") d = ts.toDate();
+          else if (ts instanceof Date) d = ts;
+          else d = new Date(ts);
+          if (!d || isNaN(d.getTime())) return "";
+          return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        }
+        function statusOf(r) {
+          const x = r || {};
+          if (x.inAt && x.outAt) return { text: "已完成", cls: "done" };
+          if (x.inAt) return { text: "上班中", cls: "" };
+          return { text: "未完成", cls: "" };
+        }
+        function flagsOf(r) {
+          const x = r || {};
+          const out = [];
+          const status = String(x.status || "");
+          if (Number(x.lateMin) > 0) out.push({ t: `遲到 ${Number(x.lateMin)} 分`, ot: false });
+          if (Number(x.earlyMin) > 0) out.push({ t: `早退 ${Number(x.earlyMin)} 分`, ot: false });
+          if (status === "noHandover") out.push({ t: "未交接", ot: false });
+          if (status === "noIn") out.push({ t: "未打上班", ot: false });
+          if (status === "absent") out.push({ t: "曠職", ot: false });
+          if (Number(x.otMin) > 0) out.push({ t: `加班 ${Number(x.otMin)} 分`, ot: true });
+          if (x.inAt && x.outAt && x.workMin != null) out.push({ t: `工時 ${(Number(x.workMin) / 60).toFixed(1)} 小時`, ot: true });
+          return out;
+        }
+
+        function showError(msg) {
+          const st = el("status");
+          if (st) { st.className = "status error"; st.textContent = String(msg || "載入失敗"); }
+        }
+
+        function render(records, meta) {
+          const bd = el("bd");
+          if (!bd) return;
+          if (!records.length) {
+            bd.innerHTML = `<div class="empty">此分享尚無打卡紀錄。</div>`;
+            return;
+          }
+          const byDate = {};
+          records.forEach((r) => {
+            const k = String((r && r.workDate) || "");
+            (byDate[k] = byDate[k] || []).push(r);
+          });
+          const dates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+          let html = "";
+          dates.forEach((k) => {
+            const list = byDate[k];
+            html += `<section class="daycard"><div class="dayhd"><span>${esc(fmtDate(k))}</span><span class="cnt">${list.length} 筆</span></div><div class="list">`;
+            list.forEach((r) => {
+              const st = statusOf(r);
+              const flags = flagsOf(r);
+              html += `<div class="row">
+                <div class="row1"><div class="nm">${esc((r && r.name) || "—")}</div><span class="tag ${st.cls}">${esc(st.text)}</span></div>
+                <div class="tm">上班 ${esc(fmtTime(r && r.inAt))}　·　下班 ${esc(fmtTime(r && r.outAt))}</div>
+                ${flags.length ? `<div class="flags">${flags.map((f) => `<span class="flag${f.ot ? " ot" : ""}">${esc(f.t)}</span>`).join("")}</div>` : ""}
+              </div>`;
+            });
+            html += `</div></section>`;
+          });
+          bd.innerHTML = html;
+          const ft = el("ft");
+          if (ft) {
+            const made = fmtDateTime(meta && meta.createdAt);
+            const n = Number(meta && meta.count) || records.length;
+            ft.textContent = `共 ${n} 筆紀錄${made ? `　·　產生時間 ${made}` : ""}`;
+          }
+        }
+
+        async function boot() {
+          if (!cid || !token) { showError("分享連結不完整。"); return; }
+          let db = null;
+          try {
+            firebase.initializeApp(window.FIREBASE_CONFIG);
+            db = firebase.firestore();
+          } catch (e) {
+            showError("Firebase 初始化失敗");
+            return;
+          }
+          try {
+            const snap = await db.collection("communities").doc(cid)
+              .collection("clean_share_links").doc(token).get();
+            if (!snap.exists) { showError("找不到分享內容，連結可能已失效。"); return; }
+            const data = snap.data() || {};
+            const name = String(data.communityName || "").trim() || cid;
+            const cn = el("communityName");
+            if (cn) cn.textContent = name;
+            document.title = `清潔打卡紀錄｜${name}`;
+            render(Array.isArray(data.records) ? data.records : [], data);
+          } catch (e) {
+            showError(`載入失敗：${(e && e.message) || e}`);
+          }
+        }
+
+        boot();
+      })();
+    </script>
+  </body>
+</html>

@@ -417,6 +417,21 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
 .wc-bd > .wc-card:not(.wc-stat):not(.wc-notice) .wc-item .loc{font-size:14px;}
 .wc-bd > .wc-card:not(.wc-stat):not(.wc-notice) .wc-item .who{font-size:12px;}
 .wc-bd > .wc-card:not(.wc-stat):not(.wc-notice) .wc-item .time{font-size:11px;}
+/* 交接留言板：張貼表單與留言列表各自獨立，於卡片內分開捲動（由通用卡片規則提供 flex/overflow） */
+/* 卡片頂部（標題＋日期列）固定在最上層，不隨下方內容捲動 */
+.wc-card .wc-sticky{
+  position:sticky;top:0;z-index:3;
+  background:#fff;
+  margin:0 -12px;
+  padding:2px 12px 6px;
+  box-shadow:0 8px 12px -10px rgba(17,24,39,.35);
+}
+/* 以白色補滿卡片上方 padding 區，避免捲動內容從縫隙透出 */
+.wc-card .wc-sticky::before{
+  content:"";position:absolute;left:0;right:0;top:-10px;height:10px;background:#fff;
+}
+.wc-card .wc-sticky > .wc-field:last-child,
+.wc-card .wc-sticky > .hd:last-child{margin-bottom:0;}
 .wc-stat-hd{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:6px 11px;height:36px;box-sizing:border-box;
@@ -573,6 +588,8 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
   display:flex;align-items:center;justify-content:center;gap:8px;
 }
 .wc-date-view::after{content:"▾";font-size:13px;color:var(--wc-muted);}
+.wc-date-view.is-static{cursor:default;}
+.wc-date-view.is-static::after{content:none;}
 .wc-datewrap{
   position:fixed;inset:0;z-index:99996;background:rgba(17,24,39,.55);
   display:flex;align-items:center;justify-content:center;padding:20px;
@@ -623,6 +640,28 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
 .wc-cal-cell.leave .s{color:#1d4ed8;}
 .wc-cal-cell.holiday .s{color:#0e7490;}
 .wc-cal-cell.today{border-color:var(--wc-red);box-shadow:inset 0 0 0 1px var(--wc-red);}
+
+/* 社區活動：月曆樣式 */
+.wc-actcal{margin:10px 0 12px;}
+.wc-btn.wc-actadd{width:auto;flex:0 0 auto;padding:8px 14px;font-size:14px;border-radius:12px;}
+.wc-cal-cell.act{cursor:pointer;}
+.wc-cal-cell.act.has{background:rgba(211,47,47,.06);border-color:rgba(211,47,47,.35);}
+.wc-cal-cell.act.has .s{color:var(--wc-red-dark);}
+.wc-act-ops{display:flex;gap:8px;margin-top:8px;}
+.wc-act-ops .wc-btn-sm{flex:1 1 0;margin-top:0;text-align:center;}
+
+/* 社區活動：編輯彈窗 */
+.wc-actcard{
+  width:100%;max-width:360px;max-height:86vh;overflow-y:auto;
+  background:#fff;border-radius:18px;box-shadow:0 18px 44px rgba(17,24,39,.32);
+}
+.wc-actcard .wc-actcardhd{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:14px 16px 6px;
+}
+.wc-actcard .wc-actcardhd .t{font-size:17px;font-weight:900;color:var(--wc-ink);}
+.wc-actcard .wc-actcardbd{padding:0 16px 18px;}
+.wc-actcard .wc-field:last-of-type{margin-bottom:14px;}
 
 /* 班表：月份選擇彈窗 */
 .wc-monthgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 14px 16px;}
@@ -725,3 +764,46 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
   transition:opacity .2s ease;max-width:86vw;text-align:center;
 }
 .wc-toast.show{opacity:1;}
+
+/* 打卡紀錄：標題列右側操作 */
+.wc-recops{display:flex;gap:8px;flex:0 0 auto;}
+.wc-recops .wc-btn-sm{margin-top:0;padding:7px 12px;font-size:14px;}
+
+/* 通用彈窗 */
+.wc-modalwrap{
+  position:fixed;inset:0;z-index:99997;background:rgba(17,24,39,.55);
+  display:flex;align-items:center;justify-content:center;padding:18px;
+}
+.wc-modalcard{
+  width:100%;max-width:420px;max-height:88vh;background:#fff;border-radius:18px;
+  box-shadow:0 18px 44px rgba(17,24,39,.32);overflow:hidden;
+  display:flex;flex-direction:column;
+}
+.wc-modalhd{padding:16px 18px 0;}
+.wc-modalhd h3{margin:0;font-size:18px;font-weight:900;color:var(--wc-ink);}
+.wc-modalbd{padding:14px 18px;overflow-y:auto;display:grid;gap:10px;}
+.wc-modalnote{font-size:13px;color:var(--wc-muted);font-weight:700;line-height:1.6;}
+.wc-modalfoot{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 18px;}
+.wc-modalfoot .wc-btn{flex:1 1 0;min-width:96px;padding:12px;font-size:15px;}
+.wc-shareurl{
+  font-size:12px;font-weight:700;color:var(--wc-red-dark);word-break:break-all;
+  background:rgba(211,47,47,.06);border:1px solid rgba(211,47,47,.18);border-radius:10px;
+  padding:10px 12px;cursor:pointer;
+}
+
+/* A4 直式 PDF 內容（離屏輸出用） */
+.wc-pdfhost{position:fixed;left:-10000px;top:0;z-index:-1;}
+.wc-pdfpage{
+  width:794px;background:#fff;padding:36px 40px;color:#111827;
+  font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif;
+}
+.wc-pdfpage .pdf-hd{border-bottom:3px solid var(--wc-red);padding-bottom:10px;margin-bottom:12px;}
+.wc-pdfpage .pdf-title{font-size:26px;font-weight:900;}
+.wc-pdfpage .pdf-sub{font-size:14px;font-weight:800;color:#374151;margin-top:4px;}
+.wc-pdfpage .pdf-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;font-weight:700;color:#4b5563;margin-bottom:14px;}
+.wc-pdfpage .pdf-tbl{width:100%;border-collapse:collapse;font-size:13px;}
+.wc-pdfpage .pdf-tbl th,.wc-pdfpage .pdf-tbl td{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;}
+.wc-pdfpage .pdf-tbl thead th{background:#f3f4f6;font-weight:900;}
+.wc-pdfpage .pdf-tbl td.fl{color:#b91c1c;}
+.wc-pdfpage .pdf-tbl .empty{text-align:center;color:#6b7280;}
+.wc-pdfpage .pdf-foot{margin-top:12px;font-size:12px;font-weight:700;color:#6b7280;text-align:right;}
