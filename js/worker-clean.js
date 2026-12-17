@@ -486,7 +486,8 @@
       snap.forEach((d) => list.push(Object.assign({ id: d.id }, d.data())));
       list.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
       state.locations = list;
-      refreshCleanGroup("patrol");
+      if (state.tab === "clean" && state.cleanSub === "settings") renderCleanGroup();
+      else refreshCleanGroup("patrol");
       maybeAutoPatrol();
     }, (err) => console.warn("locations listen failed", err));
 
@@ -788,15 +789,16 @@
     return (embedRoot && document.body.contains(embedRoot)) ? embedRoot : el.body;
   }
 
-  /* 清潔＋打卡＋紀錄合併分頁：三個子分頁 */
+  /* 清潔＋打卡＋紀錄＋設定合併分頁：四個子分頁 */
   function renderCleanGroup() {
     const root = cleanRoot();
-    if (state.cleanSub !== "clean" && state.cleanSub !== "record") state.cleanSub = "patrol";
+    if (!["clean", "record", "settings"].includes(state.cleanSub)) state.cleanSub = "patrol";
     root.innerHTML = `
       <div class="wc-subtabs" role="tablist" aria-label="清潔子分頁">
         <button class="wc-subtab" type="button" role="tab" data-clean-sub="patrol"${state.cleanSub === "patrol" ? ' aria-current="page"' : ""}>打卡</button>
         <button class="wc-subtab" type="button" role="tab" data-clean-sub="clean"${state.cleanSub === "clean" ? ' aria-current="page"' : ""}>清潔</button>
         <button class="wc-subtab" type="button" role="tab" data-clean-sub="record"${state.cleanSub === "record" ? ' aria-current="page"' : ""}>紀錄</button>
+        <button class="wc-subtab" type="button" role="tab" data-clean-sub="settings"${state.cleanSub === "settings" ? ' aria-current="page"' : ""}>設定</button>
       </div>
       <div id="wcCleanPane"></div>
     `;
@@ -812,6 +814,7 @@
     });
     cleanPaneEl = root.querySelector("#wcCleanPane");
     if (state.cleanSub === "record") renderCheckinPane(cleanPaneEl);
+    else if (state.cleanSub === "settings") renderSettings();
     else if (state.cleanSub === "patrol") renderPatrol();
     else renderClean();
   }
@@ -1873,18 +1876,14 @@
     return { ok: true, loc };
   }
 
-  /* 開啟該巡邏點的打卡確認（清潔重點／拍照）頁面 */
+  /* 開啟該巡邏點的打卡確認（清潔重點／拍照）頁面；完成後才會列入打卡紀錄 */
   function openPatrolConfirm(loc, source) {
     state.highlightPatrolId = String(loc.id);
     state.tab = "clean";
     state.cleanSub = "patrol";
-    if (patrolDone(loc.id)) {
-      toast(`${loc.name || "巡邏點"} 今日已完成打卡`);
-      renderTab();
-      return;
-    }
     renderTab();
-    openPatrolConfirmModal(loc, source || "scan");
+    const existing = state.patrols.find((p) => String(p.locationId || "") === String(loc.id)) || null;
+    openPatrolConfirmModal(loc, source || "scan", existing);
   }
 
   async function handlePatrolCode(text, source) {
@@ -1923,18 +1922,25 @@
     });
   }
 
-  function openPatrolConfirmModal(loc, source) {
+  function openPatrolConfirmModal(loc, source, existing) {
     const old = document.getElementById("wcPatrolConfirm");
     if (old && old.parentNode) old.parentNode.removeChild(old);
 
-    const points = pointsOf(loc);
     const single = pointModeOf(loc) === "single";
-    const inputType = single ? "radio" : "checkbox";
-    const pointsHtml = points.map((p) => `
-      <label style="display:inline-flex;align-items:center;gap:6px;margin:0 8px 8px 0;padding:7px 12px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;font-size:15px;font-weight:800;color:#374151;cursor:pointer;">
-        <input type="${inputType}" name="wcPcPoint" value="${esc(p)}" style="width:16px;height:16px;accent-color:var(--wc-red,#e11d48);" />
-        <span>${esc(p)}</span>
-      </label>`).join("");
+    const done = Boolean(existing);
+    /* 清潔重點：該打卡點「設定」中的項目；已完成的紀錄項目也一併保留 */
+    const allPoints = pointsOf(loc).slice();
+    let sel = [];
+    if (existing && Array.isArray(existing.points)) {
+      existing.points.forEach((p) => {
+        const s = String(p || "").trim();
+        if (s) { sel.push(s); if (allPoints.indexOf(s) < 0) allPoints.push(s); }
+      });
+    }
+    const chip = (p) => {
+      const on = sel.indexOf(p) >= 0;
+      return `<button type="button" data-pc-point="${esc(p)}" style="padding:8px 12px;border-radius:999px;border:1px solid ${on ? "var(--wc-red,#e11d48)" : "#e5e7eb"};background:${on ? "#fee2e2" : "#fff"};color:${on ? "#b91c1c" : "#374151"};font-weight:900;font-size:14px;cursor:pointer;font-family:inherit;">${on ? "✓ " : ""}${esc(p)}</button>`;
+    };
 
     const wrap = document.createElement("div");
     wrap.id = "wcPatrolConfirm";
@@ -1943,14 +1949,15 @@
       <div style="width:100%;max-width:520px;max-height:92dvh;overflow:auto;background:#fff;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px rgba(0,0,0,.2);">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
           <div>
-            <div style="font-size:17px;font-weight:900;color:#111827;">完成清潔</div>
+            <div style="font-size:17px;font-weight:900;color:#111827;">${done ? "更新清潔紀錄" : "完成清潔"}</div>
             <div style="font-size:14px;font-weight:700;color:#6b7280;margin-top:2px;">${esc(loc.name || "巡邏點")}${loc.zone ? `　·　${esc(loc.zone)}` : ""}</div>
           </div>
           <button type="button" id="wcPcClose" style="border:0;background:#f3f4f6;color:#374151;border-radius:999px;width:32px;height:32px;font-size:16px;font-weight:900;cursor:pointer;">×</button>
         </div>
 
         <div style="margin-top:16px;font-size:15px;font-weight:900;color:#374151;">清潔重點 <span style="font-weight:700;color:#9ca3af;font-size:14px;">（${single ? "單選" : "可複選"}）</span></div>
-        <div id="wcPcPoints" style="margin-top:10px;display:flex;flex-wrap:wrap;">${pointsHtml}</div>
+        <div id="wcPcPoints" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;"></div>
+        ${loc.note ? `<div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:#f9fafb;border:1px solid #e5e7eb;"><div style="font-weight:900;font-size:13px;margin-bottom:4px;">注意事項</div><div style="font-size:14px;color:#374151;white-space:pre-wrap;">${esc(loc.note)}</div></div>` : ""}
 
         <div style="margin-top:16px;font-size:15px;font-weight:900;color:#374151;">清潔照片 <span style="font-weight:700;color:#9ca3af;font-size:14px;">（選填，最多一張）</span></div>
         <div style="margin-top:10px;">
@@ -1964,8 +1971,9 @@
 
         <div style="display:flex;gap:10px;margin-top:20px;">
           <button type="button" id="wcPcCancel" style="flex:1 1 0;border:1px solid #e5e7eb;background:#fff;color:#374151;border-radius:14px;padding:13px;font-size:14px;font-weight:900;cursor:pointer;">取消</button>
-          <button type="button" id="wcPcConfirm" style="flex:2 1 0;border:0;background:var(--wc-red,#e11d48);color:#fff;border-radius:14px;padding:13px;font-size:14px;font-weight:900;cursor:pointer;">確認完成</button>
+          <button type="button" id="wcPcConfirm" style="flex:2 1 0;border:0;background:var(--wc-red,#e11d48);color:#fff;border-radius:14px;padding:13px;font-size:14px;font-weight:900;cursor:pointer;">${done ? "更新完成" : "確認完成"}</button>
         </div>
+        <div style="margin-top:8px;font-size:13px;font-weight:700;color:#9ca3af;text-align:center;">按下後才會列入今日打卡紀錄</div>
       </div>`;
     document.body.appendChild(wrap);
 
@@ -1978,6 +1986,22 @@
       document.body.style.overflow = "";
     }
 
+    /* 清潔重點：點選切換（單選模式一次僅一項） */
+    const pointsBox = document.getElementById("wcPcPoints");
+    function renderPoints() {
+      if (!pointsBox) return;
+      pointsBox.innerHTML = allPoints.map(chip).join("");
+      pointsBox.querySelectorAll("[data-pc-point]").forEach((b) => {
+        b.onclick = () => {
+          const p = String(b.getAttribute("data-pc-point") || "");
+          if (single) sel = sel.indexOf(p) >= 0 ? [] : [p];
+          else { const i = sel.indexOf(p); if (i >= 0) sel.splice(i, 1); else sel.push(p); }
+          renderPoints();
+        };
+      });
+    }
+    renderPoints();
+
     const closeBtn = document.getElementById("wcPcClose");
     if (closeBtn) closeBtn.onclick = close;
     const cancelBtn = document.getElementById("wcPcCancel");
@@ -1989,6 +2013,19 @@
     const photoImg = document.getElementById("wcPcPhotoImg");
     const photoDel = document.getElementById("wcPcPhotoDel");
     if (photoBtn && photoInput) photoBtn.onclick = () => photoInput.click();
+    if (photoDel) photoDel.onclick = () => {
+      photoData = "";
+      if (photoBox) photoBox.style.display = "none";
+      if (photoImg) photoImg.removeAttribute("src");
+      if (photoBtn) { photoBtn.disabled = false; photoBtn.style.display = "block"; photoBtn.textContent = "＋ 拍照 / 選擇照片"; }
+    };
+    /* 已完成的紀錄：帶出原有照片 */
+    if (existing && existing.photo && photoImg && photoBox && photoBtn) {
+      photoData = String(existing.photo);
+      photoImg.src = photoData;
+      photoBox.style.display = "block";
+      photoBtn.style.display = "none";
+    }
     if (photoInput) {
       photoInput.onchange = async () => {
         const f = photoInput.files && photoInput.files[0];
@@ -2000,12 +2037,6 @@
           if (photoImg) photoImg.src = photoData;
           if (photoBox) photoBox.style.display = "block";
           if (photoBtn) photoBtn.style.display = "none";
-          if (photoDel) photoDel.onclick = () => {
-            photoData = "";
-            if (photoBox) photoBox.style.display = "none";
-            if (photoImg) photoImg.removeAttribute("src");
-            if (photoBtn) { photoBtn.disabled = false; photoBtn.style.display = "block"; photoBtn.textContent = "＋ 拍照 / 選擇照片"; }
-          };
         } catch (e) {
           console.warn("photo compress failed", e);
           toast("照片處理失敗，請重拍", true);
@@ -2019,13 +2050,11 @@
     if (confirmBtn) {
       confirmBtn.onclick = async () => {
         if (busy) return;
-        const sel = [];
-        wrap.querySelectorAll("#wcPcPoints input:checked").forEach((i) => sel.push(String(i.value || "")));
         busy = true;
         confirmBtn.disabled = true;
         confirmBtn.textContent = "處理中…";
         close();
-        await togglePatrolDone(loc.id, true, source || "scan", null, { points: sel, photo: photoData });
+        await togglePatrolDone(loc.id, true, (existing && existing.source) || source || "scan", null, { points: sel.slice(), photo: photoData });
       };
     }
   }
@@ -2118,6 +2147,398 @@
       stopNfcScan();
       toast("無法開啟 NFC，請確認已允許權限", true);
     }
+  }
+
+  /* ==================== 清潔位置設定（與後台共用 clean_locations，即時同步） ==================== */
+  const CLN_POINT_OPTIONS = ["清潔", "消毒", "垃圾清運", "地板拖洗", "玻璃擦拭", "廁所清潔", "垃圾分類", "補充耗材"];
+  const CLN_KIND_OPTIONS = [
+    { key: "report", label: "通報位置（住戶可回報）" },
+    { key: "patrol", label: "打卡位置（清潔人員打卡）" },
+    { key: "both", label: "兩者皆是" },
+  ];
+  const CLN_CODE_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+  function genLocCode(len) {
+    let s = "";
+    for (let i = 0; i < (len || 8); i += 1) s += CLN_CODE_CHARS[Math.floor(Math.random() * CLN_CODE_CHARS.length)];
+    return s;
+  }
+  function clnIsReportLoc(loc) { const k = kindOf(loc); return k === "report" || k === "both"; }
+  function freqOf(loc) {
+    const f = (loc && loc.freq) || {};
+    return {
+      type: String(f.type || "day") === "span" ? "span" : "day",
+      times: Math.max(1, Number(f.times) || 1),
+      days: Math.max(1, Number(f.days) || 1),
+    };
+  }
+  function freqText(loc) {
+    const f = freqOf(loc);
+    return f.type === "span" ? `每 ${f.days} 日 1 次` : `一日 ${f.times} 次`;
+  }
+  function clnKindTag(k) {
+    if (k === "patrol") return `<span class="wc-tag" style="background:rgba(22,163,74,.10);color:#1b7f3a;">打卡點</span>`;
+    if (k === "both") return `<span class="wc-tag" style="background:rgba(124,58,237,.10);color:#6d28d9;">通報＋打卡</span>`;
+    return `<span class="wc-tag" style="background:rgba(37,99,235,.10);color:#1d4ed8;">通報點</span>`;
+  }
+  function findLoc(id) {
+    return state.locations.find((x) => String(x.id) === String(id || "")) || null;
+  }
+  function clnBaseUrl() {
+    try { return location.origin + location.pathname.replace(/[^/]+$/, ""); } catch { return ""; }
+  }
+  /* 位置的 QR code 目標網址（住戶通報 / 清潔打卡） */
+  function clnQrTargets(loc) {
+    const out = [];
+    const cid = state.communityId || "";
+    const code = String(loc.code || "");
+    if (clnIsReportLoc(loc)) out.push({ label: "住戶通報", url: `${clnBaseUrl()}clean-report.html?c=${encodeURIComponent(cid)}&loc=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}` });
+    if (isPatrolLoc(loc)) out.push({ label: "打卡", url: `${clnBaseUrl()}worker-clean.html?c=${encodeURIComponent(cid)}&patrol=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}` });
+    return out;
+  }
+
+  async function ensureQrcode() {
+    if (typeof window.qrcode === "function") return true;
+    try { await loadScriptOnce("js/qrcode-generator.js?v=1"); } catch (e) { console.warn("qrcode loader failed", e); }
+    return typeof window.qrcode === "function";
+  }
+  function qrSvg(text, size) {
+    const fn = window.qrcode;
+    if (typeof fn !== "function") return `<div class="wc-empty">QR 元件未載入</div>`;
+    try {
+      const qr = fn(0, "M");
+      qr.addData(String(text || ""));
+      qr.make();
+      const count = qr.getModuleCount();
+      const quiet = 2;
+      const total = count + quiet * 2;
+      let path = "";
+      for (let r = 0; r < count; r += 1) {
+        for (let c = 0; c < count; c += 1) {
+          if (qr.isDark(r, c)) path += `M${c + quiet} ${r + quiet}h1v1h-1z`;
+        }
+      }
+      const px = Number(size) || 170;
+      return `<svg viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="QR code" style="width:${px}px;height:${px}px;background:#fff;display:block;margin:0 auto;"><path d="${path}" fill="#111827"/></svg>`;
+    } catch (e) {
+      console.warn("qr build failed", e);
+      return `<div class="wc-empty">QR 產生失敗</div>`;
+    }
+  }
+
+  /* 列印視窗（同時可另存為 PDF） */
+  function openPrintWindow(title, subtitle, bodyHtml) {
+    const w = window.open("", "_blank");
+    if (!w) { toast("請允許彈出視窗以列印 / 匯出 PDF", true); return; }
+    const css = `
+      *{box-sizing:border-box;}
+      body{font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;margin:20px;color:#111827;background:#fff;}
+      h1{font-size:20px;margin:0 0 4px;}
+      .sub{color:#6b7280;font-size:12px;margin-bottom:14px;}
+      .toolbar{margin-bottom:16px;}
+      .toolbar button{padding:8px 18px;border-radius:8px;border:1px solid #d32f2f;background:#d32f2f;color:#fff;font-weight:800;cursor:pointer;font-size:13px;}
+      .qrwrap{display:flex;flex-wrap:wrap;gap:14px;}
+      .qrbox{page-break-inside:avoid;border:1px dashed #9ca3af;border-radius:10px;padding:12px;text-align:center;width:226px;}
+      .qrbox .nm{font-weight:900;font-size:14px;margin-bottom:8px;}
+      .qrbox .zt{font-size:11px;color:#6b7280;margin-top:6px;word-break:break-all;}
+      .qrbox .nt{margin-top:8px;font-size:11px;color:#374151;text-align:left;white-space:pre-wrap;}
+      @page{size:A4 portrait;margin:12mm;}
+      @media print{.toolbar{display:none;}body{margin:0;}}
+    `;
+    w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"/><title>${esc(title || "")}</title><style>${css}</style></head><body>
+      <div class="toolbar"><button type="button" onclick="window.print()">列印 / 匯出 PDF</button></div>
+      <h1>${esc(title || "")}</h1>
+      <div class="sub">${esc(subtitle || "")}</div>
+      ${bodyHtml || ""}
+    </body></html>`);
+    w.document.close();
+  }
+
+  function settingsLocRow(loc) {
+    const on = loc.enabled !== false;
+    const n = clnQrTargets(loc).length;
+    return `
+      <div class="wc-item">
+        <div class="row1">
+          <div class="loc">${esc(loc.name || "未命名位置")}${loc.zone ? `<span style="font-size:14px;color:var(--wc-muted);font-weight:800;margin-left:6px;">${esc(loc.zone)}</span>` : ""}</div>
+          <span class="wc-tag ${on ? "done" : ""}">${on ? "啟用" : "停用"}</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;">${clnKindTag(kindOf(loc))}</div>
+        <div class="note">代碼 ${esc(loc.code || "—")}　· 排序 ${esc(loc.order == null ? 0 : loc.order)}　· 格位 (${esc(Number(loc.gridX) || 0)}, ${esc(Number(loc.gridY) || 0)})</div>
+        <div class="note">清潔重點：${esc(pointsOf(loc).join("、"))}（${pointModeOf(loc) === "single" ? "單選" : "複選"}）　· 頻率：${esc(freqText(loc))}</div>
+        ${loc.note ? `<div class="note">注意事項：${esc(loc.note)}</div>` : ""}
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <button class="wc-btn-sm" type="button" data-loc-set="${esc(loc.id)}">設定</button>
+          <button class="wc-btn-sm" type="button" data-loc-qr="${esc(loc.id)}">QR code${n > 1 ? "（2）" : ""}</button>
+          <button class="wc-btn-sm" type="button" data-loc-edit="${esc(loc.id)}">編輯</button>
+          <button class="wc-btn-sm danger" type="button" data-loc-del="${esc(loc.id)}">刪除</button>
+        </div>
+      </div>`;
+  }
+
+  function renderSettings() {
+    const root = cleanHost();
+    const list = state.locations.slice().sort((a, b) => {
+      const za = String(a.zone || ""); const zb = String(b.zone || "");
+      if (za !== zb) return za.localeCompare(zb, "zh-Hant-TW");
+      return (Number(a.order) || 0) - (Number(b.order) || 0);
+    });
+    root.innerHTML = `
+      <section class="wc-card">
+        <div class="hd">
+          <div>
+            <h2>清潔位置設定</h2>
+            <p>與社區管理後台同步；每個位置都有專屬 QR code。</p>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+          <button class="wc-btn primary" type="button" id="wcLocAdd" style="width:auto;flex:0 0 auto;padding:9px 14px;font-size:14px;">＋ 新增位置</button>
+          ${list.length ? `<button class="wc-btn ghost" type="button" id="wcLocPrint" style="width:auto;flex:0 0 auto;padding:9px 14px;font-size:14px;">列印全部 QR code</button>` : ""}
+        </div>
+        <div style="font-size:13px;color:var(--wc-muted);font-weight:700;margin-top:8px;">設定通報位置與打卡位置；QR code 供住戶通報及清潔人員打卡使用。</div>
+        <div style="margin-top:12px;">
+          ${list.length ? `<div class="wc-list">${list.map(settingsLocRow).join("")}</div>` : `<div class="wc-empty">尚未設定清潔位置，請新增或由社區管理員設定。</div>`}
+        </div>
+      </section>
+    `;
+    const add = root.querySelector("#wcLocAdd");
+    if (add) add.onclick = () => openLocEditModal(null);
+    const pr = root.querySelector("#wcLocPrint");
+    if (pr) pr.onclick = () => printAllQr();
+    root.querySelectorAll("[data-loc-edit]").forEach((b) => { b.onclick = () => openLocEditModal(findLoc(b.getAttribute("data-loc-edit"))); });
+    root.querySelectorAll("[data-loc-set]").forEach((b) => { b.onclick = () => openLocSettingModal(findLoc(b.getAttribute("data-loc-set"))); });
+    root.querySelectorAll("[data-loc-qr]").forEach((b) => { b.onclick = () => openLocQrModal(findLoc(b.getAttribute("data-loc-qr"))); });
+    root.querySelectorAll("[data-loc-del]").forEach((b) => { b.onclick = () => deleteLocation(b.getAttribute("data-loc-del")); });
+  }
+
+  function openLocEditModal(loc) {
+    const isEdit = Boolean(loc);
+    const k = isEdit ? kindOf(loc) : "report";
+    const m = openModal(`
+      <div class="wc-modalhd"><h3>${isEdit ? "編輯" : "新增"}清潔位置</h3></div>
+      <div class="wc-modalbd">
+        <div class="wc-field"><label>位置名稱 *</label><input type="text" id="wcLocName" value="${esc(isEdit ? (loc.name || "") : "")}" placeholder="例如：一樓大廳"></div>
+        <div class="wc-field"><label>用途</label><select id="wcLocKind">${CLN_KIND_OPTIONS.map((o) => `<option value="${o.key}"${k === o.key ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>
+        <div class="wc-field"><label>區域</label><input type="text" id="wcLocZone" value="${esc(isEdit ? (loc.zone || "") : "")}" placeholder="例如：1F / B1"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div class="wc-field"><label>排序</label><input type="number" id="wcLocOrder" value="${esc(isEdit ? (loc.order == null ? 0 : loc.order) : (state.locations.length + 1) * 10)}"></div>
+          <div class="wc-field"><label>地圖格位 X（欄）</label><input type="number" min="0" id="wcLocGx" value="${esc(isEdit ? (Number(loc.gridX) || 0) : 0)}"></div>
+        </div>
+        <div class="wc-field"><label>地圖格位 Y（列）</label><input type="number" min="0" id="wcLocGy" value="${esc(isEdit ? (Number(loc.gridY) || 0) : 0)}"></div>
+        <div class="wc-field"><label>注意事項</label><textarea id="wcLocNote" placeholder="例如：含垃圾分類區，請留意資源回收時段">${esc(isEdit ? (loc.note || "") : "")}</textarea></div>
+        <div class="wc-field"><label>位置代碼（QR code）</label><input type="text" id="wcLocCode" value="${esc(isEdit ? (loc.code || "") : "")}" placeholder="留空將自動產生 8 碼" style="letter-spacing:1px;text-transform:uppercase;"></div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;"><input type="checkbox" id="wcLocEnabled"${(!isEdit || loc.enabled !== false) ? " checked" : ""}> 啟用</label>
+      </div>
+      <div class="wc-modalfoot">
+        <button class="wc-btn ghost" type="button" data-cancel="1">取消</button>
+        <button class="wc-btn primary" type="button" data-ok="1">${isEdit ? "儲存" : "建立"}</button>
+      </div>
+    `);
+    const q = (s) => m.card.querySelector(s);
+    q("[data-cancel]").onclick = m.close;
+    const ok = q("[data-ok]");
+    ok.onclick = async () => {
+      const name = String(q("#wcLocName").value || "").trim();
+      if (!name) { toast("請輸入位置名稱", true); return; }
+      const payload = {
+        name,
+        kind: String(q("#wcLocKind").value || "report"),
+        zone: String(q("#wcLocZone").value || "").trim(),
+        order: Number(q("#wcLocOrder").value) || 0,
+        gridX: Number(q("#wcLocGx").value) || 0,
+        gridY: Number(q("#wcLocGy").value) || 0,
+        note: String(q("#wcLocNote").value || "").trim(),
+        code: String(q("#wcLocCode").value || "").trim().toUpperCase() || genLocCode(8),
+        enabled: !!q("#wcLocEnabled").checked,
+        updatedAt: serverTs(),
+      };
+      ok.disabled = true;
+      ok.textContent = "儲存中…";
+      try {
+        if (isEdit) await locationsRef().doc(String(loc.id)).set(payload, { merge: true });
+        else { payload.createdAt = serverTs(); payload.points = ["清潔"]; payload.pointMode = "multi"; payload.freq = { type: "day", times: 1, days: 1 }; await locationsRef().add(payload); }
+        m.close();
+        toast(isEdit ? "已更新位置" : "已新增位置");
+      } catch (e) {
+        console.warn("save location failed", e);
+        toast("儲存失敗：請確認權限或網路後再試", true);
+        ok.disabled = false;
+        ok.textContent = isEdit ? "儲存" : "建立";
+      }
+    };
+  }
+
+  /* 清潔設定：清潔重點（單／複選）與頻率 */
+  function openLocSettingModal(loc) {
+    if (!loc) return;
+    let points = pointsOf(loc).slice();
+    const mode0 = pointModeOf(loc);
+    const f0 = freqOf(loc);
+    const pointChip = (p) => {
+      const on = points.indexOf(p) >= 0;
+      return `<button type="button" data-set-point="${esc(p)}" style="padding:8px 12px;border-radius:999px;border:1px solid ${on ? "var(--wc-red)" : "var(--wc-line)"};background:${on ? "#fee2e2" : "#fff"};color:${on ? "#b91c1c" : "#374151"};font-weight:900;font-size:14px;cursor:pointer;font-family:inherit;">${on ? "✓ " : ""}${esc(p)}</button>`;
+    };
+    const m = openModal(`
+      <div class="wc-modalhd"><h3>清潔設定｜${esc(loc.name || "未命名位置")}</h3></div>
+      <div class="wc-modalbd">
+        <div style="display:grid;gap:8px;">
+          <div style="font-weight:900;font-size:14px;">清潔重點<span style="color:var(--wc-muted);font-weight:700;">（預設：清潔）</span></div>
+          <div id="wcSetPts" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+          <div style="display:flex;gap:8px;">
+            <input id="wcSetNewPt" type="text" placeholder="新增項目，例如：飲水機擦拭" style="flex:1;min-width:0;padding:11px 12px;border-radius:12px;border:1px solid var(--wc-line);font-weight:800;font-family:inherit;font-size:15px;">
+            <button class="wc-btn-sm" type="button" id="wcSetAddPt" style="margin-top:0;width:auto;flex:0 0 auto;">新增</button>
+          </div>
+          <div style="font-size:13px;color:var(--wc-muted);font-weight:700;">這些項目會出現在掃碼後的勾選視窗。</div>
+        </div>
+        <div style="display:grid;gap:8px;margin-top:14px;">
+          <div style="font-weight:900;font-size:14px;">清潔人員勾選方式</div>
+          <div style="display:flex;gap:18px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:800;"><input type="radio" name="wcSetMode" value="single"${mode0 === "single" ? " checked" : ""}> 單選</label>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:800;"><input type="radio" name="wcSetMode" value="multi"${mode0 === "multi" ? " checked" : ""}> 複選</label>
+          </div>
+        </div>
+        <div style="display:grid;gap:8px;margin-top:14px;">
+          <div style="font-weight:900;font-size:14px;">清潔頻率</div>
+          <div style="display:flex;gap:18px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:800;"><input type="radio" name="wcSetFreq" value="day"${f0.type === "day" ? " checked" : ""}> 一日多次</label>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:800;"><input type="radio" name="wcSetFreq" value="span"${f0.type === "span" ? " checked" : ""}> 多日一次</label>
+          </div>
+          <div id="wcSetFreqDay" style="display:${f0.type === "day" ? "flex" : "none"};align-items:center;gap:8px;font-weight:800;flex-wrap:wrap;">
+            每 1 日 <input id="wcSetTimes" type="number" min="1" max="48" value="${f0.times}" style="width:84px;text-align:center;padding:9px 10px;border-radius:10px;border:1px solid var(--wc-line);font-weight:800;font-family:inherit;"> 次
+          </div>
+          <div id="wcSetFreqSpan" style="display:${f0.type === "span" ? "flex" : "none"};align-items:center;gap:8px;font-weight:800;flex-wrap:wrap;">
+            每 <input id="wcSetDays" type="number" min="1" max="365" value="${f0.days}" style="width:84px;text-align:center;padding:9px 10px;border-radius:10px;border:1px solid var(--wc-line);font-weight:800;font-family:inherit;"> 日 1 次
+          </div>
+        </div>
+      </div>
+      <div class="wc-modalfoot">
+        <button class="wc-btn ghost" type="button" data-cancel="1">取消</button>
+        <button class="wc-btn primary" type="button" data-ok="1">儲存設定</button>
+      </div>
+    `);
+    const q = (s) => m.card.querySelector(s);
+    const ptsBox = q("#wcSetPts");
+    const renderPts = () => {
+      const all = Array.from(new Set(CLN_POINT_OPTIONS.concat(points)));
+      ptsBox.innerHTML = all.map(pointChip).join("");
+      ptsBox.querySelectorAll("[data-set-point]").forEach((b) => {
+        b.onclick = () => {
+          const p = String(b.getAttribute("data-set-point") || "");
+          const i = points.indexOf(p);
+          if (i >= 0) points.splice(i, 1); else points.push(p);
+          renderPts();
+        };
+      });
+    };
+    renderPts();
+    q("#wcSetAddPt").onclick = () => {
+      const inp = q("#wcSetNewPt");
+      const v = String(inp.value || "").trim();
+      if (!v) { toast("請輸入清潔重點名稱", true); return; }
+      if (points.indexOf(v) < 0) points.push(v);
+      inp.value = "";
+      renderPts();
+    };
+    m.card.querySelectorAll('input[name="wcSetFreq"]').forEach((r) => {
+      r.onchange = () => {
+        const sel = q('input[name="wcSetFreq"]:checked');
+        const isDay = !sel || sel.value === "day";
+        q("#wcSetFreqDay").style.display = isDay ? "flex" : "none";
+        q("#wcSetFreqSpan").style.display = isDay ? "none" : "flex";
+      };
+    });
+    q("[data-cancel]").onclick = m.close;
+    const ok = q("[data-ok]");
+    ok.onclick = async () => {
+      const modeEl = q('input[name="wcSetMode"]:checked');
+      const freqEl = q('input[name="wcSetFreq"]:checked');
+      const payload = {
+        points: points.length ? points : ["清潔"],
+        pointMode: modeEl && modeEl.value === "single" ? "single" : "multi",
+        freq: {
+          type: freqEl && freqEl.value === "span" ? "span" : "day",
+          times: Math.max(1, Number(q("#wcSetTimes").value) || 1),
+          days: Math.max(1, Number(q("#wcSetDays").value) || 1),
+        },
+        updatedAt: serverTs(),
+      };
+      ok.disabled = true;
+      ok.textContent = "儲存中…";
+      try {
+        await locationsRef().doc(String(loc.id)).set(payload, { merge: true });
+        m.close();
+        toast("已更新清潔設定");
+      } catch (e) {
+        console.warn("save location setting failed", e);
+        toast("儲存失敗：請確認權限或網路後再試", true);
+        ok.disabled = false;
+        ok.textContent = "儲存設定";
+      }
+    };
+  }
+
+  async function openLocQrModal(loc) {
+    if (!loc) return;
+    if (!(await ensureQrcode())) { toast("QR 元件載入失敗，請檢查網路後重試", true); return; }
+    const targets = clnQrTargets(loc);
+    const m = openModal(`
+      <div class="wc-modalhd"><h3>QR code｜${esc(loc.name || "未命名位置")}</h3></div>
+      <div class="wc-modalbd">
+        <div style="font-size:13px;color:var(--wc-muted);font-weight:700;margin-bottom:10px;">位置代碼：<b style="letter-spacing:1px;">${esc(loc.code || "—")}</b>　區域：${esc(loc.zone || "未分區")}</div>
+        ${targets.length === 0 ? `<div class="wc-empty">此位置尚未設定用途</div>`
+          : `<div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));">${targets.map((t) => `
+              <div style="padding:12px;border-radius:14px;border:1px dashed var(--wc-line);text-align:center;">
+                <div style="font-weight:900;font-size:14px;margin-bottom:8px;">${esc(t.label)}</div>
+                ${qrSvg(t.url, 170)}
+                <div style="margin-top:6px;font-size:13px;color:var(--wc-muted);font-weight:800;letter-spacing:1px;">${esc(loc.code || "")}</div>
+                <div style="margin-top:4px;font-size:11px;color:#9ca3af;word-break:break-all;">${esc(t.url)}</div>
+              </div>`).join("")}</div>`}
+        ${loc.note ? `<div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:#f9fafb;border:1px solid var(--wc-line);"><div style="font-weight:900;font-size:13px;margin-bottom:4px;">注意事項</div><div style="font-size:14px;color:#374151;white-space:pre-wrap;">${esc(loc.note)}</div></div>` : ""}
+      </div>
+      <div class="wc-modalfoot">
+        <button class="wc-btn ghost" type="button" data-cancel="1">關閉</button>
+        <button class="wc-btn" type="button" data-print="1">列印 QR code</button>
+        <button class="wc-btn primary" type="button" data-copy="1">複製連結</button>
+      </div>
+    `);
+    m.card.querySelector("[data-cancel]").onclick = m.close;
+    const pb = m.card.querySelector("[data-print]");
+    if (pb) pb.onclick = () => printQrLabels([loc]);
+    m.card.querySelector("[data-copy]").onclick = async () => {
+      try { await navigator.clipboard.writeText(targets.map((t) => `${t.label}：${t.url}`).join("\n")); toast("已複製連結"); }
+      catch { toast("複製失敗，請手動複製", true); }
+    };
+  }
+
+  async function deleteLocation(id) {
+    if (!id) return;
+    if (!window.confirm("確定要刪除這個清潔位置？（QR code 將同時失效）")) return;
+    try {
+      await locationsRef().doc(String(id)).delete();
+      toast("已刪除");
+    } catch (e) {
+      console.warn("delete location failed", e);
+      toast("刪除失敗：請確認權限或網路後再試", true);
+    }
+  }
+
+  function buildQrLabelsHtml(locs) {
+    return `<div class="qrwrap">${locs.map((loc) => clnQrTargets(loc).map((t) => `
+      <div class="qrbox">
+        <div class="nm">${esc(loc.name || "未命名位置")}</div>
+        ${qrSvg(t.url, 150)}
+        <div class="zt">${esc(t.label)}　代碼 ${esc(loc.code || "")}</div>
+        <div class="zt">${esc(t.url)}</div>
+        ${loc.note ? `<div class="nt">${esc(loc.note)}</div>` : ""}
+      </div>`).join("")).join("")}</div>`;
+  }
+  function printQrLabels(locs) {
+    if (!locs.length) { toast("尚無位置可列印", true); return; }
+    openPrintWindow("清潔位置 QR code", `社區：${state.communityName || state.communityId || ""}　列印時間：${fmtDateTime(new Date())}`, buildQrLabelsHtml(locs));
+  }
+  async function printAllQr() {
+    if (!(await ensureQrcode())) { toast("QR 元件載入失敗，請檢查網路後重試", true); return; }
+    printQrLabels(state.locations.filter((l) => l.enabled !== false));
   }
 
   /* ---------- 掃描結果：提示音 ＋ 畫面提示 ---------- */
@@ -2393,7 +2814,8 @@
       snap.forEach((d) => list.push(Object.assign({ id: d.id }, d.data())));
       list.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
       state.locations = list;
-      refreshCleanGroup("patrol");
+      if (state.tab === "clean" && state.cleanSub === "settings") renderCleanGroup();
+      else refreshCleanGroup("patrol");
     }, (err) => console.warn("clean locations listen failed", err));
     watchPatrols(todayKey());
     flushPatrolQueue().catch(() => {});
