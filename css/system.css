@@ -219,6 +219,22 @@ a { color: inherit; text-decoration: none; }
 }
 .accounts-hd-fields > .field { flex: 0 0 auto; }
 .accounts-hd-fields > #field_accounts_search { flex: 1 1 180px; min-width: 160px; }
+.accounts-hd-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+/* 「分頁顯示與權限設定」彈窗 */
+.worker-tab-perm-body { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; min-height: 0; }
+.worker-tab-perm-cats { display: flex; flex-direction: column; gap: 6px; overflow: auto; padding-right: 4px; border-right: 1px solid rgba(17, 24, 39, 0.08); }
+.worker-tab-perm-cat { text-align: left; font: inherit; font-size: 13px; font-weight: 900; color: #475569; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 9px 12px; cursor: pointer; }
+.worker-tab-perm-cat:hover { background: rgba(17, 24, 39, 0.04); }
+.worker-tab-perm-cat.active { background: rgba(159, 28, 28, 0.08); border-color: rgba(159, 28, 28, 0.35); color: #9f1c1c; }
+.worker-tab-perm-tree { overflow: auto; padding-right: 4px; }
+.worker-tab-perm-group { margin-bottom: 12px; }
+.worker-tab-perm-group > .ln1 { display: flex; align-items: center; gap: 8px; font-weight: 950; font-size: 14px; }
+.worker-tab-perm-children { display: grid; gap: 6px; margin: 6px 0 0 22px; }
+.worker-tab-perm-sub > .ln2 { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 13px; color: #334155; }
+.worker-tab-perm-sub > .third { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 0 22px; }
+.worker-tab-perm-tree label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #1f2937; cursor: pointer; }
+.worker-tab-perm-tree input[type="checkbox"] { width: 15px; height: 15px; }
+.worker-tab-perm-tree label.disabled { opacity: 0.45; cursor: not-allowed; }
 /* 社區列表：搜尋欄位列於標題右側 */
 .community-hd-left {
   flex-direction: row;

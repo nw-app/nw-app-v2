@@ -481,6 +481,34 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
 .wc-item .note{font-size:15px;color:#374151;margin-top:4px;line-height:1.5;white-space:pre-wrap;word-break:break-word;}
 .wc-item .time{font-size:13px;color:var(--wc-muted);margin-top:6px;font-weight:700;}
 .wc-item .who{font-size:14px;color:#4b5563;margin-top:4px;font-weight:700;}
+/* 打卡點紀錄：清潔照片小圖示按鈕（縮圖即原圖，按下彈窗顯示原圖） */
+.wc-item .wc-photo-btn{
+  border:1px solid var(--wc-line);background:#fff;border-radius:10px;padding:0;
+  width:46px;height:46px;overflow:hidden;cursor:pointer;flex:0 0 auto;display:block;
+  box-shadow:0 2px 8px rgba(17,24,39,.10);
+}
+.wc-item .wc-photo-btn img{width:100%;height:100%;object-fit:cover;display:block;}
+/* 清潔照片彈窗：關閉按鈕 */
+.wc-photo-close{
+  position:fixed;top:max(14px,env(safe-area-inset-top,0px));right:14px;
+  width:40px;height:40px;border-radius:50%;border:none;cursor:pointer;
+  background:rgba(255,255,255,.92);color:#1f2937;font-size:24px;font-weight:900;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 6px 18px rgba(0,0,0,.35);
+}
+/* 打卡點紀錄：精簡佈局（縮短區塊列高） */
+.wc-item.wc-rec{padding:9px 12px;}
+.wc-item.wc-rec .row1{align-items:center;gap:8px;}
+.wc-rec .loc{font-size:16px;line-height:1.25;}
+.wc-rec .zone{font-size:13px;color:var(--wc-muted);font-weight:800;margin-left:6px;}
+.wc-rec .meta{display:flex;align-items:center;gap:8px;flex:0 0 auto;}
+.wc-rec .wc-photo-btn{width:38px;height:38px;border-radius:9px;}
+.wc-rec .time{margin-top:3px;font-size:12px;line-height:1.2;}
+.wc-rec .who{margin-left:8px;color:inherit;font-size:inherit;font-weight:inherit;}
+.wc-rec .note{margin-top:3px;font-size:14px;line-height:1.35;}
+.wc-rec .note .pt{display:flex;align-items:center;gap:6px;margin-top:2px;}
+.wc-rec .note .pt.on{color:#15803d;}
+.wc-rec .note .pt.off{color:#b91c1c;}
 .wc-tag{
   flex:0 0 auto;font-size:13px;font-weight:900;border-radius:999px;padding:4px 11px;
   background:rgba(211,47,47,.10);color:var(--wc-red-dark);
@@ -818,8 +846,11 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
   width:794px;background:#fff;padding:36px 40px;color:#111827;
   font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif;
 }
-.wc-pdfpage .pdf-hd{border-bottom:3px solid var(--wc-red);padding-bottom:10px;margin-bottom:12px;}
-.wc-pdfpage .pdf-title{font-size:26px;font-weight:900;}
+.wc-pdfpage .pdf-hd{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;border-bottom:3px solid var(--wc-red);padding-bottom:10px;margin-bottom:12px;}
+.wc-pdfpage .pdf-hd-left{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.wc-pdfpage .pdf-commlabel{font-size:12px;font-weight:800;color:#6b7280;letter-spacing:1px;}
+.wc-pdfpage .pdf-commname{font-size:19px;font-weight:900;color:#111827;}
+.wc-pdfpage .pdf-title{font-size:26px;font-weight:900;text-align:right;}
 .wc-pdfpage .pdf-sub{font-size:14px;font-weight:800;color:#374151;margin-top:4px;}
 .wc-pdfpage .pdf-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;font-weight:700;color:#4b5563;margin-bottom:14px;}
 .wc-pdfpage .pdf-tbl{width:100%;border-collapse:collapse;font-size:13px;}

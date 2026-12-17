@@ -582,6 +582,12 @@ service cloud.firestore {
         );
       }
 
+      // 清潔打卡分享連結（快照）：免登入分享頁需公開讀取；寫入限管理員／社區人員
+      match /clean_share_links/{token} {
+        allow read: if true;
+        allow write: if request.auth != null && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)));
+      }
+
       // 巡邏位置設定：住戶端需讀取可選位置，故開放公開讀取；寫入限管理員／社區人員
       match /patrol_locations/{locationId} {
         allow read: if true;
@@ -683,6 +689,58 @@ service cloud.firestore {
           isAdmin()
           || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
           || resource.data.fromUid == request.auth.uid
+        );
+      }
+
+      // 勤務管理：每日工作日誌（保全物業每日填寫的工作內容）
+      // 讀取放行同社區勤務人員（幹部需瀏覽日誌）；寫入限本人或管理員／社區人員
+      match /duty_logs/{recordId} {
+        allow read: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.uid == request.auth.uid
+        );
+        allow create, update: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || request.resource.data.uid == request.auth.uid
+        );
+        allow delete: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.uid == request.auth.uid
+        );
+      }
+
+      // 勤務管理：交接留言板（社區共用，所有人皆可讀；本人可張貼／編輯自己的留言）
+      match /duty_handover_posts/{postId} {
+        allow read: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.uid == request.auth.uid
+        );
+        allow create: if request.auth != null
+          && request.resource.data.uid == request.auth.uid;
+        allow update, delete: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.uid == request.auth.uid
+        );
+      }
+
+      // 勤務管理：社區活動（例會、區大等，月曆樣式；社區勤務人員可讀寫）
+      match /duty_activities/{activityId} {
+        allow read: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+        );
+        allow create, update: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+        );
+        allow delete: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
         );
       }
 
@@ -1255,6 +1313,13 @@ service cloud.firestore {
 
     // 課程系統：「適用所有社區」的全域共享課程（所有已登入者可讀，僅管理員可寫）
     match /sharedCourses/{courseId} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    // 全域系統設定（例：工作人員頁分頁顯示與權限 worker_tabs）
+    // 所有已登入者可讀（工作人員頁需據此隱藏分頁），僅管理員可寫
+    match /system_settings/{docId} {
       allow read: if request.auth != null;
       allow write: if isAdmin();
     }

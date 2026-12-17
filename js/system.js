@@ -1278,6 +1278,11 @@
     const accountsCommunityField = document.getElementById("field_accounts_community");
     const statusEl = document.getElementById("acctStatus");
     const addBtn = document.getElementById("btnAddResident");
+    const permBtnInit = document.getElementById("btnWorkerTabPerm");
+    if (permBtnInit) {
+      const v0 = normalizeAccountRoleView(state.accountsRoleView) || "resident";
+      permBtnInit.hidden = !(v0 === "worker" || v0 === "company");
+    }
     const modal = document.getElementById("residentModal");
     const modalTitleEl = document.getElementById("residentModalTitle");
     const modalRoleNameEl = document.getElementById("residentRoleName");
@@ -1637,6 +1642,8 @@
 
     const renderUserList = () => {
       const view = normalizeAccountRoleView(state.accountsRoleView) || "resident";
+      const permBtn = document.getElementById("btnWorkerTabPerm");
+      if (permBtn) permBtn.hidden = !(view === "worker" || view === "company");
       const activeId = communitySelect.value || "";
       const rList = document.getElementById("residentList");
       const fEl = document.getElementById("residentFilters");
@@ -2490,6 +2497,157 @@
     if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
     if (closeBtn) closeBtn.addEventListener("click", closeModal);
     if (backdrop) backdrop.addEventListener("click", closeModal);
+
+    /* 「工作／幹部」子分頁：分頁顯示與權限設定（全域共用，供工作人員頁隱藏未勾選的分頁） */
+    const openWorkerTabPermModal = async (scope) => {
+      const tabsMod = window.NwWorkerTabs;
+      const meta = tabsMod && tabsMod.SCOPES ? tabsMod.SCOPES[scope] : null;
+      if (!tabsMod || !meta) return;
+
+      let modalEl = document.getElementById("workerTabPermModal");
+      if (!modalEl) {
+        modalEl = document.createElement("div");
+        modalEl.className = "modal";
+        modalEl.id = "workerTabPermModal";
+        modalEl.hidden = true;
+        modalEl.innerHTML = `
+          <div class="modal-backdrop" data-wt-close="1"></div>
+          <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="workerTabPermTitle" style="width:min(820px,94vw);max-width:94vw;height:auto;max-height:86vh;grid-template-rows:auto auto auto;">
+            <div class="modal-hd">
+              <h3 class="modal-title" id="workerTabPermTitle">分頁顯示與權限設定</h3>
+              <button class="modal-close" type="button" data-wt-close="1" aria-label="關閉">×</button>
+            </div>
+            <div class="modal-body" style="align-content:start;gap:12px;">
+              <div style="font-size:13px;color:rgba(31,41,55,.72);font-weight:700;line-height:1.55;">勾選各類別可觀看的分頁與子分頁；未勾選者，該類別登入工作人員頁時將被隱藏。</div>
+              <div class="worker-tab-perm-body" style="max-height:52vh;">
+                <div class="worker-tab-perm-cats" id="workerTabPermCats"></div>
+                <div class="worker-tab-perm-tree" id="workerTabPermTree"></div>
+              </div>
+              <div class="status" id="workerTabPermStatus" hidden></div>
+            </div>
+            <div class="modal-ft">
+              <button class="btn" type="button" data-wt-close="1">關閉</button>
+              <button class="btn btn-primary" type="button" id="workerTabPermSave">儲存</button>
+            </div>
+          </div>`;
+        document.body.appendChild(modalEl);
+        modalEl.querySelectorAll("[data-wt-close]").forEach((b) => {
+          b.addEventListener("click", () => { modalEl.hidden = true; });
+        });
+      }
+
+      const catsEl = modalEl.querySelector("#workerTabPermCats");
+      const treeEl = modalEl.querySelector("#workerTabPermTree");
+      const statusEl = modalEl.querySelector("#workerTabPermStatus");
+      const saveEl = modalEl.querySelector("#workerTabPermSave");
+      const titleEl = modalEl.querySelector("#workerTabPermTitle");
+      if (titleEl) titleEl.textContent = `分頁顯示與權限設定｜${meta.label}`;
+      if (statusEl) { statusEl.hidden = true; statusEl.textContent = ""; statusEl.classList.remove("error"); }
+
+      let permData = null;
+      let activeCat = meta.categories[0] || "";
+      modalEl.hidden = false;
+      if (catsEl) catsEl.innerHTML = "";
+      if (treeEl) treeEl.innerHTML = `<div class="muted" style="padding:16px;text-align:center;">載入中…</div>`;
+      if (saveEl) { saveEl.disabled = true; saveEl.textContent = "儲存"; }
+
+      const collectDesc = (node, out) => {
+        (node.children || []).forEach((k) => { out.push(String(k.key)); collectDesc(k, out); });
+        return out;
+      };
+
+      const nodeHtml = (node, set, level, parentEnabled) => {
+        const key = String(node.key);
+        const kids = node.children || [];
+        const desc = collectDesc(node, []);
+        const enabled = parentEnabled !== false;
+        const checked = enabled && set.has(key);
+        const attrs = `data-wt-key="${escapeHtml(key)}"${desc.length ? ` data-wt-desc="${desc.map(escapeHtml).join(" ")}"` : ""}${checked ? " checked" : ""}${enabled ? "" : " disabled"}`;
+        const label = `<label${enabled ? "" : ' class="disabled"'}><input type="checkbox" ${attrs}> <span>${escapeHtml(node.label)}</span></label>`;
+        if (!kids.length) return label;
+        if (level === 0) {
+          const inner = kids.map((k) => nodeHtml(k, set, 1, checked)).join("");
+          return `<div class="worker-tab-perm-group"><div class="ln1">${label}</div><div class="worker-tab-perm-children">${inner}</div></div>`;
+        }
+        if (level === 1) {
+          const grand = kids.map((k) => nodeHtml(k, set, 2, checked)).join("");
+          return `<div class="worker-tab-perm-sub"><div class="ln2">${label}</div><div class="third">${grand}</div></div>`;
+        }
+        return label;
+      };
+
+      const renderTree = () => {
+        if (!treeEl) return;
+        const set = new Set(permData[scope][activeCat] || tabsMod.defaultKeys());
+        treeEl.innerHTML = tabsMod.CATALOG.map((node) => nodeHtml(node, set, 0, true)).join("");
+        treeEl.querySelectorAll("input[data-wt-key]").forEach((cb) => {
+          cb.onchange = () => {
+            const key = String(cb.getAttribute("data-wt-key") || "");
+            const desc = String(cb.getAttribute("data-wt-desc") || "").split(" ").filter(Boolean);
+            const cur = new Set(permData[scope][activeCat] || []);
+            if (cb.checked) { cur.add(key); desc.forEach((d) => cur.add(d)); }
+            else { cur.delete(key); desc.forEach((d) => cur.delete(d)); }
+            permData[scope][activeCat] = Array.from(cur);
+            renderTree();
+          };
+        });
+      };
+
+      const renderCats = () => {
+        if (!catsEl) return;
+        catsEl.innerHTML = meta.categories.map((c) => {
+          const on = c === activeCat;
+          return `<button type="button" class="worker-tab-perm-cat${on ? " active" : ""}" data-wt-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`;
+        }).join("");
+        catsEl.querySelectorAll("[data-wt-cat]").forEach((b) => {
+          b.onclick = () => {
+            activeCat = String(b.getAttribute("data-wt-cat") || "");
+            if (statusEl) statusEl.hidden = true;
+            renderCats();
+            renderTree();
+          };
+        });
+      };
+
+      try {
+        const loaded = tabsMod.normalizeData(await tabsMod.load(db));
+        meta.categories.forEach((cat) => {
+          if (!Array.isArray(loaded[scope][cat])) loaded[scope][cat] = tabsMod.defaultKeys();
+        });
+        permData = loaded;
+        renderCats();
+        renderTree();
+        if (saveEl) saveEl.disabled = false;
+      } catch (e) {
+        if (treeEl) treeEl.innerHTML = `<div class="muted" style="padding:16px;text-align:center;">讀取失敗，請稍後再試。</div>`;
+      }
+
+      if (saveEl) {
+        saveEl.onclick = async () => {
+          if (!permData || saveEl.disabled) return;
+          saveEl.disabled = true;
+          saveEl.textContent = "儲存中…";
+          try {
+            await tabsMod.save(db, permData);
+            if (statusEl) { statusEl.hidden = false; statusEl.classList.remove("error"); statusEl.textContent = "已儲存設定"; }
+          } catch (e) {
+            if (statusEl) { statusEl.hidden = false; statusEl.classList.add("error"); statusEl.textContent = `儲存失敗：${e && e.message ? e.message : "請稍後再試"}`; }
+          } finally {
+            saveEl.disabled = false;
+            saveEl.textContent = "儲存";
+          }
+        };
+      }
+    };
+
+    const workerTabPermBtn = document.getElementById("btnWorkerTabPerm");
+    if (workerTabPermBtn) {
+      workerTabPermBtn.addEventListener("click", () => {
+        const v = normalizeAccountRoleView(state.accountsRoleView) || "resident";
+        if (v === "worker") openWorkerTabPermModal("worker");
+        else if (v === "company") openWorkerTabPermModal("company");
+      });
+    }
     if (inputUnit) inputUnit.addEventListener("input", () => {
       unitTouched = true;
       updateUnitMatch();

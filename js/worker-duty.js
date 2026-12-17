@@ -337,6 +337,8 @@
   function dutyBoardCol(cid) { return commRef(cid).collection("duty_handover_posts"); }
   function dutyActivitiesCol(cid) { return commRef(cid).collection("duty_activities"); }
   function dutySettingRef(cid) { return commRef(cid).collection("settings").doc("duty"); }
+  /* 清潔模組的打卡點紀錄（打卡點紀錄顯示用） */
+  function cleanPatrolsCol(cid) { return commRef(cid).collection("clean_patrols"); }
 
   function subscribeDutySettings(cid, cb) {
     if (!cid) { cb(null); return; }
@@ -759,12 +761,106 @@
       </div>`;
   }
 
+  /* 打卡點紀錄：清潔重點的勾選圖示（已勾選為綠色打勾、未勾選為紅色 X） */
+  const IC_PT_OK = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:0 0 auto;"><path d="M20 6.5L9.2 17.3 4 12.1" fill="none" stroke="#16a34a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const IC_PT_NO = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:0 0 auto;"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/></svg>';
+
+  /* 該打卡點設定的全部清潔重點，並標示本筆紀錄是否已勾選 */
+  function patrolPoints(p, locs) {
+    const rec = Array.isArray(p.points) ? p.points.map((s) => String(s || "").trim()).filter(Boolean) : [];
+    let all = Array.isArray(p.allPoints) ? p.allPoints.map((s) => String(s || "").trim()).filter(Boolean) : [];
+    if (!all.length) {
+      const cfg = (locs || {})[String(p.locationId || "")];
+      if (Array.isArray(cfg) && cfg.length) all = cfg.map((s) => String(s || "").trim()).filter(Boolean);
+    }
+    if (!all.length) all = rec.slice();
+    rec.forEach((x) => { if (all.indexOf(x) < 0) all.push(x); });
+    return all.map((x) => ({ name: x, on: rec.indexOf(x) >= 0 }));
+  }
+
+  /* 打卡點紀錄的執行人姓名：優先取紀錄存的 name，其次本人姓名，最後以 uid 反查使用者 */
+  const recordUserNames = {};
+  function recordWho(p, ctx) {
+    const x = p || {};
+    const n = String(x.name || "").trim();
+    if (n) return n;
+    const uid = String(x.uid || "").trim();
+    if (!uid) return "";
+    if (ctx && String(ctx.uid || "") === uid && ctx.userName) return String(ctx.userName).trim();
+    return String(recordUserNames[uid] || "").trim();
+  }
+  /* 補齊紀錄中缺少姓名的使用者（以 uid 反查 users 集合）；有補到資料時回傳 true */
+  async function hydrateRecordUsers(list, ctx) {
+    const need = [];
+    (Array.isArray(list) ? list : []).forEach((p) => {
+      const x = p || {};
+      if (String(x.name || "").trim()) return;
+      const uid = String(x.uid || "").trim();
+      if (!uid) return;
+      if (ctx && String(ctx.uid || "") === uid) return;
+      if (recordUserNames[uid] || need.indexOf(uid) >= 0) return;
+      need.push(uid);
+    });
+    if (!need.length) return false;
+    let changed = false;
+    for (const uid of need) {
+      try {
+        const snap = await db.collection("users").doc(uid).get();
+        if (snap && snap.exists) {
+          const u = snap.data() || {};
+          const nm = String(u.displayName || u.name || u.fullName || "").trim();
+          if (nm) { recordUserNames[uid] = nm; changed = true; }
+        }
+      } catch (e) { /* 個別查詢失敗不影響其他紀錄 */ }
+    }
+    return changed;
+  }
+
+  /* 打卡點紀錄（本人當日完成的打卡點）：點位、時間、清潔重點與照片 */
+  function patrolRecordRow(p, idx, locs, ctx) {
+    const x = p || {};
+    const pts = patrolPoints(x, locs);
+    const ts = x.updatedAt || x.createdAt || null;
+    const photo = String(x.photo || "");
+    const who = recordWho(x, ctx);
+    const d = toDate(ts);
+    const when = d ? `${fmtDateKey(dateKeyOf(d))} ${fmtTime(ts)}` : "";
+    return `
+      <div class="wc-item wc-rec">
+        <div class="row1">
+          <div class="loc">${esc(x.locationName || "打卡點")}${x.zone ? `<span class="zone">${esc(x.zone)}</span>` : ""}</div>
+          <div class="meta">
+            <span class="wc-tag done">已完成</span>
+            ${photo ? `<button type="button" class="wc-photo-btn" data-wd-photo="${Number(idx) || 0}" aria-label="查看清潔照片" title="查看清潔照片"><img src="${esc(photo)}" alt="清潔照片" /></button>` : ""}
+          </div>
+        </div>
+        ${when ? `<div class="time">${esc(when)}${who ? `<span class="who">執行人：${esc(who)}</span>` : ""}</div>` : ""}
+        ${pts.length ? `<div class="note">清潔重點${pts.map((l) => `<div class="pt ${l.on ? "on" : "off"}">${l.on ? IC_PT_OK : IC_PT_NO}<span>${esc(l.name)}</span></div>`).join("")}</div>` : ""}
+      </div>`;
+  }
+
+  /* 清潔照片：小圖示按下後以彈跳視窗顯示原圖 */
+  function openPhotoViewer(src) {
+    const s = String(src || "");
+    if (!s) return;
+    const old = document.getElementById("wdPhotoView");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    const wrap = document.createElement("div");
+    wrap.id = "wdPhotoView";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(17,24,39,.82);display:flex;align-items:center;justify-content:center;padding:18px;";
+    wrap.innerHTML = `<button type="button" class="wc-photo-close" aria-label="關閉" title="關閉">×</button><img src="${esc(s)}" alt="清潔照片" style="max-width:100%;max-height:86dvh;border-radius:14px;display:block;box-shadow:0 12px 40px rgba(0,0,0,.45);" />`;
+    const close = () => { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+    wrap.addEventListener("click", close);
+    const xb = wrap.querySelector(".wc-photo-close");
+    if (xb) xb.addEventListener("click", (e) => { e.stopPropagation(); close(); });
+    document.body.appendChild(wrap);
+  }
+
   /* 目前檢視日期（預設當日） */
   function recDateKey(st) {
     const v = String((st && st.recDate) || "").trim();
     return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : todayKey();
   }
-
   function shiftDateKey(key, delta) {
     const p = String(key || "").split("-").map((x) => Number(x));
     const d = new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
@@ -773,11 +869,14 @@
   }
 
   function renderRecordTab(root, ctx, st) {
-    st.recSub = st.recSub === "schedule" ? "schedule" : "checkin";
+    const subs = [
+      { key: "checkin", label: "打卡" },
+      { key: "schedule", label: "班表" },
+    ].filter((s) => isPermEnabled("record." + s.key));
+    if (!subs.some((s) => s.key === st.recSub)) st.recSub = subs.length ? subs[0].key : "";
     root.innerHTML = `
       <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="紀錄子分頁">
-        <button class="wc-subtab" type="button" role="tab" data-wd-recsub="checkin"${st.recSub === "checkin" ? ' aria-current="page"' : ""}>打卡</button>
-        <button class="wc-subtab" type="button" role="tab" data-wd-recsub="schedule"${st.recSub === "schedule" ? ' aria-current="page"' : ""}>班表</button>
+        ${subs.map((s) => `<button class="wc-subtab" type="button" role="tab" data-wd-recsub="${s.key}"${st.recSub === s.key ? ' aria-current="page"' : ""}>${s.label}</button>`).join("")}
       </div>
       <div id="wdRecPane"></div>
     `;
@@ -791,6 +890,10 @@
     });
     const pane = root.querySelector("#wdRecPane");
     if (!pane) return;
+    if (!subs.length) {
+      pane.innerHTML = `<section class="wc-card"><div class="wc-empty">此分類未開放任何子分頁，請聯絡社區管理員。</div></section>`;
+      return;
+    }
     if (st.recSub === "schedule") {
       st.schedView = st.schedView === "cal" ? "cal" : "list";
       pane.innerHTML = scheduleCardHtml(st);
@@ -815,6 +918,8 @@
     const today = todayKey();
     const day = st.recordDay || null;
     const has = !!(day && (day.inAt || day.outAt));
+    const recPatrols = Array.isArray(st.recordPatrols) ? st.recordPatrols : [];
+    const locTotal = st.cleanLocs ? Object.keys(st.cleanLocs).length : 0;
     root.innerHTML = `
       <section class="wc-card">
         <div class="hd">
@@ -828,7 +933,14 @@
             <button type="button" class="wc-date-arrow" id="wdRecNext" aria-label="後一日"${key >= today ? " hidden" : ""}>›</button>
           </div>
         </div>
-        ${has ? `<div class="wc-list">${recordRow(day)}</div>` : `<div class="wc-empty">此日期尚無打卡紀錄。</div>`}
+        ${has ? `<div class="wc-list">${recordRow(day)}</div>` : ""}
+        ${recPatrols.length ? `
+        <div class="hd" style="margin-top:14px;margin-bottom:8px;">
+          <div><h2>打卡點紀錄</h2><p>社區當日完成的打卡點</p></div>
+          <span class="wc-tag done">${recPatrols.length} / ${locTotal}</span>
+        </div>
+        <div class="wc-list">${recPatrols.map((p, i) => patrolRecordRow(p, i, st.cleanLocs, ctx)).join("")}</div>` : ""}
+        ${!has && !recPatrols.length ? `<div class="wc-empty">此日期尚無打卡紀錄。</div>` : ""}
       </section>
     `;
     const go = (k) => { st.recDate = k; if (typeof st.reloadRecord === "function") st.reloadRecord(); };
@@ -842,6 +954,12 @@
     if (lb) lb.onclick = () => openPunchMedia(st, "loc", day, key);
     const sb = root.querySelector("[data-wd-selfie]");
     if (sb) sb.onclick = () => openPunchMedia(st, "selfie", day, key);
+    root.querySelectorAll("[data-wd-photo]").forEach((b) => {
+      b.onclick = () => {
+        const rec = recPatrols[Number(b.getAttribute("data-wd-photo")) || 0];
+        if (rec) openPhotoViewer(rec.photo);
+      };
+    });
   }
 
   /* 通用日期選擇彈窗：有紀錄的日期以顏色標示；onlyMarked 為 true 時僅有紀錄的日期可點選 */
@@ -971,7 +1089,10 @@
 
   function watchRecordDay(ctx, st, rerender) {
     if (st.recUnsub) { try { st.recUnsub(); } catch {} st.recUnsub = null; }
+    if (st.recPatrolUnsub) { try { st.recPatrolUnsub(); } catch {} st.recPatrolUnsub = null; }
+    if (st.recLocUnsub) { try { st.recLocUnsub(); } catch {} st.recLocUnsub = null; }
     st.recordDay = null;
+    st.recordPatrols = [];
     rerender();
     if (!ctx.communityId || !ctx.uid) return;
     const key = recDateKey(st);
@@ -979,6 +1100,29 @@
       st.recordDay = doc && doc.exists ? (doc.data() || {}) : null;
       rerender();
     }, (err) => { console.warn("duty record day listen failed", err); st.recordDay = null; rerender(); }));
+    /* 社區當日的打卡點紀錄（清潔模組打卡） */
+    st.recPatrolUnsub = track(cleanPatrolsCol(ctx.communityId).where("dateKey", "==", key).onSnapshot((snap) => {
+      const list = [];
+      snap.forEach((d) => {
+        const x = d.data() || {};
+        list.push(Object.assign({ id: d.id }, x));
+      });
+      list.sort((a, b) => { const da = toDate(a.createdAt || a.updatedAt); const db = toDate(b.createdAt || b.updatedAt); return (da ? da.getTime() : 0) - (db ? db.getTime() : 0); });
+      st.recordPatrols = list;
+      rerender();
+      /* 舊紀錄可能未存執行人姓名，以 uid 反查補齊後再重繪 */
+      hydrateRecordUsers(list, ctx).then((changed) => { if (changed) rerender(); });
+    }, (err) => { console.warn("duty record patrols listen failed", err); st.recordPatrols = []; rerender(); }));
+    /* 打卡點的清潔重點設定：供舊紀錄（未存 allPoints）比對勾選狀態 */
+    st.recLocUnsub = track(commRef(ctx.communityId).collection("clean_locations").onSnapshot((snap) => {
+      const map = {};
+      snap.forEach((d) => {
+        const x = d.data() || {};
+        map[String(d.id)] = Array.isArray(x.points) ? x.points : [];
+      });
+      st.cleanLocs = map;
+      rerender();
+    }, (err) => { console.warn("duty record locations listen failed", err); st.cleanLocs = {}; rerender(); }));
   }
 
   function subscribeRecordTab(root, ctx, st, rerender) {
@@ -2552,12 +2696,20 @@
     return v === "punch" ? "punch" : (v === "accounts" ? "accounts" : (v === "settings" ? "settings" : "schedule"));
   }
   function renderDutyTab(root, ctx, st) {
-    const sub = dutySubKey(st.dutySub);
+    const allSubs = [
+      { key: "schedule", label: "班表" },
+      { key: "punch", label: "打卡" },
+      { key: "accounts", label: "帳號" },
+      { key: "settings", label: "設定" },
+    ];
+    const subs = allSubs.filter((s) => isPermEnabled("duty." + s.key));
+    let sub = dutySubKey(st.dutySub);
+    if (!subs.some((s) => s.key === sub)) sub = subs.length ? subs[0].key : "";
     st.dutySub = sub;
     const tabBtn = (k, label) => `<button class="wc-subtab" type="button" role="tab" data-wd-dutysub="${k}"${sub === k ? ' aria-current="page"' : ""}>${label}</button>`;
     root.innerHTML = `
       <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="勤務子分頁">
-        ${tabBtn("schedule", "班表")}${tabBtn("punch", "打卡")}${tabBtn("accounts", "帳號")}${tabBtn("settings", "設定")}
+        ${subs.map((s) => tabBtn(s.key, s.label)).join("")}
       </div>
       <div id="wdDutyPane" class="wc-dutypane"></div>`;
     root.querySelectorAll("[data-wd-dutysub]").forEach((b) => {
@@ -2569,6 +2721,10 @@
     });
     const pane = root.querySelector("#wdDutyPane");
     if (!pane) return;
+    if (!subs.length) {
+      pane.innerHTML = `<section class="wc-card"><div class="wc-empty">此分類未開放任何子分頁，請聯絡社區管理員。</div></section>`;
+      return;
+    }
     if (sub === "schedule") renderDutySchedulePane(pane, ctx, st);
     else if (sub === "punch") renderDutyPunchPane(pane, ctx, st);
     else if (sub === "accounts") renderDutyAccountsPane(pane, ctx, st);
@@ -2583,8 +2739,8 @@
     track(() => { clearSubs(st.dutySchedSubs); clearSubs(st.dutyPunchSubs); });
     subscribeDutySettings(ctx.communityId, (d) => { st.dutySettings = mergedDuty(d); if (typeof rerender === "function") rerender(); });
     loadDutyStaff(ctx.communityId, st, rerender);
-    if (st.dutySub === "schedule") setupDutySchedule(ctx, st, rerender);
-    else if (st.dutySub === "punch") setupDutyPunch(ctx, st, rerender);
+    if (st.dutySub === "schedule" && isPermEnabled("duty.schedule")) setupDutySchedule(ctx, st, rerender);
+    else if (st.dutySub === "punch" && isPermEnabled("duty.punch")) setupDutyPunch(ctx, st, rerender);
   }
 
   /* ==================================================================== */
@@ -3520,6 +3676,7 @@
     teardown,
     bindCommunitySwitch,
     bindFuncSheet,
+    applyFuncSheetVisibility,
     scheduleCardHtml,
     bindScheduleCard,
     openApplyModal,
@@ -3762,12 +3919,22 @@
         };
       });
       listEl.querySelectorAll(".community-picker-code").forEach((codeEl) => {
+        /* 連續點 3 次社區代號才會開啟 AI 服務頁，避免誤觸 */
+        let taps = 0;
+        let timer = null;
         codeEl.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const btn = codeEl.closest("[data-community-key]");
-          const key = btn ? String(btn.getAttribute("data-community-key") || "").trim() : String(codeEl.textContent || "").trim();
-          if (key) openAiServiceOverlay(key);
+          taps += 1;
+          if (timer) { clearTimeout(timer); timer = null; }
+          if (taps >= 3) {
+            taps = 0;
+            const btn = codeEl.closest("[data-community-key]");
+            const key = btn ? String(btn.getAttribute("data-community-key") || "").trim() : String(codeEl.textContent || "").trim();
+            if (key) openAiServiceOverlay(key);
+            return;
+          }
+          timer = setTimeout(() => { taps = 0; timer = null; }, 800);
         });
       });
     };
@@ -3786,11 +3953,40 @@
     renderList();
   }
 
+  /* 系統管理員可切換全部社區：讀取 communities 集合（沿用前台切換選單的資料來源） */
+  async function loadAllCommunitiesForSwitch() {
+    try {
+      const snap = await db.collection("communities").get();
+      const out = [];
+      const seen = new Set();
+      snap.forEach((d) => {
+        const v = d.data() || {};
+        const key = String(v.username || v.id || d.id || "").trim();
+        if (!key) return;
+        const low = key.toLowerCase();
+        if (seen.has(low)) return;
+        seen.add(low);
+        out.push({ key, id: String(v.id || d.id || "").trim(), name: String(v.name || "").trim() });
+      });
+      out.sort((a, b) => String(a.name || a.key).localeCompare(String(b.name || b.key), "zh-Hant"));
+      return out;
+    } catch (e) {
+      console.warn("load all communities for switch failed", e);
+      return [];
+    }
+  }
+
   function bindCommunitySwitch(opts) {
     const el = opts && opts.el;
     if (!el) return;
-    const list = servedCommunities(opts.profile);
-    if (list.length <= 1) return;
+    const profile = (opts && opts.profile) || {};
+    const list = servedCommunities(profile);
+    /* 系統管理員即使未歸屬多個社區，也可切換全部社區 */
+    const role = String(profile.role || "").trim().toLowerCase();
+    const current = firebase.auth().currentUser;
+    const isAdmin = role === "admin" || role === "系統" || role === "系統管理員" || role === "系統管理者"
+      || String((current && current.email) || "").trim().toLowerCase() === "nwapp.eason@gmail.com";
+    if (list.length <= 1 && !isAdmin) return;
     ensureSwitchStyles();
     el.classList.add("clickable");
     try {
@@ -3798,9 +3994,11 @@
       if (!el.getAttribute("role")) el.setAttribute("role", "button");
       if (!el.getAttribute("title")) el.setAttribute("title", "點擊切換社區");
     } catch {}
-    const open = (e) => {
+    const open = async (e) => {
       if (e) { try { e.preventDefault(); e.stopPropagation(); } catch {} }
-      openSwitchModal(list, (opts && opts.activeKey) || "");
+      let items = list;
+      if (items.length <= 1) items = await loadAllCommunitiesForSwitch();
+      openSwitchModal(items, (opts && opts.activeKey) || "");
     };
     el.onclick = open;
     el.onkeydown = (e) => {
@@ -3889,6 +4087,41 @@
       };
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) close(); });
+  }
+
+  /* ---------- 分頁顯示與權限（由系統後台「帳號 → 工作／幹部」設定，全域共用） ---------- */
+  let permCtx = null; // { data, scope, category }
+  /* 判斷某分頁／子分頁 key 是否被勾選；尚未載入設定時一律顯示 */
+  function isPermEnabled(key) {
+    const tabsMod = window.NwWorkerTabs;
+    if (!tabsMod || !permCtx || !permCtx.data) return true;
+    return tabsMod.isEnabled(permCtx.data, permCtx.scope, permCtx.category, key);
+  }
+
+  /* 依「分頁顯示與權限」設定，隱藏功能面板中未勾選的項目（日誌／巡邏／清潔）與其分隔線 */
+  function applyFuncSheetVisibility(isEnabled) {
+    const modal = (funcSheetModal && document.body.contains(funcSheetModal))
+      ? funcSheetModal
+      : document.getElementById("wdFuncSheet");
+    if (!modal) return true;
+    const map = { journal: "func.journal", patrol: "func.patrol", clean: "func.clean" };
+    const pop = modal.querySelector(".wc-func-pop");
+    const kids = pop ? Array.from(pop.children) : [];
+    let any = false;
+    kids.forEach((el, i) => {
+      if (!el.classList || !el.classList.contains("wc-func-item")) return;
+      const key = map[el.getAttribute("data-wd-func-item")];
+      const show = !key || typeof isEnabled !== "function" ? true : isEnabled(key);
+      if (show) any = true;
+      el.hidden = !show;
+      el.style.display = show ? "" : "none";
+      const nxt = kids[i + 1];
+      if (nxt && nxt.classList && nxt.classList.contains("wc-func-sep")) {
+        nxt.hidden = !show;
+        nxt.style.display = show ? "" : "none";
+      }
+    });
+    return any;
   }
 
   function bootStandalone() {
@@ -4042,8 +4275,8 @@
       }
     }
 
-    /* 「功能 → 清潔」：內嵌清潔／打卡分頁（與清潔人員頁相同內容） */
-    function openCleanTab(sub) {
+    /* 「功能 → 清潔／巡邏」：內嵌清潔模組的四個子分頁（兩個模組各自獨立、資料分開） */
+    function openCleanTab(mode, sub) {
       currentTab = "clean";
       bodyEl.scrollTop = 0;
       bodyEl.classList.remove("wc-split");
@@ -4060,13 +4293,16 @@
         communityId: currentCtx ? currentCtx.communityId : "",
         user: currentCtx ? currentCtx.user : null,
         profile: currentCtx ? currentCtx.profile : {},
-        sub: sub === "patrol" ? "patrol" : "clean",
+        userName: currentCtx ? currentCtx.userName : "",
+        communityName: currentCtx ? currentCtx.communityName : "",
+        mode: mode === "patrol" ? "patrol" : "clean",
+        sub: sub || "punch",
         toast,
       });
     }
 
     function showTab(t) {
-      if (t === "clean") { openCleanTab("patrol"); return; }
+      if (t === "clean") { openCleanTab("clean"); return; }
       if (!tabs[t]) return;
       if (currentTab === "clean") unmountClean();
       currentTab = t;
@@ -4085,6 +4321,30 @@
       }
     }
 
+    /* 依系統後台「帳號 → 工作／幹部」的分頁顯示與權限設定，隱藏未勾選的分頁 */
+    function applyTabPerms() {
+      if (!permCtx || !permCtx.data) return;
+      const en = isPermEnabled;
+      nav.querySelectorAll("[data-wd-tab]").forEach((b) => {
+        const k = b.getAttribute("data-wd-tab");
+        if (!k) return;
+        const show = en(k);
+        b.hidden = !show;
+        b.style.display = show ? "" : "none";
+      });
+      const anyItem = applyFuncSheetVisibility(en);
+      const funcBtn = nav.querySelector("[data-wd-func-open]");
+      if (funcBtn) {
+        funcBtn.hidden = !anyItem;
+        funcBtn.style.display = anyItem ? "" : "none";
+      }
+      const curBtn = nav.querySelector(`[data-wd-tab="${currentTab}"]`);
+      if (curBtn && curBtn.hidden) {
+        const first = Array.from(nav.querySelectorAll("[data-wd-tab]")).find((b) => !b.hidden);
+        if (first) showTab(first.getAttribute("data-wd-tab"));
+      }
+    }
+
     nav.querySelectorAll("[data-wd-tab]").forEach((b) => {
       b.onclick = () => {
         const t = b.getAttribute("data-wd-tab");
@@ -4094,7 +4354,7 @@
     });
     bindFuncSheet(nav, (k) => {
       if (k === "journal") showTab("journal");
-      else if (k === "clean") openCleanTab("patrol");
+      else if (k === "clean") openCleanTab("clean");
       else if (k === "patrol") openCleanTab("patrol");
     });
     if (els.userChip) els.userChip.onclick = () => openProfileModal();
@@ -4130,6 +4390,17 @@
       if (!isAllowedWorker(profile, user)) { showDenied(); return; }
       migrateLegacyDutyData(legacyCid, cid, user.uid).catch(() => {});
       bindCommunitySwitch({ el: els.communityName, profile, activeKey: cid });
+      try {
+        const tabsMod = window.NwWorkerTabs;
+        if (tabsMod && typeof tabsMod.loadCached === "function") {
+          permCtx = {
+            data: await tabsMod.loadCached(db),
+            scope: roleKey === "company" ? "company" : "worker",
+            category: String((currentCtx && currentCtx.category) || meta.category || "").trim(),
+          };
+          applyTabPerms();
+        }
+      } catch (e) { console.warn("load worker tab permissions failed", e); }
       showTab(currentTab);
     });
 

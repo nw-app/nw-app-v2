@@ -696,12 +696,22 @@
             });
           });
           listEl.querySelectorAll(".community-picker-code").forEach((codeEl) => {
+            /* 連續點 3 次社區代號才會開啟 AI 服務頁，避免誤觸 */
+            let taps = 0;
+            let timer = null;
             codeEl.addEventListener("click", (e) => {
               e.preventDefault();
               e.stopPropagation();
-              const btn = codeEl.closest("[data-community-key]");
-              const key = btn ? decodeURIComponent(String(btn.getAttribute("data-community-key") || "").trim()) : String(codeEl.textContent || "").trim();
-              openAiServiceOverlay(key);
+              taps += 1;
+              if (timer) { clearTimeout(timer); timer = null; }
+              if (taps >= 3) {
+                taps = 0;
+                const btn = codeEl.closest("[data-community-key]");
+                const key = btn ? decodeURIComponent(String(btn.getAttribute("data-community-key") || "").trim()) : String(codeEl.textContent || "").trim();
+                openAiServiceOverlay(key);
+                return;
+              }
+              timer = setTimeout(() => { taps = 0; timer = null; }, 800);
             });
           });
         };

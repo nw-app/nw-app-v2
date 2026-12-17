@@ -57,8 +57,10 @@
     communityId: "",
     communityName: "",
     tab: "punch",
-    cleanFilter: "all",
-    cleanDate: todayKey(),
+    mode: "clean",        // "clean" | "patrol"：「功能 → 清潔」「功能 → 巡邏」為兩個獨立模組
+    sub: "punch",         // 目前子分頁：punch（打卡）| report（通報）| record（紀錄）| settings（設定）
+    reportFilter: "all",
+    reportDate: todayKey(),
     todayCheckin: null,
     todayShift: "",
     dutySettings: null,
@@ -73,6 +75,8 @@
     locations: [],
     patrols: [],
     patrolDate: "",
+    recordPatrols: [],
+    userNames: {},
     highlightPatrolId: "",
     autoPatrolHandled: false,
     reportsUnsub: null,
@@ -81,6 +85,7 @@
     shiftUnsub: null,
     settingsUnsub: null,
     recordUnsub: null,
+    recordPatrolUnsub: null,
     scheduleUnsub: null,
     schedCkUnsub: null,
     patrolsUnsub: null,
@@ -219,10 +224,65 @@
     const s = String(name || email || "清").trim();
     return s ? s.slice(0, 1).toUpperCase() : "清";
   }
-  function reportsRef() { return db.collection("communities").doc(state.communityId).collection("clean_reports"); }
-  function locationsRef() { return db.collection("communities").doc(state.communityId).collection("clean_locations"); }
-  function patrolsRef() { return db.collection("communities").doc(state.communityId).collection("clean_patrols"); }
-  function checkinsRef() { return db.collection("communities").doc(state.communityId).collection("clean_checkins"); }
+  /* 目前模式的顯示名稱：「清潔」或「巡邏」 */
+  function modeLabel() { return state.mode === "patrol" ? "巡邏" : "清潔"; }
+
+  /* ---------- 分頁顯示與權限（由系統後台「帳號 → 工作」設定，全域共用） ---------- */
+  let tabPerms = null;
+  function permCategory() {
+    const cat = String((state.profile && (state.profile.category || state.profile.role)) || "").trim();
+    if (cat && cat !== "住戶" && cat !== "resident" && cat !== "停用") return cat;
+    return "清潔";
+  }
+  /* 清潔／巡邏模組四個子分頁的權限 key：func.clean.* 或 func.patrol.* */
+  function subEnabled(sub) {
+    const tabsMod = window.NwWorkerTabs;
+    if (!tabsMod || !tabPerms) return true;
+    const mode = state.mode === "patrol" ? "patrol" : "clean";
+    return tabsMod.isEnabled(tabPerms, "worker", permCategory(), `func.${mode}.${sub}`);
+  }
+  /* 「打卡」分頁的子分頁（打卡／班表）權限 key：record.checkin / record.schedule */
+  function recSubEnabled(sub) {
+    const tabsMod = window.NwWorkerTabs;
+    if (!tabsMod || !tabPerms) return true;
+    return tabsMod.isEnabled(tabPerms, "worker", permCategory(), "record." + sub);
+  }
+  /* 獨立頁（worker-clean.html）：依權限設定隱藏底部主分頁與功能面板項目 */
+  function applyStandalonePerms() {
+    const tabsMod = window.NwWorkerTabs;
+    if (!tabsMod || !tabPerms || !el.nav) return;
+    const cat = permCategory();
+    const en = (k) => tabsMod.isEnabled(tabPerms, "worker", cat, k);
+    el.nav.querySelectorAll("[data-wc-tab]").forEach((b) => {
+      const k = b.getAttribute("data-wc-tab");
+      if (!k) return;
+      const show = en(k);
+      b.hidden = !show;
+      b.style.display = show ? "" : "none";
+    });
+    const duty = window.NwWorkerDuty;
+    const anyItem = (duty && typeof duty.applyFuncSheetVisibility === "function")
+      ? duty.applyFuncSheetVisibility(en)
+      : true;
+    const funcBtn = el.nav.querySelector("[data-wd-func-open]");
+    if (funcBtn) {
+      funcBtn.hidden = !anyItem;
+      funcBtn.style.display = anyItem ? "" : "none";
+    }
+    const curBtn = el.nav.querySelector(`[data-wc-tab="${state.tab}"]`);
+    if (curBtn && curBtn.hidden) {
+      const first = Array.from(el.nav.querySelectorAll("[data-wc-tab]")).find((b) => !b.hidden);
+      if (first) switchTab(first.getAttribute("data-wc-tab"));
+    }
+  }
+  /* 依目前模式取得集合：清潔模組用 clean_*、巡邏模組用 patrol_*（與社區後台相同來源、互不影響） */
+  function collOf(name) {
+    return db.collection("communities").doc(state.communityId).collection(`${state.mode === "patrol" ? "patrol" : "clean"}_${name}`);
+  }
+  function reportsRef() { return collOf("reports"); }
+  function locationsRef() { return collOf("locations"); }
+  function patrolsRef() { return collOf("patrols"); }
+  function checkinsRef() { return collOf("checkins"); }
   function schedulesRef() { return db.collection("communities").doc(state.communityId).collection("duty_schedules"); }
   function dutySettingRef() { return db.collection("communities").doc(state.communityId).collection("settings").doc("duty"); }
   function todayCheckinId() { return `${String(state.user && state.user.uid || "").trim()}_${todayKey()}`; }
@@ -247,12 +307,13 @@
   }
 
   /* ---------- 巡邏打卡離線暫存 ---------- */
-  const PATROL_QUEUE_KEY = "nw_clean_patrol_queue_v1";
+  const PATROL_QUEUE_KEY_BASE = "nw_patrol_queue_v1";
+  function patrolQueueKey() { return `${PATROL_QUEUE_KEY_BASE}_${state.mode === "patrol" ? "patrol" : "clean"}`; }
   function loadPatrolQueue() {
-    try { const a = JSON.parse(localStorage.getItem(PATROL_QUEUE_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
+    try { const a = JSON.parse(localStorage.getItem(patrolQueueKey()) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
   }
   function savePatrolQueue(q) {
-    try { localStorage.setItem(PATROL_QUEUE_KEY, JSON.stringify(q)); } catch (e) { console.warn("save queue failed", e); }
+    try { localStorage.setItem(patrolQueueKey(), JSON.stringify(q)); } catch (e) { console.warn("save queue failed", e); }
   }
   function enqueuePatrol(item) {
     const q = loadPatrolQueue().filter((x) => !(x.dateKey === item.dateKey && String(x.locationId) === String(item.locationId)));
@@ -277,6 +338,7 @@
       name: state.userName || "",
       source: source || "worker",
       points: Array.isArray(ex.points) ? ex.points : [],
+      allPoints: pointsOf(loc),
       photo: String(ex.photo || ""),
       atMs: Date.now(),
     });
@@ -304,6 +366,7 @@
             name: item.name || "",
             source: item.source || "worker",
             points: Array.isArray(item.points) ? item.points : [],
+            allPoints: Array.isArray(item.allPoints) ? item.allPoints : [],
             photo: String(item.photo || ""),
             createdAt: at,
             updatedAt: serverTs(),
@@ -320,8 +383,8 @@
       flushingPatrols = false;
     }
     if (sent) {
-      toast(`已同步上傳 ${sent} 筆巡邏打卡`);
-      refreshCleanGroup("patrol");
+      toast(`已同步上傳 ${sent} 筆打卡`);
+      refreshCleanGroup("punch");
     }
   }
 
@@ -413,6 +476,58 @@
     if (el.communityName) el.communityName.textContent = name || cid || "社區智慧系統平台";
   }
 
+  /* 打卡紀錄的執行人姓名：優先取紀錄存的 name，其次本人姓名，最後以 uid 反查使用者 */
+  function patrolWho(x) {
+    const rec = x || {};
+    const n = String(rec.name || "").trim();
+    if (n) return n;
+    const uid = String(rec.uid || "").trim();
+    if (!uid) return "";
+    if (state.user && uid === String(state.user.uid || "")) return String(state.userName || "").trim();
+    return String((state.userNames || {})[uid] || "").trim();
+  }
+  /* 補齊紀錄中缺少姓名的使用者（以 uid 反查 users 集合）；有補到資料時回傳 true */
+  async function hydrateRecordUsers(list) {
+    const cache = state.userNames || (state.userNames = {});
+    const need = [];
+    (Array.isArray(list) ? list : []).forEach((x) => {
+      const rec = x || {};
+      if (String(rec.name || "").trim()) return;
+      const uid = String(rec.uid || "").trim();
+      if (!uid) return;
+      if (state.user && uid === String(state.user.uid || "")) return;
+      if (cache[uid] || need.indexOf(uid) >= 0) return;
+      need.push(uid);
+    });
+    if (!need.length) return false;
+    let changed = false;
+    for (const uid of need) {
+      try {
+        const snap = await db.collection("users").doc(uid).get();
+        if (snap && snap.exists) {
+          const u = snap.data() || {};
+          const nm = String(u.displayName || u.name || u.fullName || "").trim();
+          if (nm) { cache[uid] = nm; changed = true; }
+        }
+      } catch (e) { /* 個別查詢失敗不影響其他紀錄 */ }
+    }
+    return changed;
+  }
+  /* 確保已解析社區名稱（內嵌模式可能未帶入），供 PDF 標頭顯示 */
+  async function ensureCommunityName() {
+    if (String(state.communityName || "").trim()) return state.communityName;
+    const cid = String(state.communityId || "").trim();
+    if (!cid || cid === "default") return "";
+    try {
+      const snap = await db.collection("communities").doc(cid).get();
+      if (snap && snap.exists) {
+        const nm = String((snap.data() || {}).name || "").trim();
+        if (nm) { state.communityName = nm; return nm; }
+      }
+    } catch (e) { console.warn("ensure community name failed", e); }
+    return "";
+  }
+
   // 舊版打卡資料可能寫在「社區代號」路徑下，搬移到社區文件 ID 路徑，
   // 讓本人與管理端都能看到相同資料（僅搬移本人本月紀錄，失敗時靜默略過）。
   async function migrateLegacyCheckins() {
@@ -472,12 +587,12 @@
       const list = [];
       snap.forEach((d) => list.push(Object.assign({ id: d.id }, d.data())));
       state.reports = list;
-      if (state.tab === "clean") refreshCleanGroup("clean");
+      if (state.tab === "clean") refreshCleanGroup("report");
       else if (state.tab === "punch") renderPunch();
     }, (err) => {
       console.warn("reports listen failed", err);
       state.reports = [];
-      if (state.tab === "clean") refreshCleanGroup("clean");
+      if (state.tab === "clean") refreshCleanGroup("report");
       else if (state.tab === "punch") renderPunch();
     });
 
@@ -486,13 +601,13 @@
       snap.forEach((d) => list.push(Object.assign({ id: d.id }, d.data())));
       list.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
       state.locations = list;
-      if (state.tab === "clean" && state.cleanSub === "settings") renderCleanGroup();
-      else refreshCleanGroup("patrol");
+      if (state.tab === "clean" && state.sub === "settings") renderCleanGroup();
+      else refreshCleanGroup("punch");
       maybeAutoPatrol();
     }, (err) => console.warn("locations listen failed", err));
 
     watchPatrols(todayKey());
-    /* 恢復連線後自動補上離線暫存的巡邏打卡 */
+    /* 恢復連線後自動補上離線暫存的打卡 */
     flushPatrolQueue().catch(() => {});
   }
   function watchPatrols(dateKey) {
@@ -502,18 +617,20 @@
       const list = [];
       snap.forEach((d) => list.push(Object.assign({ id: d.id }, d.data())));
       state.patrols = list;
-      refreshCleanGroup("patrol");
+      refreshCleanGroup("punch");
     }, (err) => {
       console.warn("patrols listen failed", err);
       state.patrols = [];
-      refreshCleanGroup("patrol");
+      refreshCleanGroup("punch");
     });
   }
-  /* 打卡紀錄：監聽指定日期（預設當日）的打卡單據 */
+  /* 打卡紀錄：監聽指定日期（預設當日）的打卡單據，以及本人當日的打卡點紀錄 */
   function watchRecordDay(dateKey) {
     if (state.recordUnsub) { try { state.recordUnsub(); } catch {} state.recordUnsub = null; }
+    if (state.recordPatrolUnsub) { try { state.recordPatrolUnsub(); } catch {} state.recordPatrolUnsub = null; }
     state.recordDate = /^\d{4}-\d{2}-\d{2}$/.test(String(dateKey || "")) ? String(dateKey) : todayKey();
     state.recordDay = null;
+    state.recordPatrols = [];
     refreshRecord();
     const uid = String(state.user && state.user.uid || "").trim();
     if (!uid) return;
@@ -523,6 +640,23 @@
     }, (err) => {
       console.warn("record day listen failed", err);
       state.recordDay = null;
+      refreshRecord();
+    });
+    if (!state.communityId) return;
+    state.recordPatrolUnsub = patrolsRef().where("dateKey", "==", state.recordDate).onSnapshot((snap) => {
+      const list = [];
+      snap.forEach((d) => {
+        const x = d.data() || {};
+        list.push(Object.assign({ id: d.id }, x));
+      });
+      list.sort((a, b) => (tsToMs(a.createdAt || a.updatedAt) || 0) - (tsToMs(b.createdAt || b.updatedAt) || 0));
+      state.recordPatrols = list;
+      refreshRecord();
+      /* 舊紀錄可能未存執行人姓名，以 uid 反查補齊後再重繪 */
+      hydrateRecordUsers(list).then((changed) => { if (changed) refreshRecord(); });
+    }, (err) => {
+      console.warn("record patrols listen failed", err);
+      state.recordPatrols = [];
       refreshRecord();
     });
   }
@@ -574,8 +708,8 @@
     });
   }
   function stopSubscriptions() {
-    [state.reportsUnsub, state.locationsUnsub, state.checkinUnsub, state.shiftUnsub, state.settingsUnsub, state.recordUnsub, state.scheduleUnsub, state.schedCkUnsub, state.patrolsUnsub].forEach((u) => { try { u && u(); } catch {} });
-    state.reportsUnsub = state.locationsUnsub = state.checkinUnsub = state.shiftUnsub = state.settingsUnsub = state.recordUnsub = state.scheduleUnsub = state.schedCkUnsub = state.patrolsUnsub = null;
+    [state.reportsUnsub, state.locationsUnsub, state.checkinUnsub, state.shiftUnsub, state.settingsUnsub, state.recordUnsub, state.recordPatrolUnsub, state.scheduleUnsub, state.schedCkUnsub, state.patrolsUnsub].forEach((u) => { try { u && u(); } catch {} });
+    state.reportsUnsub = state.locationsUnsub = state.checkinUnsub = state.shiftUnsub = state.settingsUnsub = state.recordUnsub = state.recordPatrolUnsub = state.scheduleUnsub = state.schedCkUnsub = state.patrolsUnsub = null;
   }
 
   /* ---------- views ---------- */
@@ -715,7 +849,7 @@
       const role = String(d.category || d.role || "").trim();
       reporterRoleCache[uid] = role;
       if (role) {
-        if (state.tab === "clean") refreshCleanGroup("clean");
+        if (state.tab === "clean") refreshCleanGroup();
         else if (state.tab === "punch") renderPunch();
       }
     }).catch(() => {});
@@ -746,7 +880,7 @@
       const role = String(d.category || d.role || "").trim();
       assigneeRoleCache[uid] = role;
       if (role) {
-        if (state.tab === "clean") refreshCleanGroup("clean");
+        if (state.tab === "clean") refreshCleanGroup();
         else if (state.tab === "punch") renderPunch();
       }
     }).catch(() => {});
@@ -789,53 +923,60 @@
     return (embedRoot && document.body.contains(embedRoot)) ? embedRoot : el.body;
   }
 
-  /* 清潔＋打卡＋紀錄＋設定合併分頁：四個子分頁 */
+  /* 打卡＋通報＋紀錄＋設定：四個子分頁（清潔模組與巡邏模組各自獨立使用） */
   function renderCleanGroup() {
     const root = cleanRoot();
-    if (!["clean", "record", "settings"].includes(state.cleanSub)) state.cleanSub = "patrol";
+    const label = esc(modeLabel());
+    const allSubs = [
+      { key: "punch", label: "打卡" },
+      { key: "report", label },
+      { key: "record", label: "紀錄" },
+      { key: "settings", label: "設定" },
+    ];
+    const subs = allSubs.filter((s) => subEnabled(s.key));
+    if (!subs.some((s) => s.key === state.sub)) state.sub = subs.length ? subs[0].key : "";
     root.innerHTML = `
-      <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="清潔子分頁">
-        <button class="wc-subtab" type="button" role="tab" data-clean-sub="patrol"${state.cleanSub === "patrol" ? ' aria-current="page"' : ""}>打卡</button>
-        <button class="wc-subtab" type="button" role="tab" data-clean-sub="clean"${state.cleanSub === "clean" ? ' aria-current="page"' : ""}>清潔</button>
-        <button class="wc-subtab" type="button" role="tab" data-clean-sub="record"${state.cleanSub === "record" ? ' aria-current="page"' : ""}>紀錄</button>
-        <button class="wc-subtab" type="button" role="tab" data-clean-sub="settings"${state.cleanSub === "settings" ? ' aria-current="page"' : ""}>設定</button>
+      <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="${label}子分頁">
+        ${subs.map((s) => `<button class="wc-subtab" type="button" role="tab" data-clean-sub="${s.key}"${state.sub === s.key ? ' aria-current="page"' : ""}>${s.label}</button>`).join("")}
       </div>
       <div id="wcCleanPane"></div>
     `;
     root.querySelectorAll("[data-clean-sub]").forEach((b) => {
       b.onclick = () => {
         const k = b.getAttribute("data-clean-sub");
-        if (k === state.cleanSub) return;
-        state.cleanSub = k;
+        if (k === state.sub) return;
+        state.sub = k;
         /* 「紀錄」需監聽選定日期的打卡單據，由 watchRecordDay 觸發重繪 */
         if (k === "record") { watchRecordDay(state.recordDate || todayKey()); return; }
         renderCleanGroup();
       };
     });
     cleanPaneEl = root.querySelector("#wcCleanPane");
-    if (state.cleanSub === "record") renderCheckinPane(cleanPaneEl);
-    else if (state.cleanSub === "settings") renderSettings();
-    else if (state.cleanSub === "patrol") renderPatrol();
-    else renderClean();
+    if (state.sub === "record") renderCheckinPane(cleanPaneEl);
+    else if (state.sub === "settings") renderSettings();
+    else if (state.sub === "report") renderReports();
+    else if (state.sub === "punch") renderPatrol();
+    else cleanPaneEl.innerHTML = `<div class="wc-empty">此分類未開放任何分頁，請聯絡社區管理員。</div>`;
   }
 
   /* 資料更新時僅重繪目前顯示的子分頁 */
   function refreshCleanGroup(sub) {
     if (state.tab !== "clean") return;
-    if (sub && state.cleanSub !== sub) return;
+    if (sub && state.sub !== sub) return;
     renderCleanGroup();
   }
 
   /* 打卡紀錄資料更新時：重繪獨立「紀錄」分頁，或清潔群的「紀錄」子分頁 */
   function refreshRecord() {
     if (state.tab === "record") renderRecord();
-    else if (state.tab === "clean" && state.cleanSub === "record") renderCleanGroup();
+    else if (state.tab === "clean" && state.sub === "record") renderCleanGroup();
   }
 
-  function renderClean() {
+  /* 通報清單（清潔模組＝社區後台「清潔通報」；巡邏模組＝社區後台「巡邏通報」） */
+  function renderReports() {
     const root = cleanHost();
     const today = todayKey();
-    const dayKey = state.cleanDate || today;
+    const dayKey = state.reportDate || today;
     /* 以日期為頁面單位：先取出選定日期的通報 */
     const dayList = state.reports.filter((r) => {
       const k = dateKeyOfTs(r.createdAt);
@@ -844,12 +985,12 @@
     const pending = dayList.filter((r) => String(r.status || "pending") === "pending");
     const processing = dayList.filter((r) => String(r.status) === "processing");
     const done = dayList.filter((r) => String(r.status) === "done");
-    const chip = (k, label, n) => `<button class="wc-btn-sm" type="button" data-clean-filter="${k}" style="${state.cleanFilter === k ? "border-color:var(--wc-red);color:var(--wc-red-dark);font-weight:900;" : ""}">${label} ${n}</button>`;
+    const chip = (k, label, n) => `<button class="wc-btn-sm" type="button" data-clean-filter="${k}" style="${state.reportFilter === k ? "border-color:var(--wc-red);color:var(--wc-red-dark);font-weight:900;" : ""}">${label} ${n}</button>`;
 
     let list = dayList;
-    if (state.cleanFilter === "pending") list = pending;
-    else if (state.cleanFilter === "processing") list = processing;
-    else if (state.cleanFilter === "done") list = done;
+    if (state.reportFilter === "pending") list = pending;
+    else if (state.reportFilter === "processing") list = processing;
+    else if (state.reportFilter === "done") list = done;
 
     const isToday = dayKey === today;
     const dateLabel = `${fmtDateKey(dayKey)}${isToday ? "（今天）" : ""}`;
@@ -861,7 +1002,7 @@
       <section class="wc-card">
         <div class="hd">
           <div>
-            <h2>清潔任務</h2>
+            <h2>${esc(modeLabel())}任務</h2>
             <p>接收住戶通報並回報完成</p>
           </div>
         </div>
@@ -886,39 +1027,45 @@
     `;
 
     root.querySelectorAll("[data-clean-filter]").forEach((b) => {
-      b.onclick = () => { state.cleanFilter = b.getAttribute("data-clean-filter"); renderClean(); };
+      b.onclick = () => { state.reportFilter = b.getAttribute("data-clean-filter"); renderReports(); };
     });
     root.querySelectorAll("[data-clean-date]").forEach((b) => {
-      b.onclick = () => shiftCleanDate(Number(b.getAttribute("data-clean-date")) || 0);
+      b.onclick = () => shiftReportDate(Number(b.getAttribute("data-clean-date")) || 0);
     });
     const todayBtn = root.querySelector("[data-clean-today]");
-    if (todayBtn) todayBtn.onclick = () => { state.cleanDate = todayKey(); renderClean(); };
+    if (todayBtn) todayBtn.onclick = () => { state.reportDate = todayKey(); renderReports(); };
     const picker = root.querySelector("[data-clean-picker]");
-    if (picker) picker.onclick = () => openDatePicker();
+    if (picker) picker.onclick = () => openDatePicker({
+      marks: new Set(state.reports.map((r) => dateKeyOfTs(r.createdAt)).filter(Boolean)),
+      date: state.reportDate || today,
+      setDate: (k) => { state.reportDate = k; },
+      rerender: renderReports,
+    });
     root.querySelectorAll("[data-done]").forEach((b) => {
-      b.onclick = () => markDone(b.getAttribute("data-done"), b);
+      b.onclick = () => markReportDone(b.getAttribute("data-done"), b);
     });
   }
 
-  /* 切換清潔任務的日期頁（不超過今日） */
-  function shiftCleanDate(delta) {
+  /* 切換通報的日期頁（不超過今日） */
+  function shiftReportDate(delta) {
     if (!delta) return;
     const today = todayKey();
-    const base = state.cleanDate || today;
+    const base = state.reportDate || today;
     const parts = String(base).split("-").map((x) => Number(x));
     const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
     d.setDate(d.getDate() + delta);
     const next = todayKey(d);
-    state.cleanDate = next > today ? today : next;
-    renderClean();
+    state.reportDate = next > today ? today : next;
+    renderReports();
   }
 
-  /* 日期選擇彈窗：月曆標記有紀錄的日期，點選即跳至該日 */
-  function openDatePicker() {
+  /* 日期選擇彈窗：月曆標記有紀錄的日期，點選即跳至該日
+     opts: { marks:Set, date:string, setDate(fn), rerender(fn) } */
+  function openDatePicker(opts) {
+    const o = opts || {};
     const today = todayKey();
-    const marks = new Set();
-    state.reports.forEach((r) => { const k = dateKeyOfTs(r.createdAt); if (k) marks.add(k); });
-    let cur = state.cleanDate || today;
+    const marks = o.marks instanceof Set ? o.marks : new Set();
+    let cur = o.date || today;
     let curMonth = cur.slice(0, 7);
 
     const wrap = document.createElement("div");
@@ -995,13 +1142,17 @@
       card.querySelectorAll("[data-day]").forEach((b) => {
         b.onclick = () => {
           if (b.disabled) return;
-          state.cleanDate = b.getAttribute("data-day");
+          if (typeof o.setDate === "function") o.setDate(b.getAttribute("data-day"));
           close();
-          renderClean();
+          if (typeof o.rerender === "function") o.rerender();
         };
       });
       const tb = card.querySelector("[data-today]");
-      if (tb) tb.onclick = () => { state.cleanDate = today; close(); renderClean(); };
+      if (tb) tb.onclick = () => {
+        if (typeof o.setDate === "function") o.setDate(today);
+        close();
+        if (typeof o.rerender === "function") o.rerender();
+      };
       const cb = card.querySelector("[data-close]");
       if (cb) cb.onclick = close;
     };
@@ -1037,7 +1188,7 @@
       <section class="wc-card">
         <div class="hd">
           <div>
-            <h2>今日打卡</h2>
+            <h2>${esc(modeLabel())}今日打卡</h2>
             <p>${esc(fmtDateKey(todayKey()))}　打卡點打卡</p>
           </div>
           <span class="wc-tag ${total && doneCount >= total ? "done" : ""}">${doneCount}/${total}</span>
@@ -1062,9 +1213,9 @@
 
       <section class="wc-card">
         <div class="hd">
-          <div><h2>打卡清單</h2><p>須掃描 QR code 或感應 NFC 才能完成打卡</p></div>
+          <div><h2>${esc(modeLabel())}打卡清單</h2><p>須掃描 QR code 或感應 NFC 才能完成打卡</p></div>
         </div>
-        ${locs.length ? `<div class="wc-list">${locs.map(patrolItem).join("")}</div>` : `<div class="wc-empty">尚未設定巡邏點，請聯絡社區管理員。</div>`}
+        ${locs.length ? `<div class="wc-list">${locs.map(patrolItem).join("")}</div>` : `<div class="wc-empty">尚未設定${esc(modeLabel())}點，請聯絡社區管理員。</div>`}
       </section>
     `;
 
@@ -1111,6 +1262,68 @@
       </div>`;
   }
 
+  /* 打卡點紀錄：清潔重點的勾選圖示（已勾選為綠色打勾、未勾選為紅色 X） */
+  const IC_PT_OK = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:0 0 auto;"><path d="M20 6.5L9.2 17.3 4 12.1" fill="none" stroke="#16a34a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const IC_PT_NO = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="flex:0 0 auto;"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/></svg>';
+
+  /* 該打卡點設定的全部清潔重點，並標示本筆紀錄是否已勾選 */
+  function patrolPoints(p) {
+    const rec = Array.isArray(p.points) ? p.points.map((s) => String(s || "").trim()).filter(Boolean) : [];
+    let all = Array.isArray(p.allPoints) ? p.allPoints.map((s) => String(s || "").trim()).filter(Boolean) : [];
+    if (!all.length) {
+      const loc = state.locations.find((l) => String(l.id || "") === String(p.locationId || "")) || null;
+      if (loc) all = pointsOf(loc);
+    }
+    if (!all.length) all = rec.slice();
+    rec.forEach((x) => { if (all.indexOf(x) < 0) all.push(x); });
+    return all.map((x) => ({ name: x, on: rec.indexOf(x) >= 0 }));
+  }
+
+  /* 打卡點紀錄（本人當日完成的打卡點）：點位、時間、清潔重點與照片 */
+  function patrolRecordRow(p, idx) {
+    const x = p || {};
+    let name = String(x.locationName || "").trim();
+    let zone = String(x.zone || "").trim();
+    if (!name) {
+      const loc = state.locations.find((l) => String(l.id || "") === String(x.locationId || "")) || null;
+      name = loc ? String(loc.name || "") : "";
+      if (!zone && loc) zone = String(loc.zone || "");
+    }
+    const pts = patrolPoints(x);
+    const ts = x.updatedAt || x.createdAt || null;
+    const photo = String(x.photo || "");
+    const who = patrolWho(x);
+    return `
+      <div class="wc-item wc-rec">
+        <div class="row1">
+          <div class="loc">${esc(name || "打卡點")}${zone ? `<span class="zone">${esc(zone)}</span>` : ""}</div>
+          <div class="meta">
+            <span class="wc-tag done">已完成</span>
+            ${photo ? `<button type="button" class="wc-photo-btn" data-pc-photo="${Number(idx) || 0}" aria-label="查看清潔照片" title="查看清潔照片"><img src="${esc(photo)}" alt="清潔照片" /></button>` : ""}
+          </div>
+        </div>
+        <div class="time">${esc(fmtDateTime(ts))}${who ? `<span class="who">執行人：${esc(who)}</span>` : ""}</div>
+        ${pts.length ? `<div class="note">清潔重點${pts.map((l) => `<div class="pt ${l.on ? "on" : "off"}">${l.on ? IC_PT_OK : IC_PT_NO}<span>${esc(l.name)}</span></div>`).join("")}</div>` : ""}
+      </div>`;
+  }
+
+  /* 清潔照片：小圖示按下後以彈跳視窗顯示原圖 */
+  function openPhotoViewer(src) {
+    const s = String(src || "");
+    if (!s) return;
+    const old = document.getElementById("wcPhotoView");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    const wrap = document.createElement("div");
+    wrap.id = "wcPhotoView";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(17,24,39,.82);display:flex;align-items:center;justify-content:center;padding:18px;";
+    wrap.innerHTML = `<button type="button" class="wc-photo-close" aria-label="關閉" title="關閉">×</button><img src="${esc(s)}" alt="清潔照片" style="max-width:100%;max-height:86dvh;border-radius:14px;display:block;box-shadow:0 12px 40px rgba(0,0,0,.45);" />`;
+    const close = () => { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+    wrap.addEventListener("click", close);
+    const xb = wrap.querySelector(".wc-photo-close");
+    if (xb) xb.addEventListener("click", (e) => { e.stopPropagation(); close(); });
+    document.body.appendChild(wrap);
+  }
+
   function shiftDateKey(key, delta) {
     const p = String(key || "").split("-").map((x) => Number(x));
     const d = new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
@@ -1119,11 +1332,14 @@
   }
 
   function renderRecord() {
-    state.recSub = state.recSub === "schedule" ? "schedule" : "checkin";
+    const subs = [
+      { key: "checkin", label: "打卡" },
+      { key: "schedule", label: "班表" },
+    ].filter((s) => recSubEnabled(s.key));
+    if (!subs.some((s) => s.key === state.recSub)) state.recSub = subs.length ? subs[0].key : "";
     el.body.innerHTML = `
       <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="紀錄子分頁">
-        <button class="wc-subtab" type="button" role="tab" data-wc-recsub="checkin"${state.recSub === "checkin" ? ' aria-current="page"' : ""}>打卡</button>
-        <button class="wc-subtab" type="button" role="tab" data-wc-recsub="schedule"${state.recSub === "schedule" ? ' aria-current="page"' : ""}>班表</button>
+        ${subs.map((s) => `<button class="wc-subtab" type="button" role="tab" data-wc-recsub="${s.key}"${state.recSub === s.key ? ' aria-current="page"' : ""}>${s.label}</button>`).join("")}
       </div>
       <div id="wcRecPane"></div>
     `;
@@ -1137,6 +1353,10 @@
     });
     const pane = el.body.querySelector("#wcRecPane");
     if (!pane) return;
+    if (!subs.length) {
+      pane.innerHTML = `<section class="wc-card"><div class="wc-empty">此分類未開放任何子分頁，請聯絡社區管理員。</div></section>`;
+      return;
+    }
     if (state.recSub === "schedule") {
       const mod = window.NwWorkerDuty;
       const merged = mod && mod.utils && typeof mod.utils.mergedDuty === "function" ? mod.utils.mergedDuty(state.dutySettings) : state.dutySettings;
@@ -1161,10 +1381,12 @@
     const today = todayKey();
     const day = state.recordDay || null;
     const has = !!(day && (day.inAt || day.outAt));
+    const recPatrols = Array.isArray(state.recordPatrols) ? state.recordPatrols : [];
+    const locTotal = Array.isArray(state.locations) ? state.locations.length : 0;
     root.innerHTML = `
       <section class="wc-card">
         <div class="hd">
-          <div><h2>打卡紀錄</h2></div>
+          <div><h2>${esc(modeLabel())}打卡紀錄</h2></div>
           <div class="wc-recops">
             <button class="wc-btn-sm" type="button" id="wcRecExport">匯出PDF</button>
             <button class="wc-btn-sm" type="button" id="wcRecShare">分享</button>
@@ -1178,7 +1400,14 @@
             <button type="button" class="wc-date-arrow" id="wcRecNext" aria-label="後一日"${key >= today ? " hidden" : ""}>›</button>
           </div>
         </div>
-        ${has ? `<div class="wc-list">${recordRow(day)}</div>` : `<div class="wc-empty">此日期尚無打卡紀錄。</div>`}
+        ${has ? `<div class="wc-list">${recordRow(day)}</div>` : ""}
+        ${recPatrols.length ? `
+        <div class="hd" style="margin-top:14px;margin-bottom:8px;">
+          <div><h2>${esc(modeLabel())}打卡點紀錄</h2><p>社區當日完成的打卡點</p></div>
+          <span class="wc-tag done">${recPatrols.length} / ${locTotal}</span>
+        </div>
+        <div class="wc-list">${recPatrols.map(patrolRecordRow).join("")}</div>` : ""}
+        ${!has && !recPatrols.length ? `<div class="wc-empty">此日期尚無打卡紀錄。</div>` : ""}
       </section>
     `;
     const prev = root.querySelector("#wcRecPrev");
@@ -1191,6 +1420,13 @@
     if (exp) exp.onclick = () => openRecordExport();
     const shr = root.querySelector("#wcRecShare");
     if (shr) shr.onclick = () => openRecordShare();
+    /* 清潔照片小圖示：按下彈窗顯示原圖 */
+    root.querySelectorAll("[data-pc-photo]").forEach((b) => {
+      b.onclick = () => {
+        const rec = recPatrols[Number(b.getAttribute("data-pc-photo")) || 0];
+        if (rec) openPhotoViewer(rec.photo);
+      };
+    });
   }
 
   /* 打卡紀錄日期選擇：只列出有打卡紀錄的日期，且不顯示今日之後 */
@@ -1406,30 +1642,56 @@
     }
   }
 
+  /* 打卡點紀錄：解析點位名稱與區域（舊資料無名稱時以設定比對） */
+  function patrolLocInfo(p) {
+    const x = p || {};
+    let name = String(x.locationName || "").trim();
+    let zone = String(x.zone || "").trim();
+    if (!name) {
+      const loc = state.locations.find((l) => String(l.id || "") === String(x.locationId || "")) || null;
+      name = loc ? String(loc.name || "") : "";
+      if (!zone && loc) zone = String(loc.zone || "");
+    }
+    return { name: name || "打卡點", zone };
+  }
+  /* 清潔重點（含勾選狀態）文字：已勾選綠勾、未勾選紅叉 */
+  function recordPointsHtml(p) {
+    const pts = patrolPoints(p);
+    if (!pts.length) return "—";
+    return pts.map((l) => `<div style="color:${l.on ? "#15803d" : "#b91c1c"};white-space:nowrap;">${l.on ? "✓" : "✗"} ${esc(l.name)}</div>`).join("");
+  }
   function buildRecordPdfHtml(rows, meta) {
     const m = meta || {};
-    const trs = rows.map((x) => `
+    const trs = rows.map((x) => {
+      const loc = patrolLocInfo(x);
+      const ts = x.updatedAt || x.createdAt || null;
+      return `
       <tr>
-        <td>${esc(fmtDateKey(x.workDate))}</td>
-        <td>${esc(fmtMsTime(tsToMs(x.inAt)))}</td>
-        <td>${esc(fmtMsTime(tsToMs(x.outAt)))}</td>
-        <td>${esc(recordStatusText(x))}</td>
-        <td class="fl">${esc(recordFlagsText(x).join("、"))}</td>
-      </tr>`).join("");
+        <td>${esc(fmtDateKey(x.dateKey))}</td>
+        <td>${esc(loc.name)}</td>
+        <td>${esc(loc.zone || "—")}</td>
+        <td>${esc(fmtMsTime(tsToMs(ts)))}</td>
+        <td>${esc(patrolWho(x) || "—")}</td>
+        <td class="fl">${recordPointsHtml(x)}</td>
+      </tr>`;
+    }).join("");
     return `
       <div class="pdf-doc">
         <div class="pdf-hd">
-          <div class="pdf-title">清潔打卡紀錄</div>
-          <div class="pdf-sub">${esc(m.communityName || "")}</div>
+          <div class="pdf-hd-left">
+            <div class="pdf-commlabel">社區名稱</div>
+            <div class="pdf-commname">${esc(m.communityName || "—")}</div>
+          </div>
+          <div class="pdf-title">${esc(modeLabel())}打卡紀錄</div>
         </div>
         <div class="pdf-meta">
-          <span>人員：${esc(m.userName || "—")}</span>
+          <span>製表：${esc(m.userName || "—")}</span>
           <span>期間：${esc(m.start || "")} ～ ${esc(m.end || "")}</span>
           <span>列印：${esc(fmtDateTime(new Date()))}</span>
         </div>
         <table class="pdf-tbl">
-          <thead><tr><th>日期</th><th>上班</th><th>下班</th><th>狀態</th><th>備註</th></tr></thead>
-          <tbody>${trs || `<tr><td colspan="5" class="empty">此期間尚無打卡紀錄</td></tr>`}</tbody>
+          <thead><tr><th>日期</th><th>打卡點</th><th>區域</th><th>完成時間</th><th>執行人</th><th>清潔重點</th></tr></thead>
+          <tbody>${trs || `<tr><td colspan="6" class="empty">此期間尚無打卡紀錄</td></tr>`}</tbody>
         </table>
         <div class="pdf-foot">共 ${rows.length} 筆紀錄</div>
       </div>`;
@@ -1460,31 +1722,36 @@
       const end = String(endEl.value || "").trim();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) { toast("請選擇起訖日期", true); return; }
       if (start > end) { toast("起始日期不可晚於結束日期", true); return; }
-      const uid = String(state.user && state.user.uid || "").trim();
-      if (!uid) { toast("尚未登入", true); return; }
       ok.disabled = true;
       ok.textContent = "產生中…";
       try {
-        const snap = await checkinsRef().where("workDate", ">=", start).where("workDate", "<=", end).get();
+        const snap = await patrolsRef().where("dateKey", ">=", start).where("dateKey", "<=", end).get();
         const rows = [];
         snap.forEach((d) => {
           const x = d.data() || {};
-          if (String(x.uid || "") === uid) rows.push(x);
+          rows.push(Object.assign({ id: d.id }, x));
         });
-        rows.sort((a, b) => String(a.workDate || "").localeCompare(String(b.workDate || "")));
+        rows.sort((a, b) => {
+          const c = String(a.dateKey || "").localeCompare(String(b.dateKey || ""));
+          if (c) return c;
+          return (tsToMs(a.updatedAt || a.createdAt) || 0) - (tsToMs(b.updatedAt || b.createdAt) || 0);
+        });
         if (!rows.length) {
           toast("此期間尚無打卡紀錄", true);
           ok.disabled = false;
           ok.textContent = "預覽 PDF";
           return;
         }
+        /* 匯出前補齊執行人姓名與社區名稱（內嵌模式可能未帶入） */
+        await hydrateRecordUsers(rows);
+        const communityName = await ensureCommunityName();
         const html = buildRecordPdfHtml(rows, {
           userName: state.userName,
-          communityName: state.communityName || state.communityId,
+          communityName,
           start,
           end,
         });
-        await renderRecordPdf(html, `清潔打卡紀錄_${start}_${end}.pdf`);
+        await renderRecordPdf(html, `${modeLabel()}打卡紀錄_${start}_${end}.pdf`);
         m.close();
       } catch (e) {
         console.warn("export record pdf failed", e);
@@ -1538,7 +1805,7 @@
     ft.querySelector("[data-close]").onclick = closeFn;
     ft.querySelector("[data-share]").onclick = async () => {
       if (navigator.share) {
-        try { await navigator.share({ title: "清潔打卡紀錄", text: "社區清潔打卡紀錄分享", url }); return; } catch {}
+        try { await navigator.share({ title: `${modeLabel()}打卡紀錄`, text: `社區${modeLabel()}打卡紀錄分享`, url }); return; } catch {}
       }
       copy();
     };
@@ -1549,7 +1816,7 @@
     const m = openModal(`
       <div class="wc-modalhd"><h3>分享打卡紀錄</h3></div>
       <div class="wc-modalbd" id="wcShareBd">
-        <div class="wc-modalnote">將產生一個<strong>免登入</strong>連結，顯示本社區的「清潔」打卡紀錄（同「紀錄」內容、不限日期）。</div>
+        <div class="wc-modalnote">將產生一個<strong>免登入</strong>連結，顯示本社區的「${esc(modeLabel())}」打卡紀錄（同「紀錄」內容、不限日期）。</div>
       </div>
       <div class="wc-modalfoot" id="wcShareFt">
         <button class="wc-btn ghost" type="button" data-cancel="1">取消</button>
@@ -1773,7 +2040,8 @@
     });
   }
 
-  async function markDone(id, btn) {
+  /* 標記通報完成（清潔模組寫 clean_reports、巡邏模組寫 patrol_reports） */
+  async function markReportDone(id, btn) {
     if (!id) return;
     btn.disabled = true;
     btn.textContent = "處理中…";
@@ -1824,6 +2092,7 @@
           name: state.userName || "",
           source: source || "worker",
           points: exPoints,
+          allPoints: pointsOf(loc),
           photo: exPhoto,
           createdAt: now,
           updatedAt: now,
@@ -1900,7 +2169,7 @@
   function openPatrolConfirm(loc, source) {
     state.highlightPatrolId = String(loc.id);
     state.tab = "clean";
-    state.cleanSub = "patrol";
+    state.sub = "punch";
     /* 內嵌於其他工作人員頁時沒有本頁 #wcBody／#wcNav，只能重繪清潔群，避免整頁渲染失敗 */
     try {
       if (embedRoot) renderCleanGroup();
@@ -1980,7 +2249,7 @@
         </div>
 
         <div style="margin-top:16px;font-size:15px;font-weight:900;color:#374151;">清潔重點 <span style="font-weight:700;color:#9ca3af;font-size:14px;">（${single ? "單選" : "可複選"}）</span></div>
-        <div id="wcPcPoints" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;"></div>
+        <div id="wcPcPoints" style="margin-top:10px;display:flex;flex-direction:column;gap:8px;"></div>
         ${loc.note ? `<div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:#f9fafb;border:1px solid #e5e7eb;"><div style="font-weight:900;font-size:13px;margin-bottom:4px;">注意事項</div><div style="font-size:14px;color:#374151;white-space:pre-wrap;">${esc(loc.note)}</div></div>` : ""}
 
         <div style="margin-top:16px;font-size:15px;font-weight:900;color:#374151;">清潔照片 <span style="font-weight:700;color:#9ca3af;font-size:14px;">（選填，最多一張）</span></div>
@@ -2311,7 +2580,7 @@
       <section class="wc-card">
         <div class="hd">
           <div>
-            <h2>清潔位置設定</h2>
+            <h2>${esc(modeLabel())}位置設定</h2>
             <p>與社區管理後台同步；每個位置都有專屬 QR code。</p>
           </div>
         </div>
@@ -2319,9 +2588,9 @@
           <button class="wc-btn primary" type="button" id="wcLocAdd" style="width:auto;flex:0 0 auto;padding:9px 14px;font-size:14px;">＋ 新增位置</button>
           ${list.length ? `<button class="wc-btn ghost" type="button" id="wcLocPrint" style="width:auto;flex:0 0 auto;padding:9px 14px;font-size:14px;">列印全部 QR code</button>` : ""}
         </div>
-        <div style="font-size:13px;color:var(--wc-muted);font-weight:700;margin-top:8px;">設定通報位置與打卡位置；QR code 供住戶通報及清潔人員打卡使用。</div>
+        <div style="font-size:13px;color:var(--wc-muted);font-weight:700;margin-top:8px;">設定通報位置與打卡位置；QR code 供住戶通報及${esc(modeLabel())}人員打卡使用。</div>
         <div style="margin-top:12px;">
-          ${list.length ? `<div class="wc-list">${list.map(settingsLocRow).join("")}</div>` : `<div class="wc-empty">尚未設定清潔位置，請新增或由社區管理員設定。</div>`}
+          ${list.length ? `<div class="wc-list">${list.map(settingsLocRow).join("")}</div>` : `<div class="wc-empty">尚未設定${esc(modeLabel())}位置，請新增或由社區管理員設定。</div>`}
         </div>
       </section>
     `;
@@ -2339,7 +2608,7 @@
     const isEdit = Boolean(loc);
     const k = isEdit ? kindOf(loc) : "report";
     const m = openModal(`
-      <div class="wc-modalhd"><h3>${isEdit ? "編輯" : "新增"}清潔位置</h3></div>
+      <div class="wc-modalhd"><h3>${isEdit ? "編輯" : "新增"}${esc(modeLabel())}位置</h3></div>
       <div class="wc-modalbd">
         <div class="wc-field"><label>位置名稱 *</label><input type="text" id="wcLocName" value="${esc(isEdit ? (loc.name || "") : "")}" placeholder="例如：一樓大廳"></div>
         <div class="wc-field"><label>用途</label><select id="wcLocKind">${CLN_KIND_OPTIONS.map((o) => `<option value="${o.key}"${k === o.key ? " selected" : ""}>${esc(o.label)}</option>`).join("")}</select></div>
@@ -2776,10 +3045,22 @@
 
   /* ---------- boot ---------- */
   function switchTab(t) {
-    /* 「巡邏」已併入「清潔」分頁的第二個子分頁 */
-    const key = t === "patrol" ? "clean" : t;
+    /* 「打卡」「通報」「紀錄」「設定」為「功能 → 清潔／巡邏」分頁下的子分頁 */
+    const isGroup = (t === "patrol" || t === "patrolreport" || t === "clean");
+    const key = isGroup ? "clean" : t;
     if (key !== "punch" && key !== "clean" && key !== "leave" && key !== "record" && key !== "course" && key !== "journal") return;
-    if (key === "clean") state.cleanSub = t === "patrol" ? "patrol" : "clean";
+    if (isGroup) {
+      const mode = (t === "patrol" || t === "patrolreport") ? "patrol" : "clean";
+      if (state.mode !== mode) {
+        state.mode = mode;
+        state.reports = [];
+        state.patrols = [];
+        state.locations = [];
+        if (embedRoot) startEmbedSubs();
+        else if (el.body && el.nav && state.ready) startSubscriptions();
+      }
+      state.sub = "punch";
+    }
     if (state.tab !== key) stopDutyTabs();
     state.tab = key;
     renderTab();
@@ -2794,7 +3075,8 @@
     if (window.NwWorkerDuty && typeof window.NwWorkerDuty.bindFuncSheet === "function") {
       window.NwWorkerDuty.bindFuncSheet(el.nav, (k) => {
         if (k === "journal") switchTab("journal");
-        else if (k === "clean" || k === "patrol") switchTab("patrol");
+        else if (k === "clean") switchTab("clean");
+        else if (k === "patrol") switchTab("patrol");
       });
     }
     if (el.userChip) el.userChip.onclick = () => openProfileModal();
@@ -2815,13 +3097,20 @@
         window.NwWorkerDuty.bindCommunitySwitch({ el: el.communityName, profile: state.profile, activeKey: state.communityId });
       }
       state.ready = true;
+      try {
+        const tabsMod = window.NwWorkerTabs;
+        if (tabsMod && typeof tabsMod.loadCached === "function") {
+          tabPerms = await tabsMod.loadCached(db);
+          applyStandalonePerms();
+        }
+      } catch (e) { console.warn("load worker tab permissions failed", e); }
       renderTab();
       startSubscriptions();
       migrateLegacyCheckins().catch(() => {});
     });
   }
 
-  /* ---------- 內嵌 API：供其他工作人員頁的「功能 → 清潔」使用 ---------- */
+  /* ---------- 內嵌 API：供其他工作人員頁的「功能 → 清潔／巡邏」使用 ---------- */
   function startEmbedSubs() {
     stopEmbedSubs();
     if (!state.communityId) return;
@@ -2829,20 +3118,20 @@
       const list = [];
       snap.forEach((d) => list.push(Object.assign({ id: d.id }, d.data())));
       state.reports = list;
-      refreshCleanGroup("clean");
+      refreshCleanGroup("report");
     }, (err) => {
-      console.warn("clean reports listen failed", err);
+      console.warn("reports listen failed", err);
       state.reports = [];
-      refreshCleanGroup("clean");
+      refreshCleanGroup("report");
     });
     state.locationsUnsub = locationsRef().onSnapshot((snap) => {
       const list = [];
       snap.forEach((d) => list.push(Object.assign({ id: d.id }, d.data())));
       list.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
       state.locations = list;
-      if (state.tab === "clean" && state.cleanSub === "settings") renderCleanGroup();
-      else refreshCleanGroup("patrol");
-    }, (err) => console.warn("clean locations listen failed", err));
+      if (state.sub === "settings") refreshCleanGroup("settings");
+      else refreshCleanGroup("punch");
+    }, (err) => console.warn("locations listen failed", err));
     watchPatrols(todayKey());
     flushPatrolQueue().catch(() => {});
   }
@@ -2852,19 +3141,36 @@
   }
 
   window.NwWorkerClean = {
-    /* opts: { root, communityId, user, profile, sub, toast } */
+    /* opts: { root, communityId, user, userName, communityName, profile, mode, sub, toast } */
     mount(opts) {
       const o = opts || {};
+      const mode = o.mode === "patrol" ? "patrol" : "clean";
+      const subs = ["punch", "report", "record", "settings"];
+      const sub = subs.includes(o.sub) ? o.sub : "punch";
+      if (state.mode !== mode) { state.reports = []; state.patrols = []; state.locations = []; }
       embedCtx = o;
       embedRoot = o.root || null;
       state.tab = "clean";
-      state.cleanSub = o.sub === "clean" ? "clean" : "patrol";
+      state.mode = mode;
+      state.sub = sub;
       state.communityId = String(o.communityId || "");
       state.user = o.user || null;
       state.profile = o.profile || {};
-      if (!state.cleanDate) state.cleanDate = todayKey();
+      state.userName = String(o.userName || state.userName || "").trim();
+      state.communityName = String(o.communityName || state.communityName || "").trim();
+      if (!state.communityName) ensureCommunityName().catch(() => {});
+      if (!state.reportDate) state.reportDate = todayKey();
       renderCleanGroup();
       startEmbedSubs();
+      try {
+        const tabsMod = window.NwWorkerTabs;
+        if (tabsMod && typeof tabsMod.loadCached === "function") {
+          tabsMod.loadCached(db).then((d) => {
+            tabPerms = d;
+            if (state.tab === "clean") renderCleanGroup();
+          }).catch(() => {});
+        }
+      } catch (e) { console.warn("load worker tab permissions failed", e); }
     },
     unmount() {
       stopEmbedSubs();
