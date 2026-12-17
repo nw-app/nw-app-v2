@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="apple-touch-icon" href="icon-192.png?v=2" />
-    <link rel="stylesheet" href="css/system.css?v=13" />
+    <link rel="stylesheet" href="css/system.css?v=18" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link rel="stylesheet" href="css/pwa.css" />
   </head>
@@ -197,11 +197,16 @@
       <div class="grid grid-1">
         <section class="card">
           <div class="card-hd">
-            <div class="card-hd-left">
+            <div class="card-hd-left accounts-hd-left">
               <h2><span class="community-area-label" id="communityAreaName">住戶</span><span>帳號列表</span></h2>
-              <div class="field" id="field_accounts_community">
-                <label for="r_community">所屬社區</label>
-                <select id="r_community"></select>
+              <div class="accounts-hd-fields">
+                <div class="field" id="field_accounts_community">
+                  <label for="r_community">所屬社區</label>
+                  <select id="r_community"></select>
+                </div>
+                <div class="field" id="field_accounts_search">
+                  <input id="r_search" type="search" placeholder="姓名／戶號／Email／手機" autocomplete="off" aria-label="搜尋帳號" />
+                </div>
               </div>
             </div>
             <button class="btn btn-primary" type="button" id="btnAddResident">新增帳號</button>
@@ -322,8 +327,11 @@
       <div class="grid grid-1">
         <section class="card">
           <div class="card-hd">
-            <div>
+            <div class="card-hd-left community-hd-left">
               <h2><span class="community-area-label" id="communityAreaName">社區後台</span><span>社區列表</span></h2>
+              <div class="field" id="field_community_search">
+                <input id="c_search" type="search" placeholder="編號／社區名稱／區域" autocomplete="off" aria-label="搜尋社區" />
+              </div>
             </div>
             <button class="btn btn-primary" type="button" id="btnAddCommunity">新增社區</button>
           </div>
@@ -684,7 +692,7 @@
     <script src="js/pdf-viewer-launcher.js?v=4"></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="js/course.js?v=17"></script>
-    <script src="js/system.js?v=73"></script>
+    <script src="js/system.js?v=76"></script>
     <script src="js/pwa.js?v=20"></script>
 
     <div class="modal" id="profileModal" hidden>

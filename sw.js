@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nwapp-v1118";
+const CACHE_VERSION = "nwapp-v1130";
 const IS_LOCALHOST = ["localhost", "127.0.0.1"].includes(String(self.location && self.location.hostname || "").trim().toLowerCase());
 const PRECACHE = Array.from(new Set([
   "./",
@@ -51,14 +51,14 @@ const PRECACHE = Array.from(new Set([
   "./css/parcel.css?v=5",
   "./css/lane-recognize.css?v=9",
   "./css/ads-footer.css?v=16",
-  "./css/system.css?v=13",
+  "./css/system.css?v=15",
   "./css/admin.css?v=107",
   "./css/member.css?v=15",
   "./css/worker-clean.css?v=84",
   "./js/index.js?v=13",
   "./js/qrcode-generator.js?v=1",
   "./js/special-member.js?v=59",
-  "./js/system.js?v=73",
+  "./js/system.js?v=75",
   "./js/admin.js?v=503",
   "./js/admin-clean.js?v=22",
   "./js/admin-patrol.js?v=6",

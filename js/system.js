@@ -95,6 +95,7 @@
       communityAreaFilter: "住戶",
       accountsRoleView: "resident",
       categoryFilter: "__all__",
+      search: "",
     };
 
   const COMMUNITY_ADMIN_PERMISSION_CATALOG = [
@@ -1640,6 +1641,17 @@
       const rList = document.getElementById("residentList");
       const fEl = document.getElementById("residentFilters");
 
+      // 搜尋框：綁定輸入事件並保留目前關鍵字
+      const searchEl = document.getElementById("r_search");
+      if (searchEl) {
+        const cur = String(state.search || "");
+        if (searchEl.value !== cur) searchEl.value = cur;
+        searchEl.oninput = () => {
+          state.search = searchEl.value;
+          renderUserList();
+        };
+      }
+
       let list = [];
       if (view === "admin") {
         list = currentUsers || [];
@@ -1668,6 +1680,39 @@
         seenAccountKeys.add(key);
         return true;
       });
+
+      // 排除「幽靈帳號」：未歸屬任何有效社區（community／communityIds 皆空，或僅為 default）的帳號
+      if (view !== "admin") {
+        const validCid = (v) => {
+          const s = String(v || "").trim();
+          return Boolean(s) && s !== "default";
+        };
+        list = list.filter((r) => {
+          const cids = Array.isArray(r.communityIds) ? r.communityIds : [];
+          return validCid(r.communityId) || cids.some(validCid);
+        });
+      }
+
+      // 關鍵字搜尋：比對姓名、戶號、Email、手機、帳號、地址、職務類別與所屬社區名稱
+      const kw = String(state.search || "").trim().toLowerCase();
+      if (kw) {
+        const communityNameOf = (r) => {
+          const ids = [r.communityId, ...(Array.isArray(r.communityIds) ? r.communityIds : [])]
+            .map((x) => String(x || "").trim())
+            .filter(Boolean);
+          return ids.some((id) => {
+            const c = (state.communities || []).find((x) => String((x && x.id) || "") === id);
+            return c ? String(c.name || "").toLowerCase().includes(kw) : false;
+          });
+        };
+        list = list.filter((r) => {
+          const hay = [
+            r.name, r.unit, r.email, r.phone, r.username, r.address, r.category, r.residentRoleOther,
+            Array.isArray(r.communityCodes) ? r.communityCodes.join(" ") : "",
+          ].map((x) => String(x || "").toLowerCase()).join(" ");
+          return hay.includes(kw) || communityNameOf(r);
+        });
+      }
 
       const title = getAccountRoleLabel(view);
       const communityCatOptions = view === "worker"
@@ -3314,7 +3359,17 @@
     const renderCommunityList = () => {
       const d = loadAccounts();
       const cList = document.getElementById("communityList");
-      const list = d.communities || []; // 显示所有社区，不再按区域筛选
+      const searchEl = document.getElementById("c_search");
+      const kw = String((searchEl && searchEl.value) || "").trim().toLowerCase();
+      const all = d.communities || []; // 显示所有社区，不再按区域筛选
+      // 關鍵字篩選：社區編號／名稱／區域
+      const list = (kw
+        ? all.filter((c) => [c.username, c.name, c.area]
+            .map((v) => String(v || "").toLowerCase())
+            .some((t) => t.includes(kw)))
+        : all.slice()
+      ).sort((a, b) => String((a && a.username) || "")
+        .localeCompare(String((b && b.username) || ""), "zh-Hant", { numeric: true }));
       cList.innerHTML = list.map((c) => {
         if (!isCommunityManagePage) {
           return `
@@ -3419,7 +3474,7 @@
             </div>
           </div>
         `.trim();
-      }).join("") || `<div class="status">尚無社區資料。</div>`;
+      }).join("") || `<div class="status">${kw ? "查無符合的社區。" : "尚無社區資料。"}</div>`;
 
       if (!isCommunityManagePage) return;
 
@@ -3546,6 +3601,8 @@
     };
 
     if (addBtn) addBtn.addEventListener("click", () => openModal("create"));
+    const communitySearchEl = document.getElementById("c_search");
+    if (communitySearchEl) communitySearchEl.addEventListener("input", renderCommunityList);
     if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
     if (closeBtn) closeBtn.addEventListener("click", closeModal);
     if (backdrop) backdrop.addEventListener("click", closeModal);
@@ -5246,6 +5303,7 @@
         if (v === state.accountsRoleView) return;
         state.accountsRoleView = v;
         state.categoryFilter = "__all__";
+        state.search = "";
         openPage("accounts");
         return;
       }

@@ -204,6 +204,29 @@ a { color: inherit; text-decoration: none; }
   gap: 8px;
   min-width: 0;
 }
+/* 所屬社區與搜尋欄位橫向排列（搜尋於社區選單右側） */
+.accounts-hd-left {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.accounts-hd-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.accounts-hd-fields > .field { flex: 0 0 auto; }
+.accounts-hd-fields > #field_accounts_search { flex: 1 1 180px; min-width: 160px; }
+/* 社區列表：搜尋欄位列於標題右側 */
+.community-hd-left {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.community-hd-left > #field_community_search { flex: 1 1 200px; min-width: 160px; max-width: 320px; }
 .card-hd h2 { margin: 0; font-size: 16px; font-weight: 950; display: inline-flex; align-items: center; gap: 8px; }
 .community-area-label { font-size: inherit; font-weight: 950; color: #9f1c1c; letter-spacing: 0.2px; }
 .card-hd p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
@@ -257,7 +280,7 @@ label { font-size: 12px; color: var(--muted); }
 .field-label-actions > label {
   margin: 0;
 }
-input[type="text"], input[type="email"], input[type="tel"], input[type="password"], select, textarea {
+input[type="text"], input[type="email"], input[type="tel"], input[type="password"], input[type="search"], select, textarea {
   height: 44px;
   padding: 0 12px;
   border-radius: 14px;

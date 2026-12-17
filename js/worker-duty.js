@@ -2642,6 +2642,69 @@
       : `<div class="wc-empty">本月尚無日誌紀錄，按「新增日誌」開始填寫。</div>`;
   }
 
+  /* 逐筆清單欄位：輸入框 + 新增鈕，每筆可編輯／刪除；回傳取得目前清單的函式 */
+  function bindItemsField(wrap, ids, initial, emptyText) {
+    const items = (Array.isArray(initial) ? initial : [])
+      .map((t) => String(t || "").trim()).filter(Boolean);
+    let editingIdx = -1;
+    const list = wrap.querySelector(`#${ids.list}`);
+    const input = wrap.querySelector(`#${ids.input}`);
+    const add = wrap.querySelector(`#${ids.add}`);
+    const render = () => {
+      if (!list) return;
+      list.innerHTML = items.length
+        ? `<div class="wc-list">${items.map((t, i) => `
+            <div class="wc-item">
+              <div class="row1"><div class="loc" style="font-size:15px;font-weight:700;">${i + 1}. ${esc(t)}</div></div>
+              <div class="wc-act-ops">
+                <button type="button" class="wc-btn-sm" data-item-edit="${i}">編輯</button>
+                <button type="button" class="wc-btn-sm danger" data-item-del="${i}">刪除</button>
+              </div>
+            </div>`).join("")}</div>`
+        : `<div class="wc-empty">${esc(emptyText || "尚未新增項目。")}</div>`;
+      if (add) add.textContent = editingIdx >= 0 ? "更新" : "新增";
+    };
+    const commit = () => {
+      if (!input) return;
+      const t = String(input.value || "").trim();
+      if (!t) { toast("請先輸入內容", true); return; }
+      if (editingIdx >= 0) items[editingIdx] = t;
+      else items.push(t);
+      editingIdx = -1;
+      input.value = "";
+      render();
+      input.focus();
+    };
+    if (add) add.onclick = commit;
+    if (input) input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } });
+    if (list) {
+      list.onclick = (e) => {
+        const ed = e.target.closest("[data-item-edit]");
+        if (ed) {
+          const i = Number(ed.getAttribute("data-item-edit"));
+          if (Number.isFinite(i) && items[i] != null) {
+            editingIdx = i;
+            if (input) { input.value = items[i]; input.focus(); }
+            render();
+          }
+          return;
+        }
+        const dl = e.target.closest("[data-item-del]");
+        if (dl) {
+          const i = Number(dl.getAttribute("data-item-del"));
+          if (Number.isFinite(i) && items[i] != null) {
+            items.splice(i, 1);
+            if (editingIdx === i) { editingIdx = -1; if (input) input.value = ""; }
+            else if (editingIdx > i) editingIdx -= 1;
+            render();
+          }
+        }
+      };
+    }
+    render();
+    return { get: () => items.slice() };
+  }
+
   /* 新增／編輯日誌：以彈跳視窗填寫內容 */
   function openLogEditor(ctx, st, opts) {
     const o = opts || {};
@@ -2650,7 +2713,7 @@
     const wrap = document.createElement("div");
     wrap.className = "wc-datewrap";
     wrap.innerHTML = `
-      <div class="wc-actcard">
+      <div class="wc-actcard wc-actcard--dock">
         <div class="wc-actcardhd">
           <div class="t">${cur ? "編輯日誌" : "新增日誌"}</div>
           <button type="button" class="wc-applyclose" data-log-close="1" aria-label="關閉">×</button>
@@ -2666,11 +2729,26 @@
                   <button type="button" class="wc-date-arrow" id="wdLogMNext" aria-label="後一日"${key >= todayKey() ? " hidden" : ""}>›</button>
                 </div>`}
           </div>
-          <div class="wc-field"><label>班別</label><input type="text" id="wdLogMShift" value="${esc(String((cur && cur.shift) || st.todayShift || ""))}" placeholder="例：早班" /></div>
-          <div class="wc-field"><label>工作內容</label><textarea id="wdLogMContent" placeholder="請填寫本日工作內容">${esc(String((cur && cur.content) || ""))}</textarea></div>
-          <div class="wc-field"><label>異常／待處理事項</label><textarea id="wdLogMIssue" placeholder="有無異常狀況、處理情形、待處理事項">${esc(String((cur && cur.issue) || ""))}</textarea></div>
+          <div class="wc-field">
+            <label>工作內容</label>
+            <div id="wdLogMContentList"></div>
+            <div style="display:flex;gap:8px;">
+              <input type="text" id="wdLogMContentInput" placeholder="請輸入工作內容" style="flex:1 1 auto;" />
+              <button type="button" class="wc-btn-sm" id="wdLogMContentAdd" style="margin-top:0;">新增</button>
+            </div>
+          </div>
+          <div class="wc-field">
+            <label>異常／待處理事項</label>
+            <div id="wdLogMIssueList"></div>
+            <div style="display:flex;gap:8px;">
+              <input type="text" id="wdLogMIssueInput" placeholder="請輸入異常／待處理事項" style="flex:1 1 auto;" />
+              <button type="button" class="wc-btn-sm" id="wdLogMIssueAdd" style="margin-top:0;">新增</button>
+            </div>
+          </div>
           <div class="wc-field"><label>備註</label><textarea id="wdLogMNote" placeholder="其他說明">${esc(String((cur && cur.note) || ""))}</textarea></div>
-          <button class="wc-btn primary" type="button" id="wdLogMSave">${cur ? "更新日誌" : "儲存日誌"}</button>
+          <div class="wc-actcardft">
+            <button class="wc-btn primary" type="button" id="wdLogMSave">${cur ? "更新日誌" : "儲存日誌"}</button>
+          </div>
         </div>
       </div>`;
     document.body.appendChild(wrap);
@@ -2678,6 +2756,14 @@
     wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
     const cbtn = wrap.querySelector("[data-log-close]");
     if (cbtn) cbtn.onclick = close;
+
+    const splitLines = (v) => String(v || "").split("\n").map((t) => t.trim()).filter(Boolean);
+    const contentField = bindItemsField(wrap,
+      { list: "wdLogMContentList", input: "wdLogMContentInput", add: "wdLogMContentAdd" },
+      splitLines(cur && cur.content), "尚未新增工作內容。");
+    const issueField = bindItemsField(wrap,
+      { list: "wdLogMIssueList", input: "wdLogMIssueInput", add: "wdLogMIssueAdd" },
+      splitLines(cur && cur.issue), "尚未新增異常／待處理事項。");
 
     const paintDate = () => {
       const btn = wrap.querySelector("#wdLogMDateBtn");
@@ -2709,15 +2795,14 @@
       });
     };
     const save = wrap.querySelector("#wdLogMSave");
-    if (save) save.onclick = () => saveLogEntry(ctx, wrap, key, !!cur, close);
+    if (save) save.onclick = () => saveLogEntry(ctx, wrap, key, !!cur, close, { content: contentField, issue: issueField });
   }
 
-  async function saveLogEntry(ctx, modal, key, isEdit, close) {
+  async function saveLogEntry(ctx, modal, key, isEdit, close, fields) {
     if (!ctx.communityId || !ctx.uid) { toast("無法儲存，請重新登入", true); return; }
     const val = (sel) => String((modal.querySelector(sel) || {}).value || "").trim();
-    const shift = val("#wdLogMShift");
-    const content = val("#wdLogMContent");
-    const issue = val("#wdLogMIssue");
+    const content = (fields && fields.content ? fields.content.get() : []).join("\n");
+    const issue = (fields && fields.issue ? fields.issue.get() : []).join("\n");
     const note = val("#wdLogMNote");
     if (!content && !issue && !note) { toast("請先填寫工作內容", true); return; }
     const btn = modal.querySelector("#wdLogMSave");
@@ -2725,7 +2810,7 @@
     const payload = {
       uid: ctx.uid, name: ctx.userName || "", category: ctx.category || "",
       communityId: ctx.communityId, workDate: key,
-      shift, content, issue, note,
+      content, issue, note,
       updatedAt: serverTs(),
     };
     if (!isEdit) payload.createdAt = serverTs();
@@ -3740,6 +3825,7 @@
       #wdFuncSheet.open .wc-func-pop{opacity:1;transform:translateY(0) scale(1);}
       .wc-func-item{width:100%;text-align:center;font:inherit;font-size:13px;font-weight:900;color:#94a3b8;background:transparent;border:none;border-radius:12px;padding:10px 6px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s ease,color .15s ease;}
       .wc-func-item:active{background:linear-gradient(180deg,var(--wc-red-light),var(--wc-red) 45%,var(--wc-red-dark));color:#fff;}
+      .wc-func-sep{height:1px;margin:0 6px;background:var(--wc-red);}
     `;
     document.head.appendChild(st);
   }
@@ -3755,7 +3841,9 @@
       <div class="modal-backdrop" data-wd-func-close="1"></div>
       <div class="wc-func-pop" role="menu" aria-label="功能">
         <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="journal">日誌</button>
+        <div class="wc-func-sep" role="separator"></div>
         <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="patrol">巡邏</button>
+        <div class="wc-func-sep" role="separator"></div>
         <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="clean">清潔</button>
       </div>`;
     document.body.appendChild(modal);
