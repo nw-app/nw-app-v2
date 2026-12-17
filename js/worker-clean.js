@@ -1018,9 +1018,7 @@
         </div>
         ${loc.note ? `<div class="note">${esc(loc.note)}</div>` : ""}
         ${done && rec ? `<div class="time">${esc(fmtDateTime(rec.updatedAt || rec.createdAt))}${rec.name ? `　· ${esc(rec.name)}` : ""}</div>` : ""}
-        ${done
-          ? `<button class="wc-btn-sm danger" type="button" data-patrol-done="${esc(loc.id)}" data-mark="0">取消完成</button>`
-          : `<button class="wc-btn-sm" type="button" data-patrol-scan="1" style="border-color:var(--wc-red);color:var(--wc-red-dark);font-weight:900;">掃描 QR code 完成</button>`}
+        ${done ? `<button class="wc-btn-sm danger" type="button" data-patrol-done="${esc(loc.id)}" data-mark="0">取消完成</button>` : ""}
       </div>`;
   }
 
@@ -1074,10 +1072,6 @@
     const flush = document.getElementById("btnFlushPatrol");
     if (flush) flush.onclick = () => { flushPatrolQueue(); };
     /* 未完成的巡邏點只能透過掃描 QR code 或 NFC 完成，無法直接標記 */
-    root.querySelectorAll("[data-patrol-scan]").forEach((b) => {
-      const v = b.getAttribute("data-patrol-scan");
-      b.onclick = () => { if (v === "nfc") startNfcScan(); else openScanModal(); };
-    });
     root.querySelectorAll("[data-patrol-done]").forEach((b) => {
       b.onclick = () => {
         const id = b.getAttribute("data-patrol-done");
@@ -1866,15 +1860,21 @@
     return locId ? { locId, k } : null;
   }
 
-  async function handlePatrolCode(text, source) {
+  /* 驗證掃描／感應到的內容是否為本社區的有效巡邏點 */
+  function validatePatrolCode(text) {
     const parsed = parsePatrolCode(text);
-    if (!parsed) { toast("此 QR code 不是巡邏點", true); return; }
+    if (!parsed) return { ok: false, msg: "非本社區打卡點" };
     const loc = state.locations.find((x) => String(x.id) === String(parsed.locId));
-    if (!loc) { toast("找不到對應的巡邏點，請重新整理", true); return; }
-    if (loc.enabled === false) { toast("此巡邏點已停用", true); return; }
-    if (!isPatrolLoc(loc)) { toast("此位置未開放巡邏打卡", true); return; }
+    if (!loc) return { ok: false, msg: "非本社區打卡點" };
+    if (loc.enabled === false) return { ok: false, msg: "此巡邏點已停用" };
+    if (!isPatrolLoc(loc)) return { ok: false, msg: "此位置未開放巡邏打卡" };
     const code = String(loc.code || "").trim();
-    if (code && parsed.k && String(parsed.k) !== code) { toast("QR code 驗證失敗", true); return; }
+    if (code && parsed.k && String(parsed.k) !== code) return { ok: false, msg: "QR code 驗證失敗" };
+    return { ok: true, loc };
+  }
+
+  /* 開啟該巡邏點的打卡確認（清潔重點／拍照）頁面 */
+  function openPatrolConfirm(loc, source) {
     state.highlightPatrolId = String(loc.id);
     state.tab = "clean";
     state.cleanSub = "patrol";
@@ -1885,6 +1885,12 @@
     }
     renderTab();
     openPatrolConfirmModal(loc, source || "scan");
+  }
+
+  async function handlePatrolCode(text, source) {
+    const v = validatePatrolCode(text);
+    if (!v.ok) { toast(v.msg, true); return; }
+    openPatrolConfirm(v.loc, source);
   }
 
   /* ---------- 掃碼／感應成功：清潔重點與拍照確認 ---------- */
@@ -2038,12 +2044,11 @@
   async function stopPatrolScan() {
     const scanner = state.scanner;
     state.scanner = null;
-    const wrap = document.getElementById("wcScanWrap");
     if (scanner) {
       try { await scanner.stop(); } catch {}
       try { scanner.clear(); } catch {}
     }
-    if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    closeScanWrap();
   }
 
   /* ---------- NFC 感應（與 QR code 相同內容） ---------- */
@@ -2115,44 +2120,73 @@
     }
   }
 
-  /* ---------- 掃描成功：提示音 ＋ 畫面提示 ---------- */
-  /* 以 WebAudio 產生短促提示音，無需額外音檔 */
-  function playScanBeep() {
+  /* ---------- 掃描結果：提示音 ＋ 畫面提示 ---------- */
+  /* 以 WebAudio 依序播放音階，無需額外音檔 */
+  function playScanTone(steps, type) {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       const ctx = new AC();
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(880, now);
-      osc.frequency.setValueAtTime(1318, now + 0.09);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.3, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-      osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.26);
-      osc.onended = () => { try { ctx.close(); } catch {} };
-    } catch (e) { console.warn("scan beep failed", e); }
+      let t = ctx.currentTime;
+      (steps || []).forEach((s) => {
+        const osc = ctx.createOscillator();
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(s.f, t);
+        osc.connect(gain);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.3, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + s.d);
+        osc.start(t);
+        osc.stop(t + s.d);
+        t += s.d + 0.02;
+      });
+      window.setTimeout(() => { try { ctx.close(); } catch {} }, (t - ctx.currentTime) * 1000 + 120);
+    } catch (e) { console.warn("scan tone failed", e); }
   }
 
-  /* 掃描成功：於掃碼畫面上覆蓋綠色打勾提示，並震動（支援時） */
-  function showScanSuccess() {
-    playScanBeep();
-    if (navigator.vibrate) { try { navigator.vibrate(60); } catch {} }
+  /* 成功：高音上揚；失敗：低音下滑 */
+  function playScanBeep() { playScanTone([{ f: 880, d: 0.1 }, { f: 1318, d: 0.14 }], "sine"); }
+  function playScanErrorBeep() { playScanTone([{ f: 330, d: 0.16 }, { f: 220, d: 0.22 }], "square"); }
+
+  /* 掃碼輔助框：正方形的四個直角（自行繪製，避免套件依畫面比例畫成矩形） */
+  let scanFrameResize = null;
+
+  function closeScanWrap() {
+    if (scanFrameResize) { window.removeEventListener("resize", scanFrameResize); scanFrameResize = null; }
+    const w = document.getElementById("wcScanWrap");
+    if (w && w.parentNode) w.parentNode.removeChild(w);
+  }
+
+  /* 於掃碼畫面上覆蓋提示卡（kind: ok 綠／err 紅） */
+  function showScanResult(kind, msg) {
+    if (kind === "err") { playScanErrorBeep(); if (navigator.vibrate) { try { navigator.vibrate([60, 60, 60]); } catch {} } }
+    else { playScanBeep(); if (navigator.vibrate) { try { navigator.vibrate(60); } catch {} } }
     const wrap = document.getElementById("wcScanWrap");
     if (!wrap || document.getElementById("wcScanOk")) return;
-    const ok = document.createElement("div");
-    ok.id = "wcScanOk";
-    ok.style.cssText = "position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(16,185,129,.88);color:#fff;";
-    ok.innerHTML = `
-      <div style="width:78px;height:78px;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-size:46px;line-height:1;">&#10003;</div>
-      <div style="font-size:19px;font-weight:900;">掃描成功</div>
+    const isErr = kind === "err";
+    const box = document.createElement("div");
+    box.id = "wcScanOk";
+    box.style.cssText = `position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 24px;text-align:center;color:#fff;background:${isErr ? "rgba(220,38,38,.9)" : "rgba(16,185,129,.88)"};`;
+    box.innerHTML = `
+      <div style="width:78px;height:78px;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-size:44px;line-height:1;">${isErr ? "&#10005;" : "&#10003;"}</div>
+      <div style="font-size:19px;font-weight:900;">${esc(isErr ? "掃描失敗" : "掃描成功")}</div>
+      ${isErr ? `<div style="font-size:15px;font-weight:800;opacity:.95;">${esc(msg || "")}</div>` : ""}
     `;
-    wrap.appendChild(ok);
+    wrap.appendChild(box);
+  }
+
+  /* 掃描完成後：先驗證是否為本社區打卡點，再顯示對應提示與後續流程 */
+  function finishPatrolScan(text) {
+    const v = validatePatrolCode(text);
+    if (!v.ok) {
+      showScanResult("err", v.msg);
+      window.setTimeout(() => { closeScanWrap(); toast(v.msg, true); }, 1200);
+      return;
+    }
+    showScanResult("ok");
+    window.setTimeout(() => { closeScanWrap(); openPatrolConfirm(v.loc, "scan"); }, 650);
   }
 
   async function openScanModal() {
@@ -2186,26 +2220,30 @@
 
     const scanner = new Html5Qrcode("wcReader", { verbose: false });
     state.scanner = scanner;
-    const cfg = {
-      fps: 12,
-      qrbox: (vw, vh) => {
-        const m = Math.floor(Math.min(vw, vh) * 0.85);
-        return { width: m, height: m };
-      },
-      aspectRatio: 1.0,
-    };
+
+    const cfg = { fps: 12 };
     nwStartScannerWithFacing(scanner, cfg, async (text) => {
       if (!state.scanner) return;
       state.scanner = null;
-      showScanSuccess();
       try { await scanner.stop(); } catch {}
       try { scanner.clear(); } catch {}
-      window.setTimeout(() => {
-        const w = document.getElementById("wcScanWrap");
-        if (w && w.parentNode) w.parentNode.removeChild(w);
-        handlePatrolCode(text);
-      }, 650);
-    }, () => {}).catch((err) => {
+      finishPatrolScan(text);
+    }, () => {}).then(() => {
+      /* 相機啟動後才繪製輔助框，避免被套件清空容器時移除 */
+      const readerEl = document.getElementById("wcReader");
+      if (!readerEl || document.getElementById("wcScanFrame")) return;
+      const frame = document.createElement("div");
+      frame.id = "wcScanFrame";
+      frame.innerHTML = '<span class="c lt"></span><span class="c rt"></span><span class="c lb"></span><span class="c rb"></span>';
+      readerEl.appendChild(frame);
+      scanFrameResize = () => {
+        const s = Math.floor(Math.min(readerEl.clientWidth, readerEl.clientHeight) * 0.72);
+        frame.style.width = s + "px";
+        frame.style.height = s + "px";
+      };
+      scanFrameResize();
+      window.addEventListener("resize", scanFrameResize);
+    }).catch((err) => {
       console.warn("camera start failed", err);
       state.scanner = null;
       const tip = document.getElementById("wcScanTip");

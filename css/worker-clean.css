@@ -807,3 +807,18 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
 .wc-pdfpage .pdf-tbl td.fl{color:#b91c1c;}
 .wc-pdfpage .pdf-tbl .empty{text-align:center;color:#6b7280;}
 .wc-pdfpage .pdf-foot{margin-top:12px;font-size:12px;font-weight:700;color:#6b7280;text-align:right;}
+
+/* 掃碼畫面：讓相機畫面填滿整個預覽區，避免下方留黑 */
+#wcReader video{width:100%!important;height:100%!important;object-fit:cover!important;top:0!important;left:0!important;}
+/* 隱藏套件預設的矩形遮罩，改用下方自繪的正方形四角框 */
+#wcScanWrap #qr-shaded-region{display:none!important;}
+/* 掃碼輔助框：正方形，四個直角 */
+#wcScanFrame{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:220px;height:220px;pointer-events:none;z-index:3;
+}
+#wcScanFrame .c{position:absolute;width:34px;height:34px;border:0 solid #fff;box-shadow:0 0 6px rgba(0,0,0,.45);}
+#wcScanFrame .lt{top:0;left:0;border-top-width:5px;border-left-width:5px;}
+#wcScanFrame .rt{top:0;right:0;border-top-width:5px;border-right-width:5px;}
+#wcScanFrame .lb{bottom:0;left:0;border-bottom-width:5px;border-left-width:5px;}
+#wcScanFrame .rb{bottom:0;right:0;border-bottom-width:5px;border-right-width:5px;}
