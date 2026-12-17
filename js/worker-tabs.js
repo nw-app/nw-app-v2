@@ -35,6 +35,13 @@
             { key: "func.clean.settings", label: "設定" },
           ],
         },
+        {
+          key: "func.supervise", label: "督勤", children: [
+            { key: "func.supervise.punch", label: "打卡" },
+            { key: "func.supervise.record", label: "紀錄" },
+            { key: "func.supervise.settings", label: "設定" },
+          ],
+        },
       ],
     },
     {
@@ -65,8 +72,8 @@
 
   function defaultKeys() { return ALL_KEYS.slice(); }
 
-  /* 資料結構版本：v2 於「打卡」「勤務」新增子分頁 */
-  const SCHEMA_VERSION = 2;
+  /* 資料結構版本：v2 於「打卡」「勤務」新增子分頁；v3 於「功能」新增「督勤」 */
+  const SCHEMA_VERSION = 3;
   const V2_ADDED = {
     "record.checkin": "record",
     "record.schedule": "record",
@@ -75,10 +82,17 @@
     "duty.accounts": "duty",
     "duty.settings": "duty",
   };
+  const V3_ADDED = {
+    "func.supervise": "func",
+    "func.supervise.punch": "func",
+    "func.supervise.record": "func",
+    "func.supervise.settings": "func",
+  };
   /* 舊版設定的相容處理：本次新增的子分頁沿用其父層分頁原本的勾選狀態 */
   function migrateRaw(raw) {
     if (!raw || typeof raw !== "object") return raw;
-    if ((Number(raw.version) || 1) >= SCHEMA_VERSION) return raw;
+    const ver = Number(raw.version) || 1;
+    if (ver >= SCHEMA_VERSION) return raw;
     const out = Object.assign({}, raw, { version: SCHEMA_VERSION });
     Object.keys(SCOPES).forEach((scope) => {
       const src = raw[scope];
@@ -87,7 +101,8 @@
       Object.keys(dst).forEach((cat) => {
         if (!Array.isArray(dst[cat])) return;
         const set = new Set(dst[cat].map(String));
-        Object.keys(V2_ADDED).forEach((k) => { if (set.has(V2_ADDED[k])) set.add(k); });
+        if (ver < 2) Object.keys(V2_ADDED).forEach((k) => { if (set.has(V2_ADDED[k])) set.add(k); });
+        if (ver < 3) Object.keys(V3_ADDED).forEach((k) => { if (set.has(V3_ADDED[k])) set.add(k); });
         dst[cat] = Array.from(set);
       });
       out[scope] = dst;

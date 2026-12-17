@@ -56,8 +56,9 @@
     profile: {},
     communityId: "",
     communityName: "",
+    communityCode: "",    // 社區代號（communities.username），督勤打卡點代號使用
     tab: "punch",
-    mode: "clean",        // "clean" | "patrol"：「功能 → 清潔」「功能 → 巡邏」為兩個獨立模組
+    mode: "clean",        // "clean" | "patrol" | "supervise"：「功能 → 清潔／巡邏／督勤」為三個獨立模組
     sub: "punch",         // 目前子分頁：punch（打卡）| report（通報）| record（紀錄）| settings（設定）
     reportFilter: "all",
     reportDate: todayKey(),
@@ -224,8 +225,22 @@
     const s = String(name || email || "清").trim();
     return s ? s.slice(0, 1).toUpperCase() : "清";
   }
-  /* 目前模式的顯示名稱：「清潔」或「巡邏」 */
-  function modeLabel() { return state.mode === "patrol" ? "巡邏" : "清潔"; }
+  /* 目前模式的顯示名稱：「清潔」「巡邏」或「督勤」 */
+  function modeLabel() {
+    if (state.mode === "patrol") return "巡邏";
+    if (state.mode === "supervise") return "督勤";
+    return "清潔";
+  }
+  /* 目前模式的集合前綴與權限 key（三個模組資料各自獨立） */
+  function modeKey() {
+    if (state.mode === "patrol") return "patrol";
+    if (state.mode === "supervise") return "supervise";
+    return "clean";
+  }
+  /* 督勤模組的固定打卡點文件 ID（每個社區一個，代號為「<社區代號>_Check」） */
+  const SUPERVISE_CHECK_ID = "supervise_check";
+  /* 督勤模組僅有「打卡／紀錄／設定」三個子分頁（沒有通報子分頁） */
+  function hasReportTab() { return state.mode !== "supervise"; }
 
   /* ---------- 分頁顯示與權限（由系統後台「帳號 → 工作」設定，全域共用） ---------- */
   let tabPerms = null;
@@ -234,11 +249,11 @@
     if (cat && cat !== "住戶" && cat !== "resident" && cat !== "停用") return cat;
     return "清潔";
   }
-  /* 清潔／巡邏模組四個子分頁的權限 key：func.clean.* 或 func.patrol.* */
+  /* 清潔／巡邏／督勤模組四個子分頁的權限 key：func.clean.* / func.patrol.* / func.supervise.* */
   function subEnabled(sub) {
     const tabsMod = window.NwWorkerTabs;
     if (!tabsMod || !tabPerms) return true;
-    const mode = state.mode === "patrol" ? "patrol" : "clean";
+    const mode = modeKey();
     return tabsMod.isEnabled(tabPerms, "worker", permCategory(), `func.${mode}.${sub}`);
   }
   /* 「打卡」分頁的子分頁（打卡／班表）權限 key：record.checkin / record.schedule */
@@ -282,9 +297,9 @@
       if (first) switchTab(first.getAttribute("data-wc-tab"));
     }
   }
-  /* 依目前模式取得集合：清潔模組用 clean_*、巡邏模組用 patrol_*（與社區後台相同來源、互不影響） */
+  /* 依目前模式取得集合：清潔模組用 clean_*、巡邏模組用 patrol_*、督勤模組用 supervise_*（互不影響） */
   function collOf(name) {
-    return db.collection("communities").doc(state.communityId).collection(`${state.mode === "patrol" ? "patrol" : "clean"}_${name}`);
+    return db.collection("communities").doc(state.communityId).collection(`${modeKey()}_${name}`);
   }
   function reportsRef() { return collOf("reports"); }
   function locationsRef() { return collOf("locations"); }
@@ -315,7 +330,7 @@
 
   /* ---------- 巡邏打卡離線暫存 ---------- */
   const PATROL_QUEUE_KEY_BASE = "nw_patrol_queue_v1";
-  function patrolQueueKey() { return `${PATROL_QUEUE_KEY_BASE}_${state.mode === "patrol" ? "patrol" : "clean"}`; }
+  function patrolQueueKey() { return `${PATROL_QUEUE_KEY_BASE}_${modeKey()}`; }
   function loadPatrolQueue() {
     try { const a = JSON.parse(localStorage.getItem(patrolQueueKey()) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; }
   }
@@ -458,6 +473,7 @@
     const rawKey = activeCommunityId();
     const cid = await resolveCommunityDocId(rawKey);
     state.communityId = cid;
+    state.communityCode = ""; // 社區代號需依新社區重新解析（督勤打卡點代號使用）
     // 舊版打卡可能寫在 communities/{代號}/clean_checkins，記錄下來以便搬移
     state.legacyCommunityId = (rawKey && rawKey !== cid) ? rawKey : "";
     const profile = state.profile || {};
@@ -616,6 +632,8 @@
     watchPatrols(todayKey());
     /* 恢復連線後自動補上離線暫存的打卡 */
     flushPatrolQueue().catch(() => {});
+    /* 督勤模組：確保該社區的預設督勤打卡點存在 */
+    if (state.mode === "supervise") ensureSuperviseCheckpoint();
   }
   function watchPatrols(dateKey) {
     if (state.patrolsUnsub) { try { state.patrolsUnsub(); } catch {} state.patrolsUnsub = null; }
@@ -930,7 +948,7 @@
     return (embedRoot && document.body.contains(embedRoot)) ? embedRoot : el.body;
   }
 
-  /* 打卡＋通報＋紀錄＋設定：四個子分頁（清潔模組與巡邏模組各自獨立使用） */
+  /* 打卡＋通報＋紀錄＋設定：四個子分頁（督勤模組僅有打卡＋紀錄＋設定） */
   function renderCleanGroup() {
     const root = cleanRoot();
     const label = esc(modeLabel());
@@ -939,7 +957,7 @@
       { key: "report", label },
       { key: "record", label: "紀錄" },
       { key: "settings", label: "設定" },
-    ];
+    ].filter((s) => hasReportTab() || s.key !== "report");
     const subs = allSubs.filter((s) => subEnabled(s.key));
     if (!subs.some((s) => s.key === state.sub)) state.sub = subs.length ? subs[0].key : "";
     root.innerHTML = `
@@ -2361,7 +2379,7 @@
 
   async function maybeAutoPatrol() {
     if (state.autoPatrolHandled) return;
-    const locId = String(getParam("patrol") || "").trim();
+    const locId = String(getParam("patrol") || getParam("loc") || "").trim();
     if (!locId) { state.autoPatrolHandled = true; return; }
     if (!state.locations.length) return;
     state.autoPatrolHandled = true;
@@ -2487,13 +2505,19 @@
   function clnBaseUrl() {
     try { return location.origin + location.pathname.replace(/[^/]+$/, ""); } catch { return ""; }
   }
-  /* 位置的 QR code 目標網址（住戶通報 / 清潔打卡） */
+  /* 位置的 QR code 目標網址（住戶通報 / 打卡） */
   function clnQrTargets(loc) {
     const out = [];
     const cid = state.communityId || "";
     const code = String(loc.code || "");
     if (clnIsReportLoc(loc)) out.push({ label: "住戶通報", url: `${clnBaseUrl()}clean-report.html?c=${encodeURIComponent(cid)}&loc=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}` });
-    if (isPatrolLoc(loc)) out.push({ label: "打卡", url: `${clnBaseUrl()}worker-clean.html?c=${encodeURIComponent(cid)}&patrol=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}` });
+    if (isPatrolLoc(loc)) {
+      /* 督勤為幹部模組：打卡 QR 導向幹部頁並開啟督勤模組；清潔／巡邏導向清潔頁 */
+      const url = state.mode === "supervise"
+        ? `${clnBaseUrl()}worker-company.html?c=${encodeURIComponent(cid)}&func=supervise&loc=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}`
+        : `${clnBaseUrl()}worker-clean.html?c=${encodeURIComponent(cid)}&patrol=${encodeURIComponent(loc.id)}&k=${encodeURIComponent(code)}`;
+      out.push({ label: "打卡", url });
+    }
     return out;
   }
 
@@ -2577,6 +2601,7 @@
   }
 
   function renderSettings() {
+    if (state.mode === "supervise") { renderSuperviseSettings(); return; }
     const root = cleanHost();
     const list = state.locations.slice().sort((a, b) => {
       const za = String(a.zone || ""); const zb = String(b.zone || "");
@@ -2609,6 +2634,91 @@
     root.querySelectorAll("[data-loc-set]").forEach((b) => { b.onclick = () => openLocSettingModal(findLoc(b.getAttribute("data-loc-set"))); });
     root.querySelectorAll("[data-loc-qr]").forEach((b) => { b.onclick = () => openLocQrModal(findLoc(b.getAttribute("data-loc-qr"))); });
     root.querySelectorAll("[data-loc-del]").forEach((b) => { b.onclick = () => deleteLocation(b.getAttribute("data-loc-del")); });
+  }
+
+  /* 督勤打卡點的代號：<社區代號>_Check（社區代號＝communities.username） */
+  function superviseCheckCode() {
+    const code = String(state.communityCode || "").trim();
+    return code ? `${code}_Check` : "";
+  }
+  /* 取得社區代號（communities.username）；尚未解析時向資料庫查詢一次 */
+  async function ensureCommunityCode() {
+    if (String(state.communityCode || "").trim()) return state.communityCode;
+    const cid = String(state.communityId || "").trim();
+    if (!cid || cid === "default") return "";
+    try {
+      const snap = await db.collection("communities").doc(cid).get();
+      if (snap && snap.exists) state.communityCode = String((snap.data() || {}).username || "").trim();
+    } catch (e) { console.warn("load community code failed", e); }
+    return state.communityCode;
+  }
+  /* 每個社區預設一個督勤打卡點；進入督勤模組時自動建立（文件 ID 固定為 SUPERVISE_CHECK_ID） */
+  async function ensureSuperviseCheckpoint() {
+    if (state.mode !== "supervise") return;
+    const cid = String(state.communityId || "").trim();
+    if (!cid || cid === "default") return;
+    await ensureCommunityCode();
+    const code = superviseCheckCode();
+    if (!code) return;
+    const ref = locationsRef().doc(SUPERVISE_CHECK_ID);
+    try {
+      const snap = await ref.get();
+      const d = snap && snap.exists ? (snap.data() || {}) : null;
+      if (d) {
+        if (String(d.code || "") !== code || String(d.name || "") !== code || kindOf(d) !== "patrol" || d.enabled === false) {
+          await ref.set({ name: code, code, kind: "patrol", enabled: true, updatedAt: serverTs() }, { merge: true });
+        }
+        return;
+      }
+      await ref.set({
+        name: code,
+        code,
+        kind: "patrol",
+        enabled: true,
+        order: 0,
+        zone: "",
+        gridX: 0,
+        gridY: 0,
+        note: "",
+        points: ["督勤"],
+        pointMode: "multi",
+        freq: { type: "day", times: 1, days: 1 },
+        createdAt: serverTs(),
+        updatedAt: serverTs(),
+      }, { merge: true });
+    } catch (e) { console.warn("ensure supervise checkpoint failed", e); }
+  }
+  /* 督勤「設定」子分頁：顯示該社區預設的固定督勤打卡點（不提供新增／刪除） */
+  function renderSuperviseSettings() {
+    const root = cleanHost();
+    const code = superviseCheckCode();
+    const loc = state.locations.find((x) => String(x.id) === SUPERVISE_CHECK_ID) || null;
+    root.innerHTML = `
+      <section class="wc-card">
+        <div class="hd">
+          <div>
+            <h2>督勤打卡設定</h2>
+            <p>每個社區預設一個督勤打卡點，代號為「${esc(code || "—")}」。</p>
+          </div>
+        </div>
+        <div style="font-size:13px;color:var(--wc-muted);font-weight:700;margin-top:8px;">幹部至各社區查勤時，掃描此 QR code 或感應 NFC 完成督勤打卡。</div>
+        <div style="margin-top:12px;">
+          ${loc ? `
+          <div class="wc-item">
+            <div class="row1">
+              <div class="loc">${esc(loc.name || code || "督勤打卡點")}</div>
+              <span class="wc-tag ${loc.enabled !== false ? "done" : ""}">${loc.enabled !== false ? "啟用" : "停用"}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;">${clnKindTag(kindOf(loc))}</div>
+            <div class="note">代號 ${esc(loc.code || "—")}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+              <button class="wc-btn-sm" type="button" data-loc-qr="${esc(loc.id)}">QR code</button>
+            </div>
+          </div>` : `<div class="wc-empty">督勤打卡點建立中…</div>`}
+        </div>
+      </section>
+    `;
+    root.querySelectorAll("[data-loc-qr]").forEach((b) => { b.onclick = () => openLocQrModal(findLoc(b.getAttribute("data-loc-qr"))); });
   }
 
   function openLocEditModal(loc) {
@@ -3052,12 +3162,12 @@
 
   /* ---------- boot ---------- */
   function switchTab(t) {
-    /* 「打卡」「通報」「紀錄」「設定」為「功能 → 清潔／巡邏」分頁下的子分頁 */
-    const isGroup = (t === "patrol" || t === "patrolreport" || t === "clean");
+    /* 「打卡」「通報」「紀錄」「設定」為「功能 → 清潔／巡邏／督勤」分頁下的子分頁 */
+    const isGroup = (t === "patrol" || t === "patrolreport" || t === "clean" || t === "supervise");
     const key = isGroup ? "clean" : t;
     if (key !== "punch" && key !== "clean" && key !== "leave" && key !== "record" && key !== "course" && key !== "journal") return;
     if (isGroup) {
-      const mode = (t === "patrol" || t === "patrolreport") ? "patrol" : "clean";
+      const mode = (t === "patrol" || t === "patrolreport") ? "patrol" : (t === "supervise" ? "supervise" : "clean");
       if (state.mode !== mode) {
         state.mode = mode;
         state.reports = [];
@@ -3084,6 +3194,7 @@
         if (k === "journal") switchTab("journal");
         else if (k === "clean") switchTab("clean");
         else if (k === "patrol") switchTab("patrol");
+        else if (k === "supervise") switchTab("supervise");
       });
     }
     if (el.userChip) el.userChip.onclick = () => openProfileModal();
@@ -3140,9 +3251,12 @@
       state.locations = list;
       if (state.sub === "settings") refreshCleanGroup("settings");
       else refreshCleanGroup("punch");
+      maybeAutoPatrol();
     }, (err) => console.warn("locations listen failed", err));
     watchPatrols(todayKey());
     flushPatrolQueue().catch(() => {});
+    /* 督勤模組（內嵌路徑）：確保該社區的預設督勤打卡點存在 */
+    if (state.mode === "supervise") ensureSuperviseCheckpoint();
   }
   function stopEmbedSubs() {
     [state.reportsUnsub, state.locationsUnsub, state.patrolsUnsub, state.recordUnsub].forEach((u) => { try { u && u(); } catch {} });
@@ -3153,7 +3267,7 @@
     /* opts: { root, communityId, user, userName, communityName, profile, mode, sub, toast } */
     mount(opts) {
       const o = opts || {};
-      const mode = o.mode === "patrol" ? "patrol" : "clean";
+      const mode = (o.mode === "patrol" || o.mode === "supervise") ? o.mode : "clean";
       const subs = ["punch", "report", "record", "settings"];
       const sub = subs.includes(o.sub) ? o.sub : "punch";
       if (state.mode !== mode) { state.reports = []; state.patrols = []; state.locations = []; }
@@ -3162,7 +3276,9 @@
       state.tab = "clean";
       state.mode = mode;
       state.sub = sub;
-      state.communityId = String(o.communityId || "");
+      const nextCid = String(o.communityId || "");
+      if (nextCid !== String(state.communityId || "")) state.communityCode = "";
+      state.communityId = nextCid;
       state.user = o.user || null;
       state.profile = o.profile || {};
       state.userName = String(o.userName || state.userName || "").trim();

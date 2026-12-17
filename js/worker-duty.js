@@ -4051,6 +4051,8 @@
         <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="patrol">巡邏</button>
         <div class="wc-func-sep" role="separator"></div>
         <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="clean">清潔</button>
+        <div class="wc-func-sep" role="separator"></div>
+        <button class="wc-func-item" type="button" role="menuitem" data-wd-func-item="supervise">督勤</button>
       </div>`;
     document.body.appendChild(modal);
     funcSheetModal = modal;
@@ -4112,7 +4114,7 @@
       ? funcSheetModal
       : document.getElementById("wdFuncSheet");
     if (!modal) return true;
-    const map = { journal: "func.journal", patrol: "func.patrol", clean: "func.clean" };
+    const map = { journal: "func.journal", patrol: "func.patrol", clean: "func.clean", supervise: "func.supervise" };
     const pop = modal.querySelector(".wc-func-pop");
     const kids = pop ? Array.from(pop.children) : [];
     let any = false;
@@ -4283,7 +4285,7 @@
       }
     }
 
-    /* 「功能 → 清潔／巡邏」：內嵌清潔模組的四個子分頁（兩個模組各自獨立、資料分開） */
+    /* 「功能 → 清潔／巡邏／督勤」：內嵌清潔模組的子分頁（各模組獨立、資料分開） */
     function openCleanTab(mode, sub) {
       currentTab = "clean";
       bodyEl.scrollTop = 0;
@@ -4303,7 +4305,7 @@
         profile: currentCtx ? currentCtx.profile : {},
         userName: currentCtx ? currentCtx.userName : "",
         communityName: currentCtx ? currentCtx.communityName : "",
-        mode: mode === "patrol" ? "patrol" : "clean",
+        mode: (mode === "patrol" || mode === "supervise") ? mode : "clean",
         sub: sub || "punch",
         toast,
       });
@@ -4364,6 +4366,7 @@
       if (k === "journal") showTab("journal");
       else if (k === "clean") openCleanTab("clean");
       else if (k === "patrol") openCleanTab("patrol");
+      else if (k === "supervise") openCleanTab("supervise");
     });
     if (els.userChip) els.userChip.onclick = () => openProfileModal();
     bindProfileModal();
@@ -4412,6 +4415,9 @@
         }
       } catch (e) { console.warn("load worker tab permissions failed", e); }
       showTab(currentTab);
+      /* QR code 深層連結：?func=clean|patrol|supervise 直接開啟對應的功能模組 */
+      const qFunc = String(getParam("func") || "").trim();
+      if (qFunc === "clean" || qFunc === "patrol" || qFunc === "supervise") openCleanTab(qFunc);
     });
 
     window.addEventListener("pagehide", () => { try { teardown(); } catch {} try { unmountClean(); } catch {} });
