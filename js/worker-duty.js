@@ -3698,6 +3698,14 @@
     return !!(user && user.email === "nwapp.eason@gmail.com");
   }
 
+  /* 系統管理員：不受「分頁顯示與權限」設定限制，一律顯示全部分頁與子分頁 */
+  function isSystemAdmin(profile, user) {
+    const role = String((profile && profile.role) || "").trim();
+    if (role === "系統" || role === "系統管理員" || role === "系統管理者" || role === "admin") return true;
+    const email = String((user && user.email) || "").trim().toLowerCase();
+    return email === "nwapp.eason@gmail.com";
+  }
+
   async function loadProfile(user) {
     let data = {};
     try {
@@ -4392,7 +4400,9 @@
       bindCommunitySwitch({ el: els.communityName, profile, activeKey: cid });
       try {
         const tabsMod = window.NwWorkerTabs;
-        if (tabsMod && typeof tabsMod.loadCached === "function") {
+        if (isSystemAdmin(profile, user)) {
+          permCtx = null; // 系統管理員顯示全部分頁與子分頁
+        } else if (tabsMod && typeof tabsMod.loadCached === "function") {
           permCtx = {
             data: await tabsMod.loadCached(db),
             scope: roleKey === "company" ? "company" : "worker",

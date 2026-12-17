@@ -247,6 +247,13 @@
     if (!tabsMod || !tabPerms) return true;
     return tabsMod.isEnabled(tabPerms, "worker", permCategory(), "record." + sub);
   }
+  /* 系統管理員：不受「分頁顯示與權限」設定限制，一律顯示全部分頁與子分頁 */
+  function isSysAdmin() {
+    const role = String((state.profile && state.profile.role) || "").trim();
+    if (role === "系統" || role === "系統管理員" || role === "系統管理者" || role === "admin") return true;
+    const email = String((state.user && state.user.email) || "").trim().toLowerCase();
+    return email === "nwapp.eason@gmail.com";
+  }
   /* 獨立頁（worker-clean.html）：依權限設定隱藏底部主分頁與功能面板項目 */
   function applyStandalonePerms() {
     const tabsMod = window.NwWorkerTabs;
@@ -3099,7 +3106,9 @@
       state.ready = true;
       try {
         const tabsMod = window.NwWorkerTabs;
-        if (tabsMod && typeof tabsMod.loadCached === "function") {
+        if (isSysAdmin()) {
+          tabPerms = null; // 系統管理員：顯示全部分頁與子分頁
+        } else if (tabsMod && typeof tabsMod.loadCached === "function") {
           tabPerms = await tabsMod.loadCached(db);
           applyStandalonePerms();
         }
@@ -3164,7 +3173,10 @@
       startEmbedSubs();
       try {
         const tabsMod = window.NwWorkerTabs;
-        if (tabsMod && typeof tabsMod.loadCached === "function") {
+        if (isSysAdmin()) {
+          tabPerms = null; // 系統管理員：顯示全部分頁與子分頁
+          if (state.tab === "clean") renderCleanGroup();
+        } else if (tabsMod && typeof tabsMod.loadCached === "function") {
           tabsMod.loadCached(db).then((d) => {
             tabPerms = d;
             if (state.tab === "clean") renderCleanGroup();

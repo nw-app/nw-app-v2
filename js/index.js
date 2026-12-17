@@ -712,7 +712,7 @@
     return inferRoleFromEmail(emailHint || (user ? user.email : ""));
   }
 
-  function showAdminDestinationModal() {
+  function showAdminDestinationModal(cKeyHint) {
     return new Promise((resolve) => {
       const backdrop = document.getElementById("adminModalBackdrop");
       if (!backdrop) {
@@ -724,6 +724,10 @@
       const onPick = (key) => {
         cleanup();
         if (key === "admin") resolve({ role: "community", url: routes.community });
+        else if (key === "company") {
+          const ck = String(cKeyHint || "").trim();
+          resolve({ role: "worker", url: ck && ck !== "default" ? `${COMPANY_PAGE}?c=${encodeURIComponent(ck)}` : COMPANY_PAGE });
+        }
         else if (key === "member") resolve({ role: "resident", url: routes.resident });
         else if (key === "board") resolve({ role: "board", url: routes.board });
         else if (key === "table") resolve({ role: "table", url: routes.table });
@@ -962,7 +966,7 @@
       }
 
       if (role === "admin") {
-        const picked = await showAdminDestinationModal();
+        const picked = await showAdminDestinationModal(lookupCommunityCode || (lookupCommunity ? await resolveCommunityKey(lookupCommunity) : ""));
         sessionStorage.setItem("csp_role", picked.role);
         sessionStorage.setItem("csp_sysadmin", "1");
         setStatus("登入成功，導向中...", false);
@@ -1028,7 +1032,12 @@
         return;
       }
       if (role === "admin") {
-        const picked = await showAdminDestinationModal();
+        let adminCKey = "";
+        try {
+          const lastCid = String(sessionStorage.getItem("csp_last_cid") || "").trim();
+          if (lastCid && lastCid !== "default") adminCKey = lastCid;
+        } catch {}
+        const picked = await showAdminDestinationModal(adminCKey);
         sessionStorage.setItem("csp_role", picked.role);
         sessionStorage.setItem("csp_sysadmin", "1");
         goTo(picked.url);
