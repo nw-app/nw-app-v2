@@ -528,6 +528,15 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
   padding:8px 16px;font-size:15px;font-weight:900;color:var(--wc-muted);cursor:pointer;white-space:nowrap;
 }
 .wc-subtab[aria-current="page"]{background:linear-gradient(135deg,var(--wc-red),var(--wc-red-dark));border-color:transparent;color:#fff;}
+/* 子分頁列：固定於內容區最上層並貼近頁首，捲動時不隨內容移動；底色不透明，避免下方內容透出。
+   上方 16px 實心陰影用來補滿列上方空隙（捲動容器的上內距只靠列本身蓋不到，會透出下層捲動內容）。 */
+.wc-subtabs.wc-subtabs-fixed{
+  position:sticky;top:0;z-index:6;
+  margin:-8px -10px 0;
+  padding:4px 10px 6px;
+  background:var(--wc-bg);
+  box-shadow:0 -16px 0 0 var(--wc-bg), 0 8px 12px -10px rgba(17,24,39,.35);
+}
 
 /* ===== 勤務分頁 ===== */
 .wc-weeklabel{
@@ -662,6 +671,18 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
 .wc-actcard .wc-actcardhd .t{font-size:17px;font-weight:900;color:var(--wc-ink);}
 .wc-actcard .wc-actcardbd{padding:0 16px 18px;}
 .wc-actcard .wc-field:last-of-type{margin-bottom:14px;}
+
+/* 交接彈窗：標題列固定於最上層、張貼按鈕固定於最下層，捲動內容時皆不隨之移動 */
+.wc-actcard--dock .wc-actcardhd{
+  position:sticky;top:0;z-index:3;background:#fff;
+  box-shadow:0 10px 12px -12px rgba(17,24,39,.28);
+}
+.wc-actcard--dock .wc-actcardbd{padding-bottom:0;}
+.wc-actcard--dock .wc-actcardft{
+  position:sticky;bottom:0;z-index:3;
+  margin:0 -16px;padding:10px 16px 18px;background:#fff;
+  box-shadow:0 -10px 12px -10px rgba(17,24,39,.28);
+}
 
 /* 班表：月份選擇彈窗 */
 .wc-monthgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 14px 16px;}

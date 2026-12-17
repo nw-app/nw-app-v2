@@ -760,6 +760,86 @@
     });
   }
 
+  const COMPANY_PAGE = "worker-company.html";
+
+  // 幹部帳號登入後，先讓使用者選擇要進入「幹部」頁面或「社區後台」頁面
+  function showCompanyDestinationModal() {
+    return new Promise((resolve) => {
+      const backdrop = document.getElementById("companyModalBackdrop");
+      if (!backdrop) {
+        resolve("company");
+        return;
+      }
+
+      const buttons = Array.from(backdrop.querySelectorAll("[data-company-go]"));
+      const onPick = (key) => {
+        cleanup();
+        resolve(String(key || "") === "community" ? "community" : "company");
+      };
+
+      const onClick = (e) => {
+        const t = e.target && e.target.closest ? e.target.closest("[data-company-go]") : null;
+        if (!t) return;
+        onPick(t.getAttribute("data-company-go"));
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      };
+
+      const cleanup = () => {
+        backdrop.removeEventListener("click", onClick);
+        document.removeEventListener("keydown", onKeyDown, true);
+        backdrop.hidden = true;
+        document.body.style.overflow = "";
+      };
+
+      document.body.style.overflow = "hidden";
+      backdrop.hidden = false;
+      backdrop.addEventListener("click", onClick);
+      document.addEventListener("keydown", onKeyDown, true);
+      if (buttons[0]) buttons[0].focus();
+    });
+  }
+
+  // 取得登入者所屬社區代號（優先 user_lookup，其次 users 文件的 community）
+  async function resolveUserCommunityKey(user) {
+    if (!user || !db) return "";
+    try {
+      const doc = await db.collection("users").doc(String(user.uid)).get();
+      if (doc && doc.exists) {
+        const data = doc.data() || {};
+        const cKey = await resolveCommunityKey(String(data.community || "").trim());
+        if (cKey) return cKey;
+      }
+    } catch {}
+    try {
+      const snap = await db.collection("user_lookup").where("uid", "==", String(user.uid)).limit(1).get();
+      const d = snap && snap.docs && snap.docs[0] ? snap.docs[0].data() || {} : {};
+      const cKey = String(d.communityCode || "").trim() || String(d.community || "").trim();
+      if (cKey && cKey !== "default") return cKey;
+    } catch {}
+    return "";
+  }
+
+  // 顯示幹部目的地選單並回傳對應 URL（同時寫入 session csp_role / csp_last_cid）
+  async function resolveCompanyDestination(user, cKeyHint) {
+    const pick = await showCompanyDestinationModal();
+    const cKey = String(cKeyHint || "").trim() || (await resolveUserCommunityKey(user));
+    if (cKey) {
+      try { sessionStorage.setItem("csp_last_cid", cKey); } catch {}
+    }
+    sessionStorage.setItem("csp_role", "worker");
+    try { sessionStorage.removeItem("csp_sysadmin"); } catch {}
+    if (pick === "community") {
+      return cKey ? `admin.html?c=${cKey}#community/community-dashboard` : "admin.html#community/community-dashboard";
+    }
+    return cKey ? `${COMPANY_PAGE}?c=${cKey}` : COMPANY_PAGE;
+  }
+
   let didAutoRedirect = false;
 
   async function resolveLookupForLogin(loginId) {
@@ -891,6 +971,15 @@
         return;
       }
 
+      if (role === "worker" && (await resolveWorkerPage(user.uid)) === COMPANY_PAGE) {
+        const cKey = lookupCommunityCode || (lookupCommunity ? await resolveCommunityKey(lookupCommunity) : "");
+        const destUrl = await resolveCompanyDestination(user, cKey);
+        setStatus("登入成功，導向中...", false);
+        didAutoRedirect = true;
+        goTo(destUrl);
+        return;
+      }
+
       let url = routes[role] || routes.resident;
       if (role === "worker") url = await resolveWorkerPage(user.uid);
       const cKey = lookupCommunityCode || (lookupCommunity ? await resolveCommunityKey(lookupCommunity) : "");
@@ -943,6 +1032,16 @@
         sessionStorage.setItem("csp_role", picked.role);
         sessionStorage.setItem("csp_sysadmin", "1");
         goTo(picked.url);
+        return;
+      }
+      if (role === "worker" && (await resolveWorkerPage(user.uid)) === COMPANY_PAGE) {
+        let hint = "";
+        try {
+          const lastCid = String(sessionStorage.getItem("csp_last_cid") || "").trim();
+          if (lastCid && lastCid !== "default") hint = lastCid;
+        } catch {}
+        const destUrl = await resolveCompanyDestination(user, hint);
+        goTo(destUrl);
         return;
       }
       let url = routes[role] || routes.resident;

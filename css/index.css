@@ -345,8 +345,9 @@ input:focus, select:focus {
   margin-top: 4px;
 }
 
-#adminModalBackdrop[hidden] { display: none !important; }
-#adminModalBackdrop.modal-backdrop:not([hidden]) {
+#adminModalBackdrop[hidden], #companyModalBackdrop[hidden] { display: none !important; }
+#adminModalBackdrop.modal-backdrop:not([hidden]),
+#companyModalBackdrop.modal-backdrop:not([hidden]) {
   position: fixed;
   inset: 0;
   background: rgba(17, 24, 39, 0.55);
@@ -357,7 +358,8 @@ input:focus, select:focus {
   z-index: 50;
 }
 
-#adminModalBackdrop > .modal {
+#adminModalBackdrop > .modal,
+#companyModalBackdrop > .modal {
   position: relative;
   inset: auto;
   width: min(520px, 100%);

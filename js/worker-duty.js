@@ -775,7 +775,7 @@
   function renderRecordTab(root, ctx, st) {
     st.recSub = st.recSub === "schedule" ? "schedule" : "checkin";
     root.innerHTML = `
-      <div class="wc-subtabs" role="tablist" aria-label="紀錄子分頁">
+      <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="紀錄子分頁">
         <button class="wc-subtab" type="button" role="tab" data-wd-recsub="checkin"${st.recSub === "checkin" ? ' aria-current="page"' : ""}>打卡</button>
         <button class="wc-subtab" type="button" role="tab" data-wd-recsub="schedule"${st.recSub === "schedule" ? ' aria-current="page"' : ""}>班表</button>
       </div>
@@ -2556,7 +2556,7 @@
     st.dutySub = sub;
     const tabBtn = (k, label) => `<button class="wc-subtab" type="button" role="tab" data-wd-dutysub="${k}"${sub === k ? ' aria-current="page"' : ""}>${label}</button>`;
     root.innerHTML = `
-      <div class="wc-subtabs" role="tablist" aria-label="勤務子分頁">
+      <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="勤務子分頁">
         ${tabBtn("schedule", "班表")}${tabBtn("punch", "打卡")}${tabBtn("accounts", "帳號")}${tabBtn("settings", "設定")}
       </div>
       <div id="wdDutyPane" class="wc-dutypane"></div>`;
@@ -2597,59 +2597,147 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return tk;
     return v > tk ? tk : v;
   }
-  function logDateKey(st) { return clampLogKey((st && st.logDate) || ""); }
-
-  /* 表單草稿：切換日期或載入雲端資料時重建 */
-  function ensureLogForm(st, key) {
-    if (!st.form || st.form.key !== key) {
-      const x = st.log || {};
-      st.form = {
-        key,
-        shift: String(x.shift || ""),
-        content: String(x.content || ""),
-        issue: String(x.issue || ""),
-        note: String(x.note || ""),
-      };
-    }
-    return st.form;
+  /* 日誌清單：以月為單位顯示（日期新到舊） */
+  function logMonthOf(st) {
+    const v = String((st && st.logMonth) || "").trim();
+    return /^\d{4}-\d{2}$/.test(v) ? v : monthKeyOf(new Date());
   }
 
-  /* 將草稿寫回輸入框（值相同時不覆寫，避免影響正在輸入的游標） */
-  function fillLogInputs(st) {
-    const els = st.els || {};
-    const f = st.form || {};
-    const set = (node, v) => {
-      if (!node) return;
-      const val = String(v == null ? "" : v);
-      if (node.value !== val) node.value = val;
+  function shiftLogMonth(st, delta) {
+    const tk = todayKey().slice(0, 7);
+    const mk = shiftMonthKey(logMonthOf(st), delta);
+    st.logMonth = mk > tk ? tk : mk;
+    const btn = st.els && st.els.logMonthBtn;
+    if (btn) btn.textContent = st.logMonth;
+    const nx = st.els && st.els.logNext;
+    if (nx) nx.disabled = st.logMonth >= tk;
+    renderLogList(st);
+  }
+
+  function logRowHtml(x) {
+    const o = x || {};
+    return `
+      <div class="wc-item">
+        <div class="row1">
+          <div class="loc">${esc(fmtDateKey(o.workDate))}</div>
+          ${o.shift ? `<span class="wc-tag">${esc(String(o.shift))}</span>` : ""}
+        </div>
+        ${o.content ? `<div class="note">${esc(o.content)}</div>` : ""}
+        ${o.issue ? `<div class="note">異常／待處理：${esc(o.issue)}</div>` : ""}
+        ${o.note ? `<div class="note">備註：${esc(o.note)}</div>` : ""}
+        <div class="wc-act-ops">
+          <button type="button" class="wc-btn-sm" data-log-edit="${esc(o.workDate)}">編輯</button>
+        </div>
+      </div>`;
+  }
+
+  function renderLogList(st) {
+    const el = st.els && st.els.logList;
+    if (!el) return;
+    const mk = logMonthOf(st);
+    const list = (Array.isArray(st.logList) ? st.logList : [])
+      .filter((x) => String((x && x.workDate) || "").slice(0, 7) === mk);
+    el.innerHTML = list.length
+      ? `<div class="wc-list">${list.map(logRowHtml).join("")}</div>`
+      : `<div class="wc-empty">本月尚無日誌紀錄，按「新增日誌」開始填寫。</div>`;
+  }
+
+  /* 新增／編輯日誌：以彈跳視窗填寫內容 */
+  function openLogEditor(ctx, st, opts) {
+    const o = opts || {};
+    const cur = o.entry || null;
+    let key = clampLogKey((cur && cur.workDate) || o.date || todayKey());
+    const wrap = document.createElement("div");
+    wrap.className = "wc-datewrap";
+    wrap.innerHTML = `
+      <div class="wc-actcard">
+        <div class="wc-actcardhd">
+          <div class="t">${cur ? "編輯日誌" : "新增日誌"}</div>
+          <button type="button" class="wc-applyclose" data-log-close="1" aria-label="關閉">×</button>
+        </div>
+        <div class="wc-actcardbd">
+          <div class="wc-field">
+            <label>日期</label>
+            ${cur
+              ? `<div class="wc-datebar"><span class="wc-date-view is-static">${esc(fmtDateKey(key))}</span></div>`
+              : `<div class="wc-datebar">
+                  <button type="button" class="wc-date-arrow" id="wdLogMPrev" aria-label="前一日">‹</button>
+                  <button type="button" class="wc-date-view" id="wdLogMDateBtn" aria-label="選擇日期">${esc(fmtDateKey(key))}</button>
+                  <button type="button" class="wc-date-arrow" id="wdLogMNext" aria-label="後一日"${key >= todayKey() ? " hidden" : ""}>›</button>
+                </div>`}
+          </div>
+          <div class="wc-field"><label>班別</label><input type="text" id="wdLogMShift" value="${esc(String((cur && cur.shift) || st.todayShift || ""))}" placeholder="例：早班" /></div>
+          <div class="wc-field"><label>工作內容</label><textarea id="wdLogMContent" placeholder="請填寫本日工作內容">${esc(String((cur && cur.content) || ""))}</textarea></div>
+          <div class="wc-field"><label>異常／待處理事項</label><textarea id="wdLogMIssue" placeholder="有無異常狀況、處理情形、待處理事項">${esc(String((cur && cur.issue) || ""))}</textarea></div>
+          <div class="wc-field"><label>備註</label><textarea id="wdLogMNote" placeholder="其他說明">${esc(String((cur && cur.note) || ""))}</textarea></div>
+          <button class="wc-btn primary" type="button" id="wdLogMSave">${cur ? "更新日誌" : "儲存日誌"}</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const close = () => { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+    const cbtn = wrap.querySelector("[data-log-close]");
+    if (cbtn) cbtn.onclick = close;
+
+    const paintDate = () => {
+      const btn = wrap.querySelector("#wdLogMDateBtn");
+      if (btn) btn.textContent = fmtDateKey(key);
+      const nx = wrap.querySelector("#wdLogMNext");
+      if (nx) nx.hidden = key >= todayKey();
     };
-    set(els.shift, f.shift);
-    set(els.content, f.content);
-    set(els.issue, f.issue);
-    set(els.note, f.note);
-    if (els.save) els.save.textContent = st.log ? "更新日誌" : "儲存日誌";
+    const step = (delta) => {
+      const k = shiftDateKey(key, delta);
+      key = clampLogKey(k);
+      paintDate();
+    };
+    const pv = wrap.querySelector("#wdLogMPrev");
+    const nx = wrap.querySelector("#wdLogMNext");
+    const db = wrap.querySelector("#wdLogMDateBtn");
+    if (pv) pv.onclick = () => step(-1);
+    if (nx) nx.onclick = () => step(1);
+    if (db) db.onclick = () => {
+      const marks = st.logMarks || (st.logMarks = {});
+      const marksOf = (mk) => (marks[mk] instanceof Set
+        ? Promise.resolve(marks[mk])
+        : loadLogMarks(ctx, mk).then((set) => { marks[mk] = set; return set; }));
+      openDayPicker({
+        selected: key,
+        marksOf,
+        onlyMarked: false,
+        hint: "● 已有日誌的日期以顏色標示",
+        onPick: (k) => { key = clampLogKey(k); paintDate(); },
+      });
+    };
+    const save = wrap.querySelector("#wdLogMSave");
+    if (save) save.onclick = () => saveLogEntry(ctx, wrap, key, !!cur, close);
   }
 
-  function fillLogDate(st) {
-    const els = st.els || {};
-    const key = logDateKey(st);
-    if (els.dateBtn) els.dateBtn.textContent = fmtDateKey(key);
-    if (els.next) els.next.hidden = key >= todayKey();
-  }
-
-  /* 日誌日期選擇：有日誌紀錄的日期以顏色標示 */
-  function openLogDatePicker(ctx, st) {
-    const marks = st.logMarks || (st.logMarks = {});
-    const marksOf = (mk) => (marks[mk] instanceof Set
-      ? Promise.resolve(marks[mk])
-      : loadLogMarks(ctx, mk).then((set) => { marks[mk] = set; return set; }));
-    openDayPicker({
-      selected: logDateKey(st),
-      marksOf,
-      onlyMarked: false,
-      hint: "● 已有日誌的日期以顏色標示",
-      onPick: (k) => { if (st.gotoDate) st.gotoDate(clampLogKey(k)); },
-    });
+  async function saveLogEntry(ctx, modal, key, isEdit, close) {
+    if (!ctx.communityId || !ctx.uid) { toast("無法儲存，請重新登入", true); return; }
+    const val = (sel) => String((modal.querySelector(sel) || {}).value || "").trim();
+    const shift = val("#wdLogMShift");
+    const content = val("#wdLogMContent");
+    const issue = val("#wdLogMIssue");
+    const note = val("#wdLogMNote");
+    if (!content && !issue && !note) { toast("請先填寫工作內容", true); return; }
+    const btn = modal.querySelector("#wdLogMSave");
+    if (btn) btn.disabled = true;
+    const payload = {
+      uid: ctx.uid, name: ctx.userName || "", category: ctx.category || "",
+      communityId: ctx.communityId, workDate: key,
+      shift, content, issue, note,
+      updatedAt: serverTs(),
+    };
+    if (!isEdit) payload.createdAt = serverTs();
+    try {
+      await dutyLogsCol(ctx.communityId).doc(`${ctx.uid}_${key}`).set(payload, { merge: true });
+      close();
+      toast(isEdit ? "日誌已更新" : "日誌已儲存");
+    } catch (e) {
+      console.error(e);
+      toast("日誌儲存失敗，請稍後再試", true);
+      if (btn) btn.disabled = false;
+    }
   }
 
   /* 交接留言：張貼日期（限制在今日含以前） */
@@ -2680,58 +2768,6 @@
     });
   }
 
-  function shiftLogDate(st, delta) {
-    const key = shiftDateKey(logDateKey(st), delta);
-    const tk = todayKey();
-    const k = key > tk ? tk : key;
-    if (st.gotoDate) st.gotoDate(k);
-  }
-
-  function watchLogDay(ctx, st) {
-    if (st.logUnsub) { try { st.logUnsub(); } catch {} st.logUnsub = null; }
-    if (!ctx.communityId || !ctx.uid) return;
-    const key = logDateKey(st);
-    st.logUnsub = track(dutyLogsCol(ctx.communityId).doc(`${ctx.uid}_${key}`).onSnapshot((doc) => {
-      if (logDateKey(st) !== key) return;
-      st.log = doc && doc.exists ? (doc.data() || {}) : null;
-      if (!st.logDirty) {
-        st.form = null;
-        ensureLogForm(st, key);
-        fillLogInputs(st);
-      }
-    }, (err) => { console.warn("duty log listen failed", err); }));
-  }
-
-  async function saveLog(ctx, st, btn) {
-    const key = logDateKey(st);
-    const f = st.form || ensureLogForm(st, key);
-    const val = (v) => String(v == null ? "" : v).trim();
-    const shift = val(f.shift);
-    const content = val(f.content);
-    const issue = val(f.issue);
-    const note = val(f.note);
-    if (!content && !issue && !note) { toast("請先填寫工作內容", true); return; }
-    if (btn) btn.disabled = true;
-    const payload = {
-      uid: ctx.uid, name: ctx.userName || "", category: ctx.category || "",
-      communityId: ctx.communityId, workDate: key,
-      shift, content, issue, note,
-      updatedAt: serverTs(),
-    };
-    if (!st.log) payload.createdAt = serverTs();
-    try {
-      await dutyLogsCol(ctx.communityId).doc(`${ctx.uid}_${key}`).set(payload, { merge: true });
-      st.logDirty = false;
-      st.form = null;
-      toast("日誌已儲存");
-    } catch (e) {
-      console.error(e);
-      toast("日誌儲存失敗，請稍後再試", true);
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-
   function logSubKey(v) {
     if (v === "handover") return "handover";
     if (v === "activity") return "activity";
@@ -2739,27 +2775,42 @@
   }
 
   /* ---- 交接留言板（社區共用，依日期顯示） ---- */
-  function ensureBoardDraft(st) {
-    if (!st.boardDraft) st.boardDraft = { shift: String(st.todayShift || ""), content: "" };
-    return st.boardDraft;
+  /* 是否為系統管理員（可隨時編輯／刪除交接） */
+  function isAdminCtx(ctx) {
+    const p = (ctx && ctx.profile) || {};
+    const role = String(p.role || "").trim();
+    const email = String((ctx && ctx.user && ctx.user.email) || p.email || "").trim();
+    if (email === "nwapp.eason@gmail.com") return true;
+    return role === "admin" || role === "系統" || role === "系統管理員" || role === "系統管理者";
   }
-  function fillBoardInputs(st) {
-    const els = st.els || {};
-    const d = ensureBoardDraft(st);
-    if (els.boardShift && els.boardShift.value !== d.shift) els.boardShift.value = d.shift;
-    if (els.boardContent && els.boardContent.value !== d.content) els.boardContent.value = d.content;
+  /* 交接可否編輯／刪除：本人張貼後 6 小時內；系統管理員不限時間 */
+  function boardEntryEditable(x, st) {
+    if (!x || !x.id) return false;
+    if (st && st.isAdminUser) return true;
+    if (String(x.uid || "") !== String((st && st.uid) || "")) return false;
+    const t = msOf(x.at || x.createdAt);
+    return !!t && (Date.now() - t) <= 6 * 3600 * 1000;
   }
-  function boardRowHtml(p) {
+  function boardRowHtml(p, st) {
     const x = p || {};
     const content = String(x.content || "").trim();
+    const lines = Array.isArray(x.items) && x.items.length
+      ? x.items.map((t) => String(t || "").trim()).filter(Boolean)
+      : (content ? [content] : []);
+    const canEdit = boardEntryEditable(x, st);
     return `
       <div class="wc-item">
         <div class="row1">
           <div class="loc">${esc(String(x.name || "").trim() || "未具名")}</div>
-          <span class="wc-tag">${esc(String(x.shift || "").trim() || "未填班別")}</span>
+          ${String(x.shift || "").trim() ? `<span class="wc-tag">${esc(String(x.shift).trim())}</span>` : ""}
         </div>
-        ${content ? `<div class="note">${esc(content)}</div>` : ""}
+        ${String(x.target || "").trim() ? `<div class="note">交接對象：${esc(String(x.target).trim())}</div>` : ""}
+        ${lines.map((t) => `<div class="note">${esc(t)}</div>`).join("")}
         <div class="time">${esc(x.at ? fmtDateTime(x.at) : "")}</div>
+        ${canEdit ? `<div class="wc-act-ops">
+          <button type="button" class="wc-btn-sm" data-board-edit="${esc(x.id)}">編輯</button>
+          <button type="button" class="wc-btn-sm danger" data-board-del="${esc(x.id)}">刪除</button>
+        </div>` : ""}
       </div>`;
   }
   function renderBoardList(st) {
@@ -2769,31 +2820,198 @@
     const list = (Array.isArray(st.boardList) ? st.boardList : [])
       .filter((p) => String((p && p.workDate) || "") === key)
       .sort((a, b) => msOf(b.at) - msOf(a.at));
-    if (!list.length) { el.innerHTML = `<div class="wc-empty">此日期尚無交接留言。</div>`; return; }
-    el.innerHTML = `<div class="wc-list">${list.map(boardRowHtml).join("")}</div>`;
+    if (!list.length) { el.innerHTML = `<div class="wc-empty">此日期尚無交接紀錄，按「新增交接」開始填寫。</div>`; return; }
+    el.innerHTML = `<div class="wc-list">${list.map((p) => boardRowHtml(p, st)).join("")}</div>`;
   }
-  async function postBoard(ctx, st, btn) {
+  /* 交接對象下拉選項：社區勤務人員，最後一項為非本社區人員的預留選項 */
+  function boardTargetOptionsHtml(st) {
+    const list = Array.isArray(st.dutyStaff) ? st.dutyStaff : [];
+    const opts = list.map((s) => `<option value="${esc(s.name)}">${esc(s.name)}${s.category ? `（${esc(s.category)}）` : ""}</option>`).join("");
+    return `${opts}<option value="__other__">其他（非本社區人員）</option>`;
+  }
+
+  /* 新增／編輯交接：以彈跳視窗填寫內容（社區共用；新增只限當天） */
+  function openBoardEditor(ctx, st, opts) {
+    const o = opts || {};
+    const cur = o.entry || null;
+    const key = clampLogKey((cur && cur.workDate) || todayKey());
+    const target0 = String((cur && cur.target) || "");
+    const wrap = document.createElement("div");
+    wrap.className = "wc-datewrap";
+    wrap.innerHTML = `
+      <div class="wc-actcard wc-actcard--dock">
+        <div class="wc-actcardhd">
+          <div class="t">${cur ? "編輯交接" : "新增交接"}</div>
+          <button type="button" class="wc-applyclose" data-board-close="1" aria-label="關閉">×</button>
+        </div>
+        <div class="wc-actcardbd">
+          <div class="wc-field">
+            <label>日期</label>
+            <div class="wc-datebar">
+              <span class="wc-date-view is-static" aria-label="張貼日期">${esc(fmtDateKey(key))}</span>
+            </div>
+          </div>
+          <div class="wc-field">
+            <label>交接對象</label>
+            <select id="wdBoardMTarget"><option value="">請選擇</option>${boardTargetOptionsHtml(st)}</select>
+          </div>
+          <div class="wc-field">
+            <label>交接事項</label>
+            <div id="wdBoardMItemList"></div>
+            <div style="display:flex;gap:8px;">
+              <input type="text" id="wdBoardMItemInput" placeholder="請輸入交接事項" style="flex:1 1 auto;" />
+              <button type="button" class="wc-btn-sm" id="wdBoardMItemAdd" style="margin-top:0;">新增</button>
+            </div>
+          </div>
+          <div class="wc-actcardft">
+            <button class="wc-btn primary" type="button" id="wdBoardMSave">${cur ? "更新交接" : "張貼交接"}</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const close = () => { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+    const cbtn = wrap.querySelector("[data-board-close]");
+    if (cbtn) cbtn.onclick = close;
+
+    /* 交接對象：載入社區人員（尚未載入時即時查詢後填入）；最後一項為非本社區人員的預留選項 */
+    const tsel = wrap.querySelector("#wdBoardMTarget");
+    if (tsel) {
+      tsel.onchange = () => {
+        if (tsel.value !== "__other__") { tsel.dataset.custom = ""; return; }
+        const nm = String(window.prompt("請輸入交接人姓名（非本社區人員）", String(tsel.dataset.custom || "")) || "").trim();
+        if (nm) tsel.dataset.custom = nm;
+        else if (!tsel.dataset.custom) tsel.value = "";
+      };
+      const fillTargets = () => {
+        tsel.innerHTML = `<option value="">請選擇</option>${boardTargetOptionsHtml(st)}`;
+        tsel.dataset.custom = "";
+        if (target0) {
+          const has = Array.prototype.some.call(tsel.options, (op) => op.value === target0);
+          if (has) tsel.value = target0;
+          else { tsel.value = "__other__"; tsel.dataset.custom = target0; }
+        }
+      };
+      fillTargets();
+      if (!Array.isArray(st.dutyStaff) || !st.dutyStaff.length) {
+        loadDutyStaff(ctx.communityId, st, () => { if (tsel.isConnected) fillTargets(); });
+      }
+    }
+
+    /* 交接事項：逐筆新增，每筆可編輯／刪除 */
+    const items = Array.isArray(cur && cur.items)
+      ? (cur.items || []).map((t) => String(t || "").trim()).filter(Boolean)
+      : String((cur && cur.content) || "").split("\n").map((t) => t.trim()).filter(Boolean);
+    let editingIdx = -1;
+    const itemList = wrap.querySelector("#wdBoardMItemList");
+    const itemInput = wrap.querySelector("#wdBoardMItemInput");
+    const itemAdd = wrap.querySelector("#wdBoardMItemAdd");
+    const renderItems = () => {
+      if (!itemList) return;
+      itemList.innerHTML = items.length
+        ? `<div class="wc-list">${items.map((t, i) => `
+            <div class="wc-item">
+              <div class="row1"><div class="loc" style="font-size:15px;font-weight:700;">${i + 1}. ${esc(t)}</div></div>
+              <div class="wc-act-ops">
+                <button type="button" class="wc-btn-sm" data-item-edit="${i}">編輯</button>
+                <button type="button" class="wc-btn-sm danger" data-item-del="${i}">刪除</button>
+              </div>
+            </div>`).join("")}</div>`
+        : `<div class="wc-empty">尚未新增交接事項。</div>`;
+      if (itemAdd) itemAdd.textContent = editingIdx >= 0 ? "更新" : "新增";
+    };
+    const commitItem = () => {
+      if (!itemInput) return;
+      const t = String(itemInput.value || "").trim();
+      if (!t) { toast("請輸入交接事項", true); return; }
+      if (editingIdx >= 0) items[editingIdx] = t;
+      else items.push(t);
+      editingIdx = -1;
+      itemInput.value = "";
+      renderItems();
+      itemInput.focus();
+    };
+    if (itemAdd) itemAdd.onclick = commitItem;
+    if (itemInput) itemInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commitItem(); } });
+    if (itemList) {
+      itemList.onclick = (e) => {
+        const ed = e.target.closest("[data-item-edit]");
+        if (ed) {
+          const i = Number(ed.getAttribute("data-item-edit"));
+          if (Number.isFinite(i) && items[i] != null) {
+            editingIdx = i;
+            if (itemInput) { itemInput.value = items[i]; itemInput.focus(); }
+            renderItems();
+          }
+          return;
+        }
+        const dl = e.target.closest("[data-item-del]");
+        if (dl) {
+          const i = Number(dl.getAttribute("data-item-del"));
+          if (Number.isFinite(i) && items[i] != null) {
+            items.splice(i, 1);
+            if (editingIdx === i) { editingIdx = -1; if (itemInput) itemInput.value = ""; }
+            else if (editingIdx > i) editingIdx -= 1;
+            renderItems();
+          }
+        }
+      };
+    }
+    renderItems();
+
+    const save = wrap.querySelector("#wdBoardMSave");
+    if (save) save.onclick = () => saveBoardEntry(ctx, st, wrap, key, cur, close, items);
+  }
+
+  async function saveBoardEntry(ctx, st, modal, key, entry, close, items) {
     if (!ctx.communityId || !ctx.uid) { toast("無法張貼，請重新登入", true); return; }
-    const els = st.els || {};
-    const shift = String((els.boardShift && els.boardShift.value) || "").trim();
-    const content = String((els.boardContent && els.boardContent.value) || "").trim();
-    if (!content) { toast("請填寫交接內容", true); return; }
+    const val = (sel) => String((modal.querySelector(sel) || {}).value || "").trim();
+    let target = val("#wdBoardMTarget");
+    if (target === "__other__") {
+      const sel = modal.querySelector("#wdBoardMTarget");
+      target = String((sel && sel.dataset && sel.dataset.custom) || "").trim();
+    }
+    const list = (Array.isArray(items) ? items : []).map((t) => String(t || "").trim()).filter(Boolean);
+    if (!list.length) { toast("請先新增交接事項", true); return; }
+    const btn = modal.querySelector("#wdBoardMSave");
     if (btn) btn.disabled = true;
+    const isEdit = !!(entry && entry.id);
     const payload = {
       uid: ctx.uid, name: ctx.userName || "", category: ctx.category || "",
-      communityId: ctx.communityId, workDate: todayKey(),
-      shift, content, at: serverTs(), createdAt: serverTs(),
+      communityId: ctx.communityId, workDate: isEdit ? (entry.workDate || key) : key,
+      target, items: list, content: list.join("\n"),
+      at: (isEdit && entry.at) ? entry.at : serverTs(), updatedAt: serverTs(),
     };
     try {
-      await dutyBoardCol(ctx.communityId).add(payload);
-      st.boardDraft = { shift, content: "" };
-      if (els.boardContent) els.boardContent.value = "";
-      setBoardDate(st, todayKey());
-      toast("交接已張貼");
+      if (isEdit) {
+        await dutyBoardCol(ctx.communityId).doc(String(entry.id)).set(payload, { merge: true });
+      } else {
+        payload.createdAt = serverTs();
+        await dutyBoardCol(ctx.communityId).add(payload);
+      }
+      close();
+      if (st && !isEdit) setBoardDate(st, key);
+      toast(isEdit ? "交接已更新" : "交接已張貼");
     } catch (e) {
       console.error(e);
-      toast("張貼失敗，請稍後再試", true);
-    } finally {
+      toast(isEdit ? "更新失敗，請稍後再試" : "張貼失敗，請稍後再試", true);
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  /* 刪除交接（本人 6 小時內；系統管理員不限時間） */
+  async function deleteBoardEntry(ctx, st, id, btn) {
+    const x = (Array.isArray(st.boardList) ? st.boardList : []).find((p) => String((p && p.id) || "") === String(id));
+    if (!x) return;
+    const label = `${String(x.shift || "").trim() || "未填班別"}・${String(x.content || "").trim().slice(0, 20)}`;
+    if (!window.confirm(`確定要刪除這筆交接（${label}）嗎？`)) return;
+    if (btn) btn.disabled = true;
+    try {
+      await dutyBoardCol(ctx.communityId).doc(String(id)).delete();
+      toast("交接已刪除");
+    } catch (e) {
+      console.error(e);
+      toast("刪除失敗，請稍後再試", true);
       if (btn) btn.disabled = false;
     }
   }
@@ -2973,54 +3191,44 @@
       </section>`;
   }
 
-  function journalPaneHtml(st, key, f) {
+  function journalPaneHtml(st) {
+    const mk = logMonthOf(st);
+    const canNext = mk < todayKey().slice(0, 7);
     return `
       <section class="wc-card">
         <div class="wc-sticky">
-          <div class="hd"><div><h2>工作日誌</h2><p>記錄保全物業每日工作內容</p></div></div>
+          <div class="hd">
+            <div><h2>工作日誌</h2><p>每日工作內容紀錄・點選項目可修改</p></div>
+            <button class="wc-btn primary wc-actadd" type="button" id="wdLogAdd">新增日誌</button>
+          </div>
           <div class="wc-field">
-            <label>日期</label>
+            <label>月份</label>
             <div class="wc-datebar">
-              <button type="button" class="wc-date-arrow" id="wdLogPrev" aria-label="前一日">‹</button>
-              <button type="button" class="wc-date-view" id="wdLogDateBtn" aria-label="選擇日期">${esc(fmtDateKey(key))}</button>
-              <button type="button" class="wc-date-arrow" id="wdLogNext" aria-label="後一日"${key >= todayKey() ? " hidden" : ""}>›</button>
+              <button type="button" class="wc-date-arrow" id="wdLogPrevMonth" aria-label="前一個月">‹</button>
+              <button type="button" class="wc-date-view is-static" id="wdLogMonth" aria-label="目前月份">${esc(mk)}</button>
+              <button type="button" class="wc-date-arrow" id="wdLogNextMonth" aria-label="後一個月"${canNext ? "" : " disabled"}>›</button>
             </div>
           </div>
         </div>
-        <div class="wc-field"><label>班別</label><input type="text" id="wdLogShift" value="${esc(f.shift)}" placeholder="例：早班" /></div>
-        <div class="wc-field"><label>工作內容</label><textarea id="wdLogContent" placeholder="請填寫本日工作內容">${esc(f.content)}</textarea></div>
-        <div class="wc-field"><label>異常／待處理事項</label><textarea id="wdLogIssue" placeholder="有無異常狀況、處理情形、待處理事項">${esc(f.issue)}</textarea></div>
-        <div class="wc-field"><label>備註</label><textarea id="wdLogNote" placeholder="其他說明">${esc(f.note)}</textarea></div>
-        <button class="wc-btn primary" type="button" id="wdLogSave">${st.log ? "更新日誌" : "儲存日誌"}</button>
+        <div id="wdLogList"></div>
       </section>`;
   }
 
   function boardPaneHtml(st) {
-    const d = ensureBoardDraft(st);
+    const key = boardDateKey(st);
     return `
-      <section class="wc-card wc-board-post">
+      <section class="wc-card">
         <div class="wc-sticky">
-          <div class="hd"><div><h2>張貼交接</h2><p>社區所有人皆可查看</p></div></div>
-          <div class="wc-field">
-            <label>日期</label>
-            <div class="wc-datebar">
-              <span class="wc-date-view is-static" aria-label="張貼日期">${esc(fmtDateKey(todayKey()))}</span>
-            </div>
+          <div class="hd">
+            <div><h2>交接列表</h2><p>依日期顯示・社區共用</p></div>
+            <button class="wc-btn primary wc-actadd" type="button" id="wdBoardAdd">新增交接</button>
           </div>
-        </div>
-        <div class="wc-field"><label>班別</label><input type="text" id="wdBoardShift" value="${esc(d.shift)}" placeholder="例：早班" /></div>
-        <div class="wc-field"><label>交接內容</label><textarea id="wdBoardContent" placeholder="請填寫交接事項">${esc(d.content)}</textarea></div>
-        <button class="wc-btn primary" type="button" id="wdBoardPost">張貼</button>
-      </section>
-      <section class="wc-card wc-board-list">
-        <div class="wc-sticky">
-          <div class="hd"><div><h2>交接留言</h2><p>依日期顯示・社區共用</p></div></div>
           <div class="wc-field">
             <label>日期</label>
             <div class="wc-datebar">
               <button type="button" class="wc-date-arrow" id="wdBoardPrev" aria-label="前一日">‹</button>
-              <button type="button" class="wc-date-view" id="wdBoardDateBtn" aria-label="選擇日期">${esc(fmtDateKey(boardDateKey(st)))}</button>
-              <button type="button" class="wc-date-arrow" id="wdBoardNext" aria-label="後一日"${boardDateKey(st) >= todayKey() ? " hidden" : ""}>›</button>
+              <button type="button" class="wc-date-view" id="wdBoardDateBtn" aria-label="選擇日期">${esc(fmtDateKey(key))}</button>
+              <button type="button" class="wc-date-arrow" id="wdBoardNext" aria-label="後一日"${key >= todayKey() ? " hidden" : ""}>›</button>
             </div>
           </div>
         </div>
@@ -3031,16 +3239,16 @@
   function renderJournalTab(root, ctx, st) {
     const sub = logSubKey(st.logSub);
     st.logSub = sub;
+    st.uid = ctx.uid;
+    st.isAdminUser = isAdminCtx(ctx);
     const tabBtn = (k, label) => `<button class="wc-subtab" type="button" role="tab" data-wd-logsub="${k}"${sub === k ? ' aria-current="page"' : ""}>${label}</button>`;
-    const key = logDateKey(st);
-    const f = ensureLogForm(st, key);
     const pane = sub === "handover"
       ? boardPaneHtml(st)
       : sub === "activity"
         ? activityPaneHtml(st)
-        : journalPaneHtml(st, key, f);
+        : journalPaneHtml(st);
     root.innerHTML = `
-      <div class="wc-subtabs" role="tablist" aria-label="日誌子分頁">
+      <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="日誌子分頁">
         ${tabBtn("journal", "日誌")}${tabBtn("handover", "交接")}${tabBtn("activity", "活動")}
       </div>
       ${pane}`;
@@ -3057,29 +3265,32 @@
     if (sub === "handover") {
       st.els = {
         board: root.querySelector("#wdBoardList"),
-        boardShift: root.querySelector("#wdBoardShift"),
-        boardContent: root.querySelector("#wdBoardContent"),
-        boardPost: root.querySelector("#wdBoardPost"),
+        boardAdd: root.querySelector("#wdBoardAdd"),
         boardDateBtn: root.querySelector("#wdBoardDateBtn"),
         boardPrev: root.querySelector("#wdBoardPrev"),
         boardNext: root.querySelector("#wdBoardNext"),
       };
       renderBoardList(st);
-      fillBoardInputs(st);
       fillBoardDate(st);
-      const bindBoard = (node, name) => {
-        if (!node) return;
-        node.addEventListener("input", () => { ensureBoardDraft(st)[name] = node.value; });
-      };
-      bindBoard(st.els.boardShift, "shift");
-      bindBoard(st.els.boardContent, "content");
+      if (st.els.boardAdd) st.els.boardAdd.onclick = () => openBoardEditor(ctx, st, {});
       if (st.els.boardDateBtn) st.els.boardDateBtn.onclick = () => openBoardDatePicker(ctx, st);
       if (st.els.boardPrev) st.els.boardPrev.onclick = () => setBoardDate(st, shiftDateKey(boardDateKey(st), -1));
       if (st.els.boardNext) st.els.boardNext.onclick = () => {
         const k = shiftDateKey(boardDateKey(st), 1);
         setBoardDate(st, k > todayKey() ? todayKey() : k);
       };
-      if (st.els.boardPost) st.els.boardPost.onclick = () => postBoard(ctx, st, st.els.boardPost);
+      if (st.els.board) {
+        st.els.board.onclick = (e) => {
+          const ed = e.target.closest("[data-board-edit]");
+          if (ed) {
+            const entry = (Array.isArray(st.boardList) ? st.boardList : []).find((p) => String((p && p.id) || "") === ed.getAttribute("data-board-edit"));
+            if (entry) openBoardEditor(ctx, st, { entry });
+            return;
+          }
+          const del = e.target.closest("[data-board-del]");
+          if (del) deleteBoardEntry(ctx, st, del.getAttribute("data-board-del"), del);
+        };
+      }
       return;
     }
 
@@ -3118,58 +3329,39 @@
     }
 
     st.els = {
-      prev: root.querySelector("#wdLogPrev"),
-      next: root.querySelector("#wdLogNext"),
-      dateBtn: root.querySelector("#wdLogDateBtn"),
-      shift: root.querySelector("#wdLogShift"),
-      content: root.querySelector("#wdLogContent"),
-      issue: root.querySelector("#wdLogIssue"),
-      note: root.querySelector("#wdLogNote"),
-      save: root.querySelector("#wdLogSave"),
+      logList: root.querySelector("#wdLogList"),
+      logAdd: root.querySelector("#wdLogAdd"),
+      logMonthBtn: root.querySelector("#wdLogMonth"),
+      logPrev: root.querySelector("#wdLogPrevMonth"),
+      logNext: root.querySelector("#wdLogNextMonth"),
     };
-    fillLogInputs(st);
-    fillLogDate(st);
-
-    /* 欄位輸入 → 記錄草稿並標記為已修改（避免快照回呼覆蓋正在輸入的內容） */
-    const bindField = (node, name) => {
-      if (!node) return;
-      node.addEventListener("input", () => {
-        if (!st.form) ensureLogForm(st, logDateKey(st));
-        st.form[name] = node.value;
-        st.logDirty = true;
-      });
+    renderLogList(st);
+    if (st.els.logAdd) st.els.logAdd.onclick = () => {
+      const mk = logMonthOf(st);
+      openLogEditor(ctx, st, { date: mk === todayKey().slice(0, 7) ? todayKey() : `${mk}-01` });
     };
-    bindField(st.els.shift, "shift");
-    bindField(st.els.content, "content");
-    bindField(st.els.issue, "issue");
-    bindField(st.els.note, "note");
-
-    if (st.els.prev) st.els.prev.onclick = () => shiftLogDate(st, -1);
-    if (st.els.next) st.els.next.onclick = () => shiftLogDate(st, 1);
-    if (st.els.dateBtn) st.els.dateBtn.onclick = () => openLogDatePicker(ctx, st);
-    if (st.els.save) st.els.save.onclick = () => saveLog(ctx, st, st.els.save);
+    if (st.els.logPrev) st.els.logPrev.onclick = () => shiftLogMonth(st, -1);
+    if (st.els.logNext) st.els.logNext.onclick = () => shiftLogMonth(st, 1);
+    if (st.els.logList) {
+      st.els.logList.onclick = (e) => {
+        const ed = e.target.closest("[data-log-edit]");
+        if (!ed) return;
+        const key = ed.getAttribute("data-log-edit");
+        const entry = (Array.isArray(st.logList) ? st.logList : []).find((x) => String((x && x.workDate) || "") === key);
+        if (entry) openLogEditor(ctx, st, { entry });
+      };
+    }
   }
 
   function subscribeJournalTab(root, ctx, st, rerender) {
-    st.logDate = logDateKey(st);
-    st.logDirty = false;
+    st.uid = ctx.uid;
+    st.isAdminUser = isAdminCtx(ctx);
     st.boardDate = boardDateKey(st);
     if (!Array.isArray(st.boardList)) st.boardList = [];
+    if (!Array.isArray(st.logList)) st.logList = [];
+    if (!/^\d{4}-\d{2}$/.test(String(st.logMonth || ""))) st.logMonth = monthKeyOf(new Date());
     if (!/^\d{4}-\d{2}$/.test(String(st.actMonth || ""))) st.actMonth = monthKeyOf(new Date());
     if (!Array.isArray(st.actList)) st.actList = [];
-    /* 切換日期：重建草稿並改聽該日文件 */
-    st.gotoDate = (key) => {
-      const k = clampLogKey(key);
-      st.logDate = k;
-      st.log = null;
-      st.form = null;
-      st.logDirty = false;
-      logDateKey(st);
-      ensureLogForm(st, k);
-      fillLogInputs(st);
-      fillLogDate(st);
-      watchLogDay(ctx, st);
-    };
     subscribeDutySettings(ctx.communityId, (d) => { st.duty = mergedDuty(d); });
     if (!ctx.communityId || !ctx.uid) return;
     /* 今日班別（作為新增日誌／交接的班別預設值） */
@@ -3177,21 +3369,11 @@
     track(schedulesCol(ctx.communityId).doc(tk).onSnapshot((doc) => {
       const d = doc && doc.exists ? (doc.data() || {}) : {};
       st.todayShift = String((d.shifts || {})[ctx.uid] || "");
-      const f = st.form;
-      if (f && f.key === st.logDate && !String(f.shift || "").trim() && !st.log) {
-        f.shift = st.todayShift;
-        if (st.els && st.els.shift && !st.els.shift.value) st.els.shift.value = st.todayShift;
-      }
-      const bd = st.boardDraft;
-      if (bd && !String(bd.shift || "").trim() && st.todayShift) {
-        bd.shift = st.todayShift;
-        if (st.els && st.els.boardShift && !st.els.boardShift.value) st.els.boardShift.value = st.todayShift;
-      }
     }, (err) => { console.warn("duty log schedule listen failed", err); }));
     /* 交接留言板（社區共用，依日期顯示） */
     track(dutyBoardCol(ctx.communityId).limit(300).onSnapshot((snap) => {
       const list = [];
-      snap.forEach((d) => { const x = d.data() || {}; if (x.content) list.push(x); });
+      snap.forEach((d) => { const x = d.data() || {}; if (x.content) list.push(Object.assign({ id: d.id }, x)); });
       list.sort((a, b) => {
         const da = String(a.workDate || ""), db = String(b.workDate || "");
         if (da !== db) return db.localeCompare(da);
@@ -3207,7 +3389,18 @@
       st.actList = list;
       renderActivityPane(st);
     }, (err) => { console.warn("duty activities listen failed", err); st.actList = []; renderActivityPane(st); }));
-    watchLogDay(ctx, st);
+    /* 本人的工作日誌（工作列表，日期新到舊） */
+    track(dutyLogsCol(ctx.communityId).where("uid", "==", ctx.uid).limit(300).onSnapshot((snap) => {
+      const list = [];
+      snap.forEach((d) => { list.push(d.data() || {}); });
+      list.sort((a, b) => {
+        const da = String(a.workDate || ""), db = String(b.workDate || "");
+        if (da !== db) return db.localeCompare(da);
+        return msOf(b.updatedAt) - msOf(a.updatedAt);
+      });
+      st.logList = list;
+      renderLogList(st);
+    }, (err) => { console.warn("duty log list listen failed", err); st.logList = []; renderLogList(st); }));
   }
 
   /* ==================================================================== */
@@ -3657,11 +3850,18 @@
       }
     }
 
+    /* 個人資訊彈窗的職務：帳號具明確職務時優先，否則顯示本頁角色（與上方標題一致） */
+    function profileRoleLabel() {
+      const cat = String((currentCtx && currentCtx.category) || "").trim();
+      if (cat && cat !== "住戶" && cat !== "resident" && cat !== "停用") return cat;
+      return String((meta && meta.category) || cat || "—");
+    }
+
     function openProfileModal() {
       const modal = els.profileModal;
       if (!modal) return;
       if (els.profileCommunity) els.profileCommunity.textContent = (currentCtx && (currentCtx.communityName || currentCtx.communityId)) || "—";
-      if (els.profileRole) els.profileRole.textContent = (currentCtx && currentCtx.category) || "—";
+      if (els.profileRole) els.profileRole.textContent = profileRoleLabel();
       if (els.profileName) els.profileName.textContent = (currentCtx && currentCtx.userName) || "—";
       if (els.profileAvatarImg) {
         if (lastAvatarUrl) {

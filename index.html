@@ -45,7 +45,7 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="css/index.css" />
+    <link rel="stylesheet" href="css/index.css?v=2" />
     <link rel="stylesheet" href="css/pwa.css?v=7" />
   </head>
   <body>
@@ -111,12 +111,22 @@
         </div>
       </div>
     </div>
+    <div class="modal-backdrop" id="companyModalBackdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-label="選擇登入頁面">
+        <h3>選擇登入頁面</h3>
+        <p>此帳號為幹部，請選擇要進入的介面。</p>
+        <div class="modal-actions">
+          <button class="btn btn-primary" type="button" data-company-go="company">幹部</button>
+          <button class="btn btn-outline" type="button" data-company-go="community">社區後台</button>
+        </div>
+      </div>
+    </div>
 
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
     <script src="js/firebase-config.js"></script>
-    <script src="js/index.js?v=12"></script>
+    <script src="js/index.js?v=13"></script>
     <script src="js/pwa.js?v=20"></script>
   </body>
 </html>

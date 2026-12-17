@@ -1906,7 +1906,7 @@
           const v = d.data() || {};
           const role = String(v.role || "");
           if (!matchesRole(role, view)) return null;
-          const cidFromDoc = String(v.community || cid);
+          const cidFromDoc = String(v.community || "");
           const cidsFromDoc = Array.isArray(v.communityIds) ? v.communityIds : [];
           const communityIds = cidsFromDoc.map((x) => String(x || "").trim()).filter(Boolean);
           const codesFromDoc = Array.isArray(v.communityCodes) ? v.communityCodes : [];

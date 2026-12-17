@@ -794,7 +794,7 @@
     const root = cleanRoot();
     if (!["clean", "record", "settings"].includes(state.cleanSub)) state.cleanSub = "patrol";
     root.innerHTML = `
-      <div class="wc-subtabs" role="tablist" aria-label="清潔子分頁">
+      <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="清潔子分頁">
         <button class="wc-subtab" type="button" role="tab" data-clean-sub="patrol"${state.cleanSub === "patrol" ? ' aria-current="page"' : ""}>打卡</button>
         <button class="wc-subtab" type="button" role="tab" data-clean-sub="clean"${state.cleanSub === "clean" ? ' aria-current="page"' : ""}>清潔</button>
         <button class="wc-subtab" type="button" role="tab" data-clean-sub="record"${state.cleanSub === "record" ? ' aria-current="page"' : ""}>紀錄</button>
@@ -1121,7 +1121,7 @@
   function renderRecord() {
     state.recSub = state.recSub === "schedule" ? "schedule" : "checkin";
     el.body.innerHTML = `
-      <div class="wc-subtabs" role="tablist" aria-label="紀錄子分頁">
+      <div class="wc-subtabs wc-subtabs-fixed" role="tablist" aria-label="紀錄子分頁">
         <button class="wc-subtab" type="button" role="tab" data-wc-recsub="checkin"${state.recSub === "checkin" ? ' aria-current="page"' : ""}>打卡</button>
         <button class="wc-subtab" type="button" role="tab" data-wc-recsub="schedule"${state.recSub === "schedule" ? ' aria-current="page"' : ""}>班表</button>
       </div>
@@ -1608,6 +1608,8 @@
   }
 
   function renderTab() {
+    /* 內嵌於其他工作人員頁時沒有本頁容器，只重繪清潔群 */
+    if (!el.body || !el.nav) { if (state.tab === "clean") renderCleanGroup(); return; }
     if (!state.ready) { el.body.innerHTML = `<div class="wc-empty">載入中…</div>`; return; }
     el.body.scrollTop = 0;
     if (state.tab === "punch") renderPunch();
@@ -1849,30 +1851,48 @@
     if (!raw) return null;
     let locId = "";
     let k = "";
-    const m1 = raw.match(/[?&]patrol=([^&#]+)/i);
+    const m1 = raw.match(/[?&]patrol=([^&#]+)/i) || raw.match(/[?&]loc=([^&#]+)/i);
     const m2 = raw.match(/[?&]k=([^&#]+)/i);
     if (m1) locId = decodeURIComponent(m1[1]);
     if (m2) k = decodeURIComponent(m2[1]);
     if (!locId) {
       try {
         const o = JSON.parse(raw);
-        if (o && o.patrol) locId = String(o.patrol);
+        if (o && (o.patrol || o.loc || o.locId)) locId = String(o.patrol || o.loc || o.locId);
         if (o && o.k) k = String(o.k);
       } catch {}
     }
     return locId ? { locId, k } : null;
   }
 
+  /* 純文字標籤（NFC 標籤常直接寫入「位置代碼」）：以代碼或位置 ID 比對 */
+  function findLocByPlainTag(text) {
+    const raw = String(text || "").trim();
+    if (!raw || /\s/.test(raw)) return null;
+    const up = raw.toUpperCase();
+    return state.locations.find((x) => String(x.code || "").trim().toUpperCase() === up)
+      || state.locations.find((x) => String(x.id) === raw)
+      || null;
+  }
+
   /* 驗證掃描／感應到的內容是否為本社區的有效巡邏點 */
   function validatePatrolCode(text) {
     const parsed = parsePatrolCode(text);
-    if (!parsed) return { ok: false, msg: "非本社區打卡點" };
-    const loc = state.locations.find((x) => String(x.id) === String(parsed.locId));
-    if (!loc) return { ok: false, msg: "非本社區打卡點" };
+    let loc = null;
+    let k = "";
+    if (parsed) {
+      loc = state.locations.find((x) => String(x.id) === String(parsed.locId)) || null;
+      k = parsed.k;
+    }
+    if (!loc) {
+      loc = findLocByPlainTag(text);
+      if (!loc) return { ok: false, msg: "非本社區打卡點" };
+      k = String(loc.code || "");
+    }
     if (loc.enabled === false) return { ok: false, msg: "此巡邏點已停用" };
     if (!isPatrolLoc(loc)) return { ok: false, msg: "此位置未開放巡邏打卡" };
     const code = String(loc.code || "").trim();
-    if (code && parsed.k && String(parsed.k) !== code) return { ok: false, msg: "QR code 驗證失敗" };
+    if (code && k && String(k) !== code) return { ok: false, msg: "QR code 驗證失敗" };
     return { ok: true, loc };
   }
 
@@ -1881,7 +1901,11 @@
     state.highlightPatrolId = String(loc.id);
     state.tab = "clean";
     state.cleanSub = "patrol";
-    renderTab();
+    /* 內嵌於其他工作人員頁時沒有本頁 #wcBody／#wcNav，只能重繪清潔群，避免整頁渲染失敗 */
+    try {
+      if (embedRoot) renderCleanGroup();
+      else renderTab();
+    } catch (e) { console.warn("patrol confirm render failed", e); }
     const existing = state.patrols.find((p) => String(p.locationId || "") === String(loc.id)) || null;
     openPatrolConfirmModal(loc, source || "scan", existing);
   }
@@ -2683,7 +2707,9 @@
   function openProfileModal() {
     const modal = el.profileModal;
     if (!modal) return;
-    const roleLabel = String((state.profile && state.profile.category) || (state.profile && state.profile.role) || "清潔");
+    /* 職務：帳號具明確職務時優先，否則顯示本頁角色（與上方標題一致） */
+    const cat = String((state.profile && (state.profile.category || state.profile.role)) || "").trim();
+    const roleLabel = (cat && cat !== "住戶" && cat !== "resident" && cat !== "停用") ? cat : "清潔人員";
     if (el.profileCommunity) el.profileCommunity.textContent = state.communityName || state.communityId || "—";
     if (el.profileRole) el.profileRole.textContent = roleLabel;
     if (el.profileName) el.profileName.textContent = state.userName || "—";
