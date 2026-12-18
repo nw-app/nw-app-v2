@@ -337,6 +337,8 @@
   function dutyBoardCol(cid) { return commRef(cid).collection("duty_handover_posts"); }
   function dutyActivitiesCol(cid) { return commRef(cid).collection("duty_activities"); }
   function dutySettingRef(cid) { return commRef(cid).collection("settings").doc("duty"); }
+  function dutyAwardsCol(cid) { return commRef(cid).collection("duty_awards"); }
+  function communityNotificationsCol(cid) { return commRef(cid).collection("notifications"); }
   /* 清潔模組的打卡點紀錄（打卡點紀錄顯示用） */
   function cleanPatrolsCol(cid) { return commRef(cid).collection("clean_patrols"); }
 
@@ -2682,23 +2684,505 @@
     }
   }
 
+  /* ==================================================================== */
+  /* 勤務獎懲（開單／單據）                                                  */
+  /* ==================================================================== */
+  const AWARD_LEVELS = {
+    reward: ["嘉獎", "記小功", "記大功", "獎金"],
+    punish: ["警告", "記小過", "記大過", "罰款"],
+  };
+  /* 需另填金額的等級 */
+  const AWARD_AMOUNT_LEVELS = ["獎金", "罰款"];
+  /* 常見事由（依獎勵／懲罰分類） */
+  const AWARD_REASONS = {
+    reward: ["工作表現優良", "主動協助同仁", "服務態度良好", "配合度良好", "拾金不昧", "維護社區安全有功", "環境維護優良", "圓滿完成交辦事項"],
+    punish: ["遲到早退", "曠職", "值勤不力", "擅離職守", "未依規定交接班", "未依規定穿著制服", "服務態度不佳", "違反工作紀律"],
+  };
+  function awardTypeLabel(t) { return String(t) === "punish" ? "懲罰" : "獎勵"; }
+  function awardLevels(t) { return AWARD_LEVELS[String(t) === "punish" ? "punish" : "reward"]; }
+  function awardReasons(t) { return AWARD_REASONS[String(t) === "punish" ? "punish" : "reward"]; }
+  function fmtAmount(n) { return "NT$" + Number(n || 0).toLocaleString("zh-TW"); }
+
+  /* 覆核人員名單：目前為系統管理員「王騰毅」；僅系統管理員可覆核，覆核通過單據才生效 */
+  const AWARD_REVIEWERS = [{ name: "王騰毅", title: "系統管理員" }];
+  function defaultAwardReviewer() { return AWARD_REVIEWERS[0] || { name: "", title: "" }; }
+  function canReviewAward(ctx) { return !!(ctx && isSystemAdmin(ctx.profile, ctx.user)); }
+  function awardReviewStatusLabel(s) { return String(s) === "approved" ? "已覆核・生效" : "待覆核"; }
+
+  /* 開單權限：幹部類別或系統管理員 */
+  function canIssueAward(ctx) {
+    if (!ctx) return false;
+    if (String(ctx.role || "").trim() === "company") return true;
+    return isSystemAdmin(ctx.profile, ctx.user);
+  }
+
+  function fmtMsDateTime(ms) {
+    if (!ms) return "—";
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return "—";
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+  function localInputValue(ms) {
+    const d = ms ? new Date(ms) : new Date();
+    if (isNaN(d.getTime())) return "";
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+
+  function pickDutyAward(d) {
+    const v = d.data() || {};
+    const atMs = Number(v.atMs) || msOf(v.at);
+    return {
+      id: d.id,
+      type: String(v.type || "reward"),
+      level: String(v.level || ""),
+      subjectId: String(v.subjectId || ""),
+      subjectName: String(v.subjectName || ""),
+      subjectCategory: String(v.subjectCategory || ""),
+      subjectTitle: String(v.subjectTitle || ""),
+      atMs,
+      atText: String(v.atText || "") || fmtMsDateTime(atMs),
+      reason: String(v.reason || ""),
+      note: String(v.note || ""),
+      amount: Number(v.amount) || 0,
+      createdBy: String(v.createdBy || ""),
+      createdById: String(v.createdById || ""),
+      /* 覆核狀態：無此欄位視為尚未覆核（待覆核） */
+      reviewStatus: v.reviewStatus ? String(v.reviewStatus) : "pending",
+      reviewerName: String(v.reviewerName || "") || defaultAwardReviewer().name,
+      reviewedBy: String(v.reviewedBy || ""),
+      reviewedAtMs: Number(v.reviewedAtMs) || msOf(v.reviewedAt),
+      notified: !!v.notifiedAt,
+    };
+  }
+
+  function setupDutyAward(ctx, st, rerender) {
+    const cid = ctx && ctx.communityId;
+    clearSubs(st.dutyAwardSubs);
+    st.dutyAwardSubs = [];
+    if (!cid) { st.dutyAwards = []; st.dutyAwardsLoaded = true; return; }
+    const u = dutyAwardsCol(cid).orderBy("atMs", "desc").limit(300).onSnapshot((snap) => {
+      const list = [];
+      snap.forEach((d) => list.push(pickDutyAward(d)));
+      st.dutyAwards = list;
+      st.dutyAwardsLoaded = true;
+      if (typeof rerender === "function") rerender();
+    }, (err) => {
+      console.warn("duty award listen failed", err);
+      st.dutyAwards = st.dutyAwards || [];
+      st.dutyAwardsLoaded = true;
+      if (typeof rerender === "function") rerender();
+    });
+    st.dutyAwardSubs.push(u);
+  }
+
+  /* 通用彈窗：回傳 { wrap, card, close } */
+  function openDutyModal(innerHtml) {
+    const wrap = document.createElement("div");
+    wrap.className = "wc-modalwrap";
+    wrap.innerHTML = `<div class="wc-modalcard">${innerHtml}</div>`;
+    document.body.appendChild(wrap);
+    const close = () => { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+    return { wrap, card: wrap.querySelector(".wc-modalcard"), close };
+  }
+
+  /* 通用確認彈窗：回傳 Promise<boolean>（true＝確定） */
+  function confirmDutyModal(message, opts) {
+    const o = opts || {};
+    const m = openDutyModal(`
+      <div class="wc-modalhd"><h3>${esc(o.title || "確認")}</h3></div>
+      <div class="wc-modalbd"><p style="margin:0;line-height:1.7;">${esc(message)}</p></div>
+      <div class="wc-modalfoot">
+        <button class="wc-btn ghost" type="button" data-cf-cancel="1">${esc(o.cancelText || "取消")}</button>
+        <button class="wc-btn primary" type="button" data-cf-ok="1">${esc(o.okText || "確定")}</button>
+      </div>`);
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; m.close(); resolve(v); };
+      m.card.querySelector("[data-cf-cancel]").onclick = () => done(false);
+      m.card.querySelector("[data-cf-ok]").onclick = () => done(true);
+      m.wrap.addEventListener("click", (e) => { if (e.target === m.wrap) done(false); });
+    });
+  }
+
+  /* 依需求載入外部／本地腳本（同一網址僅載入一次） */
+  const _dutyScriptCache = {};
+  function loadDutyScriptOnce(url) {
+    const key = String(url || "");
+    if (!key) return Promise.reject(new Error("bad-url"));
+    if (_dutyScriptCache[key]) return _dutyScriptCache[key];
+    _dutyScriptCache[key] = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = key;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => { delete _dutyScriptCache[key]; reject(new Error(`load-failed:${key}`)); };
+      document.head.appendChild(s);
+    });
+    return _dutyScriptCache[key];
+  }
+  async function ensureDutyPdfViewer() {
+    if (typeof window.openPdfViewer === "function") return;
+    try { await loadDutyScriptOnce("js/pdf-viewer-launcher.js?v=4"); } catch (e) { console.warn("pdf viewer loader failed", e); }
+  }
+  /* 產生 A4 直式 PDF（html2canvas 擷取後交由 jsPDF 分頁），最後交給預覽頁 */
+  async function renderDutyPdf(innerHtml, filename) {
+    if (!window.html2canvas) await loadDutyScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
+    const h2c = window.html2canvas;
+    if (!h2c) throw new Error("html2canvas 未載入");
+    const host = document.createElement("div");
+    host.className = "wc-pdfhost";
+    const page = document.createElement("div");
+    page.className = "wc-pdfpage";
+    page.innerHTML = innerHtml;
+    host.appendChild(page);
+    document.body.appendChild(host);
+    try {
+      const canvas = await h2c(page, { scale: 2, backgroundColor: "#ffffff", useCORS: true, windowWidth: page.scrollWidth });
+      const imgData = canvas.toDataURL("image/jpeg", 0.92);
+      const mod = await import("https://esm.sh/jspdf@2.5.1");
+      const JsPDF = mod && (mod.jsPDF || mod.default);
+      if (!JsPDF) throw new Error("jspdf 未載入");
+      const pdf = new JsPDF({ orientation: "p", unit: "mm", format: "a4" });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const ratio = canvas.height / canvas.width;
+      const rawH = ratio * pageW;
+      let pages = Math.max(1, Math.ceil(rawH / pageH - 0.001));
+      let drawW = pageW;
+      let drawH = rawH;
+      if (pages > 1 && rawH - (pages - 1) * pageH < pageH * 0.5) {
+        pages -= 1;
+        drawH = pages * pageH - 2;
+        drawW = drawH / ratio;
+        if (drawW > pageW) { drawW = pageW; drawH = drawW * ratio; }
+      }
+      const offsetX = (pageW - drawW) / 2;
+      for (let p = 0; p < pages; p++) {
+        if (p > 0) pdf.addPage();
+        pdf.addImage(imgData, "JPEG", offsetX, -p * pageH, drawW, drawH);
+      }
+      const dataUri = pdf.output("datauristring");
+      await ensureDutyPdfViewer();
+      if (typeof window.openPdfViewer === "function") { window.openPdfViewer(dataUri, filename); return; }
+      const a = document.createElement("a");
+      a.href = dataUri;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } finally {
+      if (host.parentNode) host.parentNode.removeChild(host);
+    }
+  }
+
+  function buildAwardPdfHtml(x, meta) {
+    const m = meta || {};
+    const isPunish = x.type === "punish";
+    const typeLabel = awardTypeLabel(x.type);
+    return `
+      <div class="pdf-doc">
+        <div class="pdf-hd">
+          <div class="pdf-hd-left">
+            <div class="pdf-commlabel">社區名稱</div>
+            <div class="pdf-commname">${esc(m.communityName || "—")}</div>
+          </div>
+          <div class="pdf-title">${esc(typeLabel)}單據</div>
+        </div>
+        <div class="pdf-meta">
+          <span>開立人：${esc(x.createdBy || m.createdBy || "—")}</span>
+          <span>列印：${esc(fmtMsDateTime(Date.now()))}</span>
+        </div>
+        <table class="pdf-tbl">
+          <tbody>
+            <tr>
+              <th style="width:104px;">對象</th><td>${esc(x.subjectName || "—")}</td>
+              <th style="width:104px;">職別</th><td>${esc(x.subjectCategory || "—")}${x.subjectTitle ? "・" + esc(x.subjectTitle) : ""}</td>
+            </tr>
+            <tr>
+              <th>日期時間</th><td>${esc(x.atText || "—")}</td>
+              <th>方式</th><td style="color:${isPunish ? "#b91c1c" : "#15803d"};font-weight:900;">${esc(typeLabel)}・${esc(x.level || "—")}${Number(x.amount) > 0 ? "（" + esc(fmtAmount(x.amount)) + "）" : ""}</td>
+            </tr>
+            <tr>
+              <th>事由</th><td colspan="3" style="white-space:pre-wrap;line-height:1.7;">${esc(x.reason || "—")}</td>
+            </tr>
+            ${x.note ? `<tr><th>說明</th><td colspan="3" style="white-space:pre-wrap;line-height:1.7;">${esc(x.note)}</td></tr>` : ""}
+            <tr>
+              <th>覆核</th>
+              <td colspan="3">${esc(x.reviewerName || "—")}（${esc(awardReviewStatusLabel(x.reviewStatus))}${x.reviewedAtMs ? "・" + esc(fmtMsDateTime(x.reviewedAtMs)) : ""}）</td>
+            </tr>
+          </tbody>
+        </table>
+        <table class="pdf-tbl" style="margin-top:18px;">
+          <thead><tr><th>開立人</th><th>覆核人</th><th>社區主管</th><th>當事人簽收</th></tr></thead>
+          <tbody><tr><td style="height:72px;"></td><td></td><td></td><td></td></tr></tbody>
+        </table>
+        <div class="pdf-foot">本單據由社區智慧系統平台產出</div>
+      </div>`;
+  }
+
+  async function exportAwardPdf(ctx, st, id) {
+    const x = (st.dutyAwards || []).find((a) => String(a.id) === String(id));
+    if (!x) { toast("找不到此獎懲單", true); return; }
+    if (String(x.reviewStatus) !== "approved") { toast("尚未覆核通過，無法產生單據", true); return; }
+    try {
+      const html = buildAwardPdfHtml(x, {
+        communityName: String((ctx && (ctx.communityName || ctx.communityId)) || ""),
+        createdBy: String((ctx && ctx.userName) || ""),
+      });
+      const safeName = `${awardTypeLabel(x.type)}單據_${String(x.subjectName || "").trim()}_${String(x.atText || "").replace(/[^\d]/g, "")}`;
+      await renderDutyPdf(html, `${safeName}.pdf`);
+    } catch (e) {
+      console.warn("export award pdf failed", e);
+      toast("產生單據失敗，請稍後再試", true);
+    }
+  }
+
+  /* 通知獎懲對象（單據覆核通過、生效後才通知） */
+  async function notifyAwardSubject(ctx, x) {
+    const cid = ctx && ctx.communityId;
+    const toUid = String((x && x.subjectId) || "");
+    if (!cid || !toUid) return;
+    const typeLabel = awardTypeLabel(x.type);
+    const amtText = Number(x.amount) > 0 ? `（${fmtAmount(x.amount)}）` : "";
+    const nowMs = Date.now();
+    const doc = {
+      community: cid,
+      audience: "user",
+      toUid,
+      type: "system",
+      module: "勤務獎懲",
+      title: `勤務${typeLabel}通知`,
+      body: `您有一筆${typeLabel}紀錄：${x.level || "—"}${amtText}｜事由：${x.reason || "—"}｜日期：${x.atText || "—"}`,
+      senderName: String((ctx && ctx.userName) || ""),
+      refId: String((x && x.id) || ""),
+      createdAt: serverTs(),
+      createdAtMs: nowMs,
+    };
+    try {
+      await communityNotificationsCol(cid).add(doc);
+      await dutyAwardsCol(cid).doc(String(x.id)).update({ notifiedAt: serverTs(), notifiedAtMs: nowMs });
+    } catch (e) {
+      console.warn("notify award subject failed", e);
+    }
+  }
+
+  /* 覆核通過：單據生效並通知獎懲對象（僅系統管理員） */
+  async function approveDutyAward(ctx, st, id) {
+    const x = (st.dutyAwards || []).find((a) => String(a.id) === String(id));
+    if (!x) { toast("找不到此獎懲單", true); return; }
+    if (String(x.reviewStatus) === "approved") { toast("此單據已覆核通過"); return; }
+    if (!canReviewAward(ctx)) { toast("您沒有覆核權限", true); return; }
+    const cid = ctx && ctx.communityId;
+    if (!cid) { toast("缺少社區資訊", true); return; }
+    const okGo = await confirmDutyModal(
+      `確定覆核通過「${x.subjectName}」的${awardTypeLabel(x.type)}單？覆核通過後單據立即生效，並通知獎懲對象。`,
+      { title: "覆核通過", okText: "覆核通過" });
+    if (!okGo) return;
+    try {
+      await dutyAwardsCol(cid).doc(String(id)).update({
+        reviewStatus: "approved",
+        reviewedBy: String(ctx.userName || ""),
+        reviewedById: String(ctx.uid || ""),
+        reviewedAt: serverTs(),
+        reviewedAtMs: Date.now(),
+        updatedAt: serverTs(),
+      });
+      await notifyAwardSubject(ctx, x);
+      toast("已覆核通過，單據生效並已通知對象");
+    } catch (e) {
+      console.warn("approve award failed", e);
+      toast("覆核失敗，請稍後再試", true);
+    }
+  }
+
+  function openAwardModal(ctx, st) {
+    const staff = (st && Array.isArray(st.dutyStaff)) ? st.dutyStaff : [];
+    if (!staff.length) { toast("尚無勤務人員，無法開單", true); return; }
+    const opts = staff.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}（${esc(s.category)}${s.title ? "・" + esc(s.title) : ""}）</option>`).join("");
+    const m = openDutyModal(`
+      <div class="wc-modalhd"><h3>新增獎懲單</h3></div>
+      <div class="wc-modalbd">
+        <div class="wc-field"><label for="wdAwardSubject">對象</label><select id="wdAwardSubject">${opts}</select></div>
+        <div class="wc-field"><label for="wdAwardAt">日期時間</label><input id="wdAwardAt" type="datetime-local" value="${esc(localInputValue(Date.now()))}" /></div>
+        <div class="wc-field"><label for="wdAwardType">方式</label><select id="wdAwardType"><option value="reward">獎勵</option><option value="punish">懲罰</option></select></div>
+        <div class="wc-field"><label for="wdAwardLevel">等級</label><select id="wdAwardLevel"></select></div>
+        <div class="wc-field" id="wdAwardAmountWrap" style="display:none"><label for="wdAwardAmount">金額</label><input id="wdAwardAmount" type="number" min="0" step="1" inputmode="numeric" placeholder="請輸入金額" /></div>
+        <div class="wc-field"><label for="wdAwardReason">事由</label><select id="wdAwardReason"></select></div>
+        <div class="wc-field"><label for="wdAwardNote">說明</label><textarea id="wdAwardNote" placeholder="補充說明（選填）"></textarea></div>
+        <div class="wc-field"><label for="wdAwardReviewer">覆核</label><select id="wdAwardReviewer">${AWARD_REVIEWERS.map((r) => `<option value="${esc(r.name)}">${esc(r.name)}（${esc(r.title)}）</option>`).join("")}</select></div>
+        <p style="margin:-2px 0 0;font-size:12.5px;line-height:1.6;color:var(--wc-muted);">覆核通過後本單據才生效，屆時才會通知獎懲對象。</p>
+      </div>
+      <div class="wc-modalfoot">
+        <button class="wc-btn ghost" type="button" data-award-cancel="1">取消</button>
+        <button class="wc-btn primary" type="button" data-award-ok="1">開立單據</button>
+      </div>`);
+    m.card.querySelector("[data-award-cancel]").onclick = m.close;
+    const subjectEl = m.card.querySelector("#wdAwardSubject");
+    const atEl = m.card.querySelector("#wdAwardAt");
+    const typeEl = m.card.querySelector("#wdAwardType");
+    const levelEl = m.card.querySelector("#wdAwardLevel");
+    const amountWrap = m.card.querySelector("#wdAwardAmountWrap");
+    const amountEl = m.card.querySelector("#wdAwardAmount");
+    const reasonEl = m.card.querySelector("#wdAwardReason");
+    const noteEl = m.card.querySelector("#wdAwardNote");
+    const reviewerEl = m.card.querySelector("#wdAwardReviewer");
+    const toggleAmount = () => { amountWrap.style.display = AWARD_AMOUNT_LEVELS.includes(String(levelEl.value || "")) ? "" : "none"; };
+    const fillLevels = () => {
+      levelEl.innerHTML = awardLevels(typeEl.value).map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+      toggleAmount();
+    };
+    const fillReasons = () => {
+      reasonEl.innerHTML = awardReasons(typeEl.value).map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+    };
+    typeEl.onchange = () => { fillLevels(); fillReasons(); };
+    levelEl.onchange = toggleAmount;
+    fillLevels();
+    fillReasons();
+    const ok = m.card.querySelector("[data-award-ok]");
+    ok.onclick = async () => {
+      const subjectId = String(subjectEl.value || "").trim();
+      const s = staff.find((x) => String(x.id) === subjectId);
+      if (!s) { toast("請選擇對象", true); return; }
+      const atMs = atEl.value ? new Date(atEl.value).getTime() : 0;
+      if (!atMs || isNaN(atMs)) { toast("請選擇日期時間", true); return; }
+      const cid = ctx && ctx.communityId;
+      if (!cid) { toast("缺少社區資訊", true); return; }
+      const type = String(typeEl.value || "reward");
+      const level = String(levelEl.value || "");
+      const reason = String(reasonEl.value || "").trim();
+      if (!reason) { toast("請選擇事由", true); return; }
+      const isAmount = AWARD_AMOUNT_LEVELS.includes(level);
+      let amount = 0;
+      if (isAmount) {
+        amount = Number(amountEl.value);
+        if (!Number.isFinite(amount) || amount <= 0) { toast("請輸入正確的金額", true); return; }
+      }
+      const note = String(noteEl.value || "").trim();
+      ok.disabled = true;
+      ok.textContent = "開立中…";
+      try {
+        const payload = {
+          type,
+          level,
+          subjectId,
+          subjectName: s.name,
+          subjectCategory: s.category,
+          subjectTitle: s.title || "",
+          atMs,
+          atText: fmtMsDateTime(atMs),
+          reason,
+          note,
+          communityId: cid,
+          createdBy: String(ctx.userName || ""),
+          createdById: String(ctx.uid || ""),
+          reviewStatus: "pending",
+          reviewerName: String((reviewerEl && reviewerEl.value) || defaultAwardReviewer().name || ""),
+          createdAt: serverTs(),
+          updatedAt: serverTs(),
+        };
+        if (isAmount) payload.amount = amount;
+        await dutyAwardsCol(cid).add(payload);
+        m.close();
+        toast(`已開立${awardTypeLabel(type)}單，待覆核通過後生效`);
+      } catch (e) {
+        console.warn("create award failed", e);
+        ok.disabled = false;
+        ok.textContent = "開立單據";
+        toast("開立失敗，請稍後再試", true);
+      }
+    };
+    setTimeout(() => { try { subjectEl.focus(); } catch {} }, 60);
+  }
+
+  function awardRowHtml(x, canIssue, canReview) {
+    const isPunish = x.type === "punish";
+    const amt = Number(x.amount) > 0 ? `（${fmtAmount(x.amount)}）` : "";
+    const pending = String(x.reviewStatus) !== "approved";
+    const statusTag = pending
+      ? `<span class="wc-tag pending">待覆核</span>`
+      : `<span class="wc-tag done">已覆核・生效</span>`;
+    return `
+      <div class="wc-item">
+        <div class="row1">
+          <div class="loc">${esc(x.subjectName || "—")}${x.subjectCategory ? ` <span style="font-size:13px;font-weight:800;color:var(--wc-muted);">（${esc(x.subjectCategory)}）</span>` : ""}</div>
+          <span class="wc-tag${isPunish ? "" : " done"}">${esc(awardTypeLabel(x.type))}・${esc(x.level || "—")}${esc(amt)}</span>
+        </div>
+        <div class="note" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${statusTag}<span style="font-size:12.5px;font-weight:800;color:var(--wc-muted);">覆核：${esc(x.reviewerName || "—")}${x.reviewedBy ? "（" + esc(x.reviewedBy) + "）" : ""}</span></div>
+        ${x.reason ? `<div class="note">事由：${esc(x.reason)}</div>` : ""}
+        ${x.note ? `<div class="note">說明：${esc(x.note)}</div>` : ""}
+        <div class="time">${esc(x.atText || "—")}${x.createdBy ? "　開立：" + esc(x.createdBy) : ""}</div>
+        <div class="wc-act-ops">
+          ${canReview && pending ? `<button type="button" class="wc-btn-sm primary" data-award-review="${esc(x.id)}">覆核</button>` : ""}
+          ${pending ? "" : `<button type="button" class="wc-btn-sm" data-award-pdf="${esc(x.id)}">產生單據</button>`}
+          ${canIssue ? `<button type="button" class="wc-btn-sm danger" data-award-del="${esc(x.id)}">刪除</button>` : ""}
+        </div>
+      </div>`;
+  }
+
+  function renderDutyAwardPane(pane, ctx, st) {
+    const canIssue = canIssueAward(ctx);
+    const canReview = canReviewAward(ctx);
+    if (!st.dutyAwardsLoaded) { pane.innerHTML = `<section class="wc-card"><div class="wc-empty">載入中…</div></section>`; return; }
+    /* 獎懲對象僅能看到已覆核（生效）的單據；開單者／覆核者可見全部 */
+    const list = (st.dutyAwards || []).filter((x) => {
+      if (canIssue || canReview) return true;
+      return String(x.subjectId) === String(ctx.uid) && String(x.reviewStatus) === "approved";
+    });
+    pane.innerHTML = `
+      <section class="wc-card">
+        <div class="hd">
+          <div><h2>獎懲紀錄</h2><p>${canIssue ? `共 ${list.length} 筆` : "僅顯示與您相關的紀錄"}</p></div>
+          ${canIssue ? `<button class="wc-btn-sm" type="button" id="wdAwardAdd">＋ 開單</button>` : ""}
+        </div>
+        ${list.length
+          ? `<div class="wc-list">${list.map((x) => awardRowHtml(x, canIssue, canReview)).join("")}</div>`
+          : `<div class="wc-empty">尚無獎懲紀錄。${canIssue ? "<br />點擊右上角「＋ 開單」新增。" : ""}</div>`}
+      </section>`;
+    const addBtn = pane.querySelector("#wdAwardAdd");
+    if (addBtn) addBtn.onclick = () => openAwardModal(ctx, st);
+    pane.querySelectorAll("[data-award-review]").forEach((b) => {
+      b.onclick = () => approveDutyAward(ctx, st, b.getAttribute("data-award-review"));
+    });
+    pane.querySelectorAll("[data-award-pdf]").forEach((b) => {
+      b.onclick = () => exportAwardPdf(ctx, st, b.getAttribute("data-award-pdf"));
+    });
+    pane.querySelectorAll("[data-award-del]").forEach((b) => {
+      b.onclick = async () => {
+        const okDel = await confirmDutyModal("確定要刪除此獎懲單嗎？刪除後無法復原。", { title: "刪除獎懲單", okText: "刪除" });
+        if (!okDel) return;
+        const id = b.getAttribute("data-award-del");
+        try {
+          await dutyAwardsCol(ctx.communityId).doc(String(id)).delete();
+          toast("已刪除獎懲單");
+        } catch (e) {
+          console.warn("delete award failed", e);
+          toast("刪除失敗，請稍後再試", true);
+        }
+      };
+    });
+  }
+
   /* ---- tab 整合 ---- */
   function switchDutySub(ctx, st, sub) {
     clearSubs(st.dutySchedSubs);
     clearSubs(st.dutyPunchSubs);
+    clearSubs(st.dutyAwardSubs);
     st.dutySub = sub;
     if (sub === "schedule") setupDutySchedule(ctx, st, st.dutyRerender);
     else if (sub === "punch") setupDutyPunch(ctx, st, st.dutyRerender);
+    else if (sub === "award") setupDutyAward(ctx, st, st.dutyRerender);
     else if (sub === "accounts") loadDutyStaff(ctx.communityId, st, st.dutyRerender);
     if (typeof st.dutyRerender === "function") st.dutyRerender();
   }
   function dutySubKey(v) {
-    return v === "punch" ? "punch" : (v === "accounts" ? "accounts" : (v === "settings" ? "settings" : "schedule"));
+    return ["schedule", "punch", "award", "accounts", "settings"].includes(v) ? v : "schedule";
   }
   function renderDutyTab(root, ctx, st) {
     const allSubs = [
       { key: "schedule", label: "班表" },
       { key: "punch", label: "打卡" },
+      { key: "award", label: "獎懲" },
       { key: "accounts", label: "帳號" },
       { key: "settings", label: "設定" },
     ];
@@ -2727,6 +3211,7 @@
     }
     if (sub === "schedule") renderDutySchedulePane(pane, ctx, st);
     else if (sub === "punch") renderDutyPunchPane(pane, ctx, st);
+    else if (sub === "award") renderDutyAwardPane(pane, ctx, st);
     else if (sub === "accounts") renderDutyAccountsPane(pane, ctx, st);
     else renderDutySettingsPane(pane, ctx, st);
   }
@@ -2736,11 +3221,13 @@
     st.dutyStaff = st.dutyStaff || [];
     st.dutySchedSubs = [];
     st.dutyPunchSubs = [];
-    track(() => { clearSubs(st.dutySchedSubs); clearSubs(st.dutyPunchSubs); });
+    st.dutyAwardSubs = [];
+    track(() => { clearSubs(st.dutySchedSubs); clearSubs(st.dutyPunchSubs); clearSubs(st.dutyAwardSubs); });
     subscribeDutySettings(ctx.communityId, (d) => { st.dutySettings = mergedDuty(d); if (typeof rerender === "function") rerender(); });
     loadDutyStaff(ctx.communityId, st, rerender);
     if (st.dutySub === "schedule" && isPermEnabled("duty.schedule")) setupDutySchedule(ctx, st, rerender);
     else if (st.dutySub === "punch" && isPermEnabled("duty.punch")) setupDutyPunch(ctx, st, rerender);
+    else if (st.dutySub === "award" && isPermEnabled("duty.award")) setupDutyAward(ctx, st, rerender);
   }
 
   /* ==================================================================== */
@@ -3898,8 +4385,18 @@
       return { key: key || it.key, id, name: name || key || it.key, area };
     }));
 
+    /* 依社區編號排序 */
+    items.sort((a, b) => String(a.key || "").localeCompare(String(b.key || ""), "en", { numeric: true, sensitivity: "base" }));
+
     const areas = [];
     items.forEach((x) => { if (x.area && !areas.includes(x.area)) areas.push(x.area); });
+    const AREA_ORDER = ["台北", "新北", "桃園"];
+    areas.sort((a, b) => {
+      const ia = AREA_ORDER.indexOf(a);
+      const ib = AREA_ORDER.indexOf(b);
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      return String(a).localeCompare(String(b), "zh-Hant");
+    });
     let activeArea = "";
 
     const renderList = () => {
@@ -4369,6 +4866,50 @@
       else if (k === "supervise") openCleanTab("supervise");
     });
     if (els.userChip) els.userChip.onclick = () => openProfileModal();
+    // 通知彈跳視窗：於原頁面上層覆蓋（iframe 載入 message.html，90% 大小）
+    function closeMsgOverlay() {
+      const ov = document.getElementById("wcNotifyModal");
+      if (!ov) return;
+      ov.hidden = true;
+      const fr = ov.querySelector("iframe");
+      if (fr) { try { fr.src = "about:blank"; } catch (e) {} }
+    }
+    function openMsgOverlay(url) {
+      let ov = document.getElementById("wcNotifyModal");
+      if (!ov) {
+        ov = document.createElement("div");
+        ov.className = "wc-notify-modal";
+        ov.id = "wcNotifyModal";
+        ov.hidden = true;
+        ov.innerHTML =
+          '<div class="wc-notify-backdrop" data-nw-msg-close="1"></div>' +
+          '<div class="wc-notify-panel" role="dialog" aria-modal="true" aria-label="訊息通知">' +
+            '<button class="wc-notify-close" type="button" data-nw-msg-close="1" aria-label="關閉">×</button>' +
+            '<iframe title="訊息通知" src="about:blank"></iframe>' +
+          '</div>';
+        document.body.appendChild(ov);
+        ov.addEventListener("click", (ev) => {
+          const t = ev.target;
+          if (t && t.closest && t.closest("[data-nw-msg-close]")) closeMsgOverlay();
+        });
+        try {
+          window.addEventListener("message", (ev) => {
+            const d = ev && ev.data ? ev.data : null;
+            if (d && d.type === "NW_MSG_CLOSE") closeMsgOverlay();
+          });
+          document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeMsgOverlay(); });
+        } catch (e) {}
+      }
+      const fr = ov.querySelector("iframe");
+      if (fr) { try { fr.src = url; } catch (e) {} }
+      ov.hidden = false;
+    }
+    const notifyBtn = document.getElementById("wcNotifyBtn");
+    if (notifyBtn) notifyBtn.onclick = () => {
+      const cid = (currentCtx && currentCtx.communityId) || activeCommunityId();
+      const url = "message.html" + (cid ? `?c=${encodeURIComponent(cid)}` : "");
+      openMsgOverlay(url);
+    };
     bindProfileModal();
 
     auth.onAuthStateChanged(async (user) => {

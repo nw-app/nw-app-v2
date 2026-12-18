@@ -48,6 +48,7 @@
       key: "duty", label: "勤務", children: [
         { key: "duty.schedule", label: "班表" },
         { key: "duty.punch", label: "打卡" },
+        { key: "duty.award", label: "獎懲" },
         { key: "duty.accounts", label: "帳號" },
         { key: "duty.settings", label: "設定" },
       ],
@@ -72,8 +73,8 @@
 
   function defaultKeys() { return ALL_KEYS.slice(); }
 
-  /* 資料結構版本：v2 於「打卡」「勤務」新增子分頁；v3 於「功能」新增「督勤」 */
-  const SCHEMA_VERSION = 3;
+  /* 資料結構版本：v2 於「打卡」「勤務」新增子分頁；v3 於「功能」新增「督勤」；v4 於「勤務」新增「獎懲」 */
+  const SCHEMA_VERSION = 4;
   const V2_ADDED = {
     "record.checkin": "record",
     "record.schedule": "record",
@@ -87,6 +88,9 @@
     "func.supervise.punch": "func",
     "func.supervise.record": "func",
     "func.supervise.settings": "func",
+  };
+  const V4_ADDED = {
+    "duty.award": "duty",
   };
   /* 舊版設定的相容處理：本次新增的子分頁沿用其父層分頁原本的勾選狀態 */
   function migrateRaw(raw) {
@@ -103,6 +107,7 @@
         const set = new Set(dst[cat].map(String));
         if (ver < 2) Object.keys(V2_ADDED).forEach((k) => { if (set.has(V2_ADDED[k])) set.add(k); });
         if (ver < 3) Object.keys(V3_ADDED).forEach((k) => { if (set.has(V3_ADDED[k])) set.add(k); });
+        if (ver < 4) Object.keys(V4_ADDED).forEach((k) => { if (set.has(V4_ADDED[k])) set.add(k); });
         dst[cat] = Array.from(set);
       });
       out[scope] = dst;

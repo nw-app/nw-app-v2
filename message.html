@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>訊息通知｜社區系統</title>
+    <link rel="icon" type="image/svg+xml" href="logo.svg?v=4" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#d32f2f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="icon-192.png?v=2" />
+    <link rel="stylesheet" href="css/pwa.css" />
+    <style>
+      :root{
+        --msg-red:#d32f2f;--msg-red-dark:#b71c1c;
+        --msg-bg:#eef1f5;--msg-ink:#1f2937;--msg-muted:#6b7280;
+        --msg-line:rgba(17,24,39,.10);
+      }
+      *{box-sizing:border-box;}
+      html,body{margin:0;padding:0;height:100%;}
+      body{
+        background:var(--msg-bg);color:var(--msg-ink);
+        font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif;
+        -webkit-text-size-adjust:100%;
+      }
+      .msg-app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;}
+      .msg-hd{
+        position:sticky;top:0;z-index:10;
+        display:flex;align-items:center;gap:10px;
+        padding:12px 14px;
+        padding-top:calc(12px + env(safe-area-inset-top,0px));
+        background:linear-gradient(135deg,var(--msg-red),var(--msg-red-dark));
+        color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.18);
+      }
+      .msg-hd-back{
+        width:38px;height:38px;flex:0 0 auto;border-radius:50%;
+        border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);
+        color:#fff;display:inline-flex;align-items:center;justify-content:center;
+        cursor:pointer;-webkit-tap-highlight-color:transparent;
+      }
+      .msg-hd-back svg{width:20px;height:20px;}
+      .msg-hd-title{font-size:17px;font-weight:900;letter-spacing:.3px;min-width:0;flex:1 1 auto;}
+      .msg-hd-title small{display:block;font-size:11.5px;font-weight:700;opacity:.9;}
+      .msg-hd-mark{
+        height:34px;padding:0 12px;border-radius:10px;flex:0 0 auto;
+        border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.16);
+        color:#fff;font-weight:900;font-size:12.5px;cursor:pointer;
+        -webkit-tap-highlight-color:transparent;
+      }
+      .msg-bd{flex:1 1 auto;padding:12px 12px calc(24px + env(safe-area-inset-bottom,0px));}
+      .msg-empty{padding:56px 16px;text-align:center;color:var(--msg-muted);font-size:14px;font-weight:700;}
+      .msg-list{display:grid;gap:10px;}
+      .msg-item{
+        display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;width:100%;
+        text-align:left;padding:14px;border-radius:14px;background:#fff;
+        border:1px solid var(--msg-line);box-shadow:0 6px 16px rgba(17,24,39,.06);
+        cursor:pointer;-webkit-tap-highlight-color:transparent;
+      }
+      .msg-item:active{background:rgba(17,24,39,.03);}
+      .msg-item.unread{border-color:rgba(211,47,47,.35);background:rgba(211,47,47,.045);}
+      .msg-avatar{
+        width:42px;height:42px;border-radius:12px;display:grid;place-items:center;
+        color:#fff;font-weight:900;font-size:17px;flex:0 0 auto;
+      }
+      .msg-main{display:grid;gap:5px;min-width:0;}
+      .msg-head{display:flex;align-items:center;gap:8px;min-width:0;}
+      .msg-title{font-size:14.5px;font-weight:900;color:var(--msg-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+      .msg-dot{width:8px;height:8px;border-radius:50%;background:var(--msg-red);flex:0 0 auto;}
+      .msg-body{font-size:13px;color:var(--msg-muted);line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+      .msg-foot{display:flex;align-items:center;gap:8px;margin-top:2px;}
+      .msg-tag{font-size:11px;font-weight:900;padding:2px 8px;border-radius:999px;background:rgba(211,47,47,.1);color:var(--msg-red-dark);}
+      .msg-time{font-size:11.5px;color:var(--msg-muted);margin-left:auto;}
+      .msg-toast{
+        position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));
+        transform:translateX(-50%);z-index:99;
+        padding:10px 16px;border-radius:999px;background:rgba(17,24,39,.92);color:#fff;
+        font-size:13px;font-weight:800;opacity:0;transition:opacity .2s ease;pointer-events:none;
+      }
+      .msg-toast.show{opacity:1;}
+    </style>
+  </head>
+  <body>
+    <div class="msg-app">
+      <header class="msg-hd">
+        <button class="msg-hd-back" type="button" id="msgBack" aria-label="返回" title="返回">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M14.5 5.5 8 12l6.5 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div class="msg-hd-title">訊息通知<small id="msgSub">帳號訊息與推播通知</small></div>
+        <button class="msg-hd-mark" type="button" id="msgMarkAll">全部已讀</button>
+      </header>
+      <main class="msg-bd">
+        <div class="msg-empty" id="msgEmpty">載入中…</div>
+        <div class="msg-list" id="msgList"></div>
+      </main>
+    </div>
+    <div class="msg-toast" id="msgToast" role="status" aria-live="polite"></div>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script>
+    (function () {
+      "use strict";
+      if (!window.firebase || typeof firebase.auth !== "function") return;
+      try { firebase.initializeApp(window.FIREBASE_CONFIG || {}); } catch (e) {}
+      const auth = firebase.auth();
+      const db = firebase.firestore();
+      try {
+        db.settings({
+          experimentalAutoDetectLongPolling: true,
+          experimentalForceLongPolling: true,
+          useFetchStreams: false,
+          ignoreUndefinedProperties: true,
+        });
+      } catch (e) {}
+
+      const MAX_ITEMS = 100;
+      const MAX_READ_IDS = 500;
+
+      const MODULE_META = {
+        parcel: { label: "包裹郵件", url: "parcel.html", color: "#f59e0b" },
+        visitor: { label: "訪客登記", url: "visitor-resident.html", color: "#3b82f6" },
+        community: { label: "社區園地", url: "bulletin-community.html", color: "#d32f2f" },
+        finance: { label: "財務報表", url: "bulletin-finance.html", color: "#10b981" },
+        meeting: { label: "會議紀錄", url: "bulletin-meeting.html", color: "#8b5cf6" },
+        repair: { label: "修繕報告", url: "bulletin-repair.html", color: "#ef4444" },
+        clean: { label: "清潔通報", url: "bulletin-clean.html", color: "#06b6d4" },
+        activity: { label: "社區活動", url: "bulletin-activity.html", color: "#ec4899" },
+        facility: { label: "公設預約", url: "facility.html", color: "#6366f1" },
+        duty_award: { label: "勤務獎懲", url: "worker-duty.html", color: "#d32f2f" },
+        system: { label: "系統通知", url: "message.html", color: "#6b7280" },
+      };
+
+      const state = {
+        uid: "",
+        cid: "",
+        all: [],
+        mine: [],
+        live: [],
+        readIds: new Set(),
+        unsubAll: null,
+        unsubMine: null,
+        unsubReads: null,
+      };
+
+      const el = (id) => { try { return document.getElementById(id); } catch (e) { return null; } };
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+      function moduleMeta(type) { return MODULE_META[String(type || "").trim()] || MODULE_META.system; }
+
+      function toMillis(v) {
+        try {
+          if (v && typeof v.toMillis === "function") return v.toMillis();
+          if (v && typeof v.seconds === "number") return v.seconds * 1000;
+        } catch (e) {}
+        return 0;
+      }
+
+      function normalizeDoc(doc) {
+        const v = (doc && doc.data && doc.data()) || {};
+        const type = String(v.type || "").trim();
+        const meta = moduleMeta(type);
+        return {
+          id: String(doc.id || ""),
+          type,
+          module: String(v.module || meta.label).trim() || meta.label,
+          title: String(v.title || meta.label).trim() || meta.label,
+          body: String(v.body || "").trim(),
+          url: String(v.url || meta.url).trim() || meta.url,
+          refId: String(v.refId || "").trim(),
+          senderName: String(v.senderName || "").trim(),
+          createdAtMs: Number(v.createdAtMs || 0) || toMillis(v.createdAt),
+          live: false,
+        };
+      }
+
+      function itemKey(item) { return `${item.type}|${item.refId}|${item.title}`; }
+
+      function mergedList() {
+        const map = new Map();
+        const push = (item) => {
+          if (!item) return;
+          const key = itemKey(item);
+          const prev = map.get(key);
+          if (!prev || (prev.live && !item.live)) map.set(key, item);
+        };
+        state.live.forEach(push);
+        state.all.forEach(push);
+        state.mine.forEach(push);
+        return Array.from(map.values())
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+          .slice(0, MAX_ITEMS);
+      }
+
+      function relativeTime(ms) {
+        const t = Number(ms || 0);
+        if (!t) return "";
+        const diff = Date.now() - t;
+        if (diff < 60 * 1000) return "剛剛";
+        if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} 分鐘前`;
+        if (diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)} 小時前`;
+        if (diff < 7 * 24 * 60 * 60 * 1000) return `${Math.floor(diff / 86400000)} 天前`;
+        try {
+          const d = new Date(t);
+          return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+        } catch (e) {}
+        return "";
+      }
+
+      function render() {
+        const list = mergedList();
+        const listEl = el("msgList");
+        const emptyEl = el("msgEmpty");
+        if (!listEl) return;
+        listEl.innerHTML = "";
+        if (emptyEl) {
+          emptyEl.hidden = list.length > 0;
+          emptyEl.textContent = state.uid ? "目前沒有訊息" : "載入中…";
+        }
+        list.forEach((item) => {
+          const unread = Boolean(item.id) && !state.readIds.has(item.id);
+          const meta = moduleMeta(item.type);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "msg-item" + (unread ? " unread" : "");
+          btn.innerHTML =
+            `<span class="msg-avatar" style="background:${esc(meta.color)}">${esc((item.module || meta.label).trim().slice(0, 1))}</span>` +
+            `<span class="msg-main">` +
+              `<span class="msg-head"><span class="msg-title">${esc(item.title)}</span>${unread ? '<span class="msg-dot" aria-label="未讀"></span>' : ""}</span>` +
+              `<span class="msg-body">${esc(item.body || item.module)}</span>` +
+              `<span class="msg-foot"><span class="msg-tag">${esc(item.module || meta.label)}</span><span class="msg-time">${esc(relativeTime(item.createdAtMs))}</span></span>` +
+            `</span>`;
+          btn.addEventListener("click", () => openItem(item));
+          listEl.appendChild(btn);
+        });
+      }
+
+      function writeReadIds() {
+        const { cid, uid } = state;
+        if (!cid || !uid) return;
+        const ids = Array.from(state.readIds).slice(-MAX_READ_IDS);
+        db.collection("communities").doc(cid).collection("notificationReads").doc(uid)
+          .set({ ids, updatedAt: Date.now() }, { merge: true })
+          .catch(() => {});
+      }
+
+      function markRead(id) {
+        const key = String(id || "").trim();
+        if (!key || state.readIds.has(key)) return;
+        state.readIds.add(key);
+        writeReadIds();
+      }
+
+      function markAllRead() {
+        let changed = false;
+        mergedList().forEach((item) => {
+          if (item.id && !state.readIds.has(item.id)) { state.readIds.add(item.id); changed = true; }
+        });
+        if (!changed) return;
+        render();
+        writeReadIds();
+        toast("已全部標為已讀");
+      }
+
+      function openItem(item) {
+        if (item && item.id) markRead(item.id);
+        const url = String((item && item.url) || "").trim();
+        if (!url) { render(); return; }
+        try { location.href = url; } catch (e) {}
+      }
+
+      function showToast(msg) {
+        const t = el("msgToast");
+        if (!t) return;
+        t.textContent = String(msg || "");
+        t.classList.add("show");
+        setTimeout(() => t.classList.remove("show"), 1800);
+      }
+      const toast = showToast;
+
+      function getParam(k) {
+        try { return new URLSearchParams(location.search).get(k) || ""; } catch (e) { return ""; }
+      }
+
+      function rawCommunityKey() {
+        const p = String(getParam("c") || "").trim();
+        if (p && p !== "default") return p;
+        try {
+          const stored = String(localStorage.getItem("csp_active_community_v1") || "").trim();
+          if (stored && stored !== "default") return stored;
+        } catch (e) {}
+        return "";
+      }
+
+      async function resolveCommunityDocId(key) {
+        const k = String(key || "").trim();
+        if (!k || k === "default") return k;
+        try {
+          const byId = await db.collection("communities").doc(k).get();
+          if (byId && byId.exists) return k;
+        } catch (e) {}
+        try {
+          const snap = await db.collection("communities").where("username", "==", k).limit(1).get();
+          if (snap && snap.size) return String(snap.docs[0].id || k);
+        } catch (e) {}
+        return k;
+      }
+
+      function stopListeners() {
+        [state.unsubAll, state.unsubMine, state.unsubReads].forEach((fn) => { if (typeof fn === "function") { try { fn(); } catch (e) {} } });
+        state.unsubAll = state.unsubMine = state.unsubReads = null;
+      }
+
+      function startListeners() {
+        stopListeners();
+        const { cid, uid } = state;
+        if (!cid || !uid) return;
+        const base = db.collection("communities").doc(cid);
+        try {
+          state.unsubAll = base.collection("notifications").where("audience", "==", "all").onSnapshot(
+            (snap) => { state.all = (snap && snap.docs ? snap.docs : []).map(normalizeDoc); render(); },
+            () => {}
+          );
+        } catch (e) {}
+        try {
+          state.unsubMine = base.collection("notifications").where("toUid", "==", uid).onSnapshot(
+            (snap) => { state.mine = (snap && snap.docs ? snap.docs : []).map(normalizeDoc); render(); },
+            () => {}
+          );
+        } catch (e) {}
+        try {
+          state.unsubReads = base.collection("notificationReads").doc(uid).onSnapshot(
+            (doc) => {
+              const v = doc && doc.exists ? doc.data() || {} : {};
+              const ids = Array.isArray(v.ids) ? v.ids : [];
+              state.readIds = new Set(ids.map((x) => String(x || "").trim()).filter(Boolean));
+              render();
+            },
+            () => {}
+          );
+        } catch (e) {}
+      }
+
+      function handleForeground(data) {
+        if (!data) return;
+        if (String(data.callId || "").trim()) return;
+        const type = String(data.type || data.module || "").trim();
+        const meta = moduleMeta(type);
+        const item = {
+          id: "",
+          type,
+          module: String(data.module || meta.label).trim() || meta.label,
+          title: String(data.title || meta.label).trim() || meta.label,
+          body: String(data.body || "").trim(),
+          url: String(data.url || meta.url).trim() || meta.url,
+          refId: String(data.refId || "").trim(),
+          senderName: "",
+          createdAtMs: Date.now(),
+          live: true,
+        };
+        const key = itemKey(item);
+        if (!state.live.some((x) => itemKey(x) === key)) state.live.unshift(item);
+        if (state.live.length > MAX_ITEMS) state.live = state.live.slice(0, MAX_ITEMS);
+        render();
+      }
+
+      async function boot() {
+        const inFrame = (() => { try { return window.parent && window.parent !== window; } catch (e) { return false; } })();
+        el("msgBack") && (el("msgBack").onclick = () => {
+          if (inFrame) { try { window.parent.postMessage({ type: "NW_MSG_CLOSE" }, "*"); } catch (e) {} return; }
+          try { history.length > 1 ? history.back() : (location.href = "member.html"); } catch (e) {}
+        });
+        el("msgMarkAll") && (el("msgMarkAll").onclick = markAllRead);
+        try {
+          navigator.serviceWorker && navigator.serviceWorker.addEventListener("message", (ev) => {
+            const d = ev && ev.data ? ev.data : null;
+            if (d && (d.type === "NOTIFY_PUSH" || d.type === "NOTIFY_OPEN")) handleForeground(d);
+          });
+        } catch (e) {}
+
+        try {
+          auth.onAuthStateChanged(async (user) => {
+            if (!user) {
+              stopListeners();
+              state.uid = state.cid = "";
+              state.all = []; state.mine = []; state.live = []; state.readIds = new Set();
+              render();
+              if (!inFrame) { try { location.href = "member.html"; } catch (e) {} }
+              return;
+            }
+            state.uid = String(user.uid || "").trim();
+            const key = rawCommunityKey();
+            state.cid = key ? await resolveCommunityDocId(key) : "";
+            if (!state.cid) { render(); return; }
+            startListeners();
+            render();
+          });
+        } catch (e) {}
+      }
+
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
+      else boot();
+    })();
+    </script>
+    <script src="js/pwa.js?v=21"></script>
+  </body>
+</html>

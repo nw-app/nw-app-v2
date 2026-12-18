@@ -785,6 +785,22 @@ service cloud.firestore {
         );
       }
 
+      // 勤務管理：獎懲單（幹部／管理員可開立與刪除；工作人員可讀取，且可讀取與自己相關的紀錄）
+      match /duty_awards/{awardId} {
+        allow read: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+          || resource.data.subjectId == request.auth.uid
+        );
+        allow create: if request.auth != null
+          && (isAdmin() || (isCommunityStaff() && userCanAccessCommunitySlug(slug)))
+          && request.resource.data.createdById == request.auth.uid;
+        allow update, delete: if request.auth != null && (
+          isAdmin()
+          || (isCommunityStaff() && userCanAccessCommunitySlug(slug))
+        );
+      }
+
       // 課程系統：分頁設定（courseConfig）／課程內容（courses）／學習紀錄（courseRecords）
       // 讀取：管理員、本社區人員（含工作角色帳號）；寫入：管理員／社區人員
       match /courseConfig/{configId} {

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "nwapp-v1150";
+const CACHE_VERSION = "nwapp-v1163";
 const IS_LOCALHOST = ["localhost", "127.0.0.1"].includes(String(self.location && self.location.hostname || "").trim().toLowerCase());
 const PRECACHE = Array.from(new Set([
   "./",
@@ -6,6 +6,7 @@ const PRECACHE = Array.from(new Set([
   "./system.html",
   "./admin.html",
   "./member.html?v=19",
+  "./message.html?v=2",
   "./special-member.html?v=82",
   "./css/special-member.css?v=59",
   "./photo/logo.png",
@@ -54,7 +55,7 @@ const PRECACHE = Array.from(new Set([
   "./css/system.css?v=15",
   "./css/admin.css?v=107",
   "./css/member.css?v=15",
-  "./css/worker-clean.css?v=90",
+  "./css/worker-clean.css?v=96",
   "./js/index.js?v=14",
   "./js/qrcode-generator.js?v=1",
   "./js/special-member.js?v=59",
@@ -85,8 +86,8 @@ const PRECACHE = Array.from(new Set([
   "./js/bulletin-repair.js?v=6",
   "./js/clean-report.js?v=5",
   "./js/worker-clean.js?v=85",
-  "./js/worker-duty.js?v=111",
-  "./js/worker-tabs.js?v=3",
+  "./js/worker-duty.js?v=119",
+  "./js/worker-tabs.js?v=4",
   "./js/course.js?v=17",
   "./js/punch-flow.js?v=4",
   "./js/live-shared.js?v=2",
