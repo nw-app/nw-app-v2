@@ -1381,6 +1381,22 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 人資系統：僅系統管理員可觀看與編輯
+    // hr_staff：人資主檔（薪資設定、到職/離職、個資等），doc id = users 的 uid
+    match /hr_staff/{uid} {
+      allow read, write: if isAdmin();
+    }
+
+    // hr_payroll：每月薪資核算結果，doc id = `${monthKey}_${uid}`
+    match /hr_payroll/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // hr_settings：人資規則設定（例：payroll_rules 薪資規則）
+    match /hr_settings/{docId} {
+      allow read, write: if isAdmin();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
