@@ -1,0 +1,391 @@
+/* ==========================================================================
+   人資系統（nw-hr.html）樣式
+   沿用 css/system.css 的設計語彙（框架、卡片、彈窗、按鈕、表單）
+   以電腦／平板橫屏為主，手機直屏亦可響應式使用
+   ========================================================================== */
+
+:root {
+  --hr-green: #15803d;
+  --hr-green-bg: rgba(22, 163, 74, 0.12);
+  --hr-amber: #b45309;
+  --hr-amber-bg: rgba(245, 158, 11, 0.16);
+  --hr-blue: #1d4ed8;
+  --hr-blue-bg: rgba(37, 99, 235, 0.12);
+}
+
+/* 框架：改為 3 列（頁首／頁中上：標題＋分頁＋工具列／內容） */
+.layout {
+  height: 100dvh;
+  height: 100svh;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(52px, 8vh) auto minmax(0, 1fr);
+  background: var(--bg);
+}
+.frame-midtop {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 10px 16px;
+}
+.frame-midtop .frame-title { justify-content: flex-start; }
+.hr-hd-actions { display: flex; align-items: center; gap: 10px; }
+
+/* 分頁列 */
+.hr-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.hr-tabs::-webkit-scrollbar { display: none; }
+.hr-tabs button {
+  flex: 0 0 auto;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(17, 24, 39, 0.14);
+  background: #fff;
+  color: rgba(31, 41, 55, 0.82);
+  font-weight: 900;
+  font-size: 13.5px;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: transform 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+.hr-tabs button svg { width: 17px; height: 17px; }
+.hr-tabs button:hover { transform: translateY(-1px); box-shadow: 0 8px 18px rgba(17, 24, 39, 0.1); }
+.hr-tabs button[aria-current="page"] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.hr-tabs button .hr-tab-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.08);
+  font-size: 11px;
+  font-weight: 900;
+}
+.hr-tabs button[aria-current="page"] .hr-tab-badge { background: rgba(255, 255, 255, 0.26); color: #fff; }
+
+/* 工具列 */
+.hr-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.hr-toolbar .hr-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hr-toolbar .hr-field > label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hr-toolbar input[type="month"],
+.hr-toolbar input[type="search"],
+.hr-toolbar select {
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(17, 24, 39, 0.14);
+  background: #fff;
+  padding: 0 12px;
+  font-size: 13px;
+  outline: none;
+}
+.hr-toolbar input[type="search"] { min-width: 180px; flex: 1 1 180px; }
+.hr-toolbar .hr-spacer { margin-left: auto; }
+.hr-toolbar .btn { height: 38px; }
+.hr-toolbar .icon-btn { width: 38px; min-width: 38px; height: 38px; min-height: 38px; }
+
+/* 內容區 */
+.frame-bd { display: flex; flex-direction: column; gap: 12px; }
+.content { flex: 1 1 auto; height: auto; min-height: 0; display: grid; gap: 14px; align-content: start; padding-bottom: 20px; }
+
+/* 統計卡 */
+.hr-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.hr-stat {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 26px rgba(17, 24, 39, 0.06);
+  padding: 14px 16px;
+  display: grid;
+  gap: 6px;
+  position: relative;
+  overflow: hidden;
+}
+.hr-stat::after {
+  content: "";
+  position: absolute;
+  right: -22px;
+  top: -22px;
+  width: 76px;
+  height: 76px;
+  border-radius: 999px;
+  background: rgba(211, 47, 47, 0.07);
+}
+.hr-stat .k { font-size: 12.5px; font-weight: 900; color: var(--muted); letter-spacing: 0.2px; }
+.hr-stat .v { font-size: clamp(20px, 3vw, 28px); font-weight: 950; line-height: 1.05; color: #1f2937; }
+.hr-stat .s { font-size: 12px; color: var(--muted); font-weight: 700; }
+.hr-stat.accent { background: linear-gradient(135deg, #d32f2f 0%, #b71c1c 100%); border-color: transparent; }
+.hr-stat.accent .k, .hr-stat.accent .s { color: rgba(255, 255, 255, 0.86); }
+.hr-stat.accent .v { color: #fff; }
+.hr-stat.accent::after { background: rgba(255, 255, 255, 0.14); }
+.hr-stat.green { border-color: rgba(22, 163, 74, 0.28); }
+.hr-stat.green .v { color: var(--hr-green); }
+.hr-stat.blue { border-color: rgba(37, 99, 235, 0.24); }
+.hr-stat.blue .v { color: var(--hr-blue); }
+
+/* 圖表（簡易橫條） */
+.hr-bars { display: grid; gap: 12px; }
+.hr-bar-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 92px; align-items: center; gap: 12px; }
+.hr-bar-label { font-size: 13px; font-weight: 900; color: rgba(31, 41, 55, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hr-bar-track { height: 14px; border-radius: 999px; background: rgba(17, 24, 39, 0.06); overflow: hidden; }
+.hr-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ef5350, #d32f2f); }
+.hr-bar-fill.green { background: linear-gradient(90deg, #4ade80, #15803d); }
+.hr-bar-fill.blue { background: linear-gradient(90deg, #60a5fa, #1d4ed8); }
+.hr-bar-value { font-size: 13px; font-weight: 900; text-align: right; color: rgba(31, 41, 55, 0.85); }
+
+/* 資料表 */
+.hr-table-wrap {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 26px rgba(17, 24, 39, 0.06);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.hr-table-scroll { overflow: auto; -webkit-overflow-scrolling: touch; }
+.hr-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px; }
+.hr-table th, .hr-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(17, 24, 39, 0.07); white-space: nowrap; }
+.hr-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel-2);
+  font-weight: 900;
+  color: rgba(31, 41, 55, 0.85);
+  z-index: 2;
+  border-bottom: 1px solid rgba(17, 24, 39, 0.12);
+}
+.hr-table tbody tr:hover { background: rgba(211, 47, 47, 0.04); }
+.hr-table td.num, .hr-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.hr-table td.wrap { white-space: normal; }
+.hr-table tfoot td { position: sticky; bottom: 0; background: #fff; font-weight: 950; border-top: 2px solid rgba(17, 24, 39, 0.14); }
+.hr-table .hr-sub { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.hr-table tr.is-sel { background: rgba(211, 47, 47, 0.07) !important; }
+
+.hr-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  border: 1px solid rgba(17, 24, 39, 0.14);
+  background: var(--panel-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hr-pill.work { background: var(--hr-blue-bg); border-color: rgba(37, 99, 235, 0.24); color: var(--hr-blue); }
+.hr-pill.company { background: rgba(211, 47, 47, 0.1); border-color: rgba(211, 47, 47, 0.24); color: #9f1c1c; }
+.hr-pill.ok { background: var(--hr-green-bg); border-color: rgba(22, 163, 74, 0.24); color: var(--hr-green); }
+.hr-pill.warn { background: var(--hr-amber-bg); border-color: rgba(245, 158, 11, 0.32); color: var(--hr-amber); }
+.hr-pill.mute { background: rgba(17, 24, 39, 0.06); }
+
+/* 人員卡片清單（手機直屏用） */
+.hr-cards { display: grid; gap: 12px; }
+.hr-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 26px rgba(17, 24, 39, 0.06);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.hr-card-top { display: flex; align-items: center; gap: 10px; }
+.hr-card-avatar {
+  width: 44px; height: 44px; border-radius: 999px; overflow: hidden; flex: 0 0 44px;
+  border: 1px solid rgba(17, 24, 39, 0.12); background: rgba(17, 24, 39, 0.04);
+  display: grid; place-items: center;
+}
+.hr-card-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hr-card-avatar .fb { font-weight: 950; color: rgba(31, 41, 55, 0.75); }
+.hr-card-name { font-weight: 950; font-size: 15px; }
+.hr-card-sub { font-size: 12px; color: var(--muted); font-weight: 800; margin-top: 2px; }
+.hr-kv { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 4px 10px; font-size: 12.5px; }
+.hr-kv .k { color: var(--muted); font-weight: 800; }
+.hr-kv .v { color: rgba(31, 41, 55, 0.9); font-weight: 850; }
+
+.hr-empty {
+  padding: 28px 18px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(17, 24, 39, 0.18);
+  background: var(--panel-2);
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.hr-loading { padding: 22px; text-align: center; color: var(--muted); font-weight: 800; }
+
+/* 卡片標題列 */
+.hr-card-hd {
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid rgba(17, 24, 39, 0.08);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hr-card-hd h2 { margin: 0; font-size: 16px; font-weight: 950; }
+.hr-card-hd p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.hr-card-hd .hr-hd-actions { flex-wrap: wrap; }
+
+/* 薪資明細彈窗內的表 */
+.hr-pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hr-pay-block { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.hr-pay-block > h4 { margin: 0; padding: 9px 12px; font-size: 13px; font-weight: 950; background: var(--panel-2); border-bottom: 1px solid var(--border); }
+.hr-pay-block.earn > h4 { color: var(--hr-green); }
+.hr-pay-block.ded > h4 { color: #9f1c1c; }
+.hr-pay-line { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; font-size: 13px; border-bottom: 1px dashed rgba(17, 24, 39, 0.08); }
+.hr-pay-line:last-child { border-bottom: 0; }
+.hr-pay-line .k { color: rgba(31, 41, 55, 0.82); font-weight: 800; }
+.hr-pay-line .v { font-weight: 950; font-variant-numeric: tabular-nums; }
+.hr-pay-line.total { background: rgba(17, 24, 39, 0.03); }
+.hr-pay-net {
+  margin-top: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, #d32f2f 0%, #b71c1c 100%);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.hr-pay-net .k { font-size: 13px; font-weight: 900; opacity: 0.9; }
+.hr-pay-net .v { font-size: 24px; font-weight: 950; font-variant-numeric: tabular-nums; }
+
+/* 分段切換（月份／區間） */
+.hr-seg { display: inline-flex; gap: 6px; padding: 4px; border-radius: 12px; border: 1px solid rgba(17, 24, 39, 0.12); background: rgba(17, 24, 39, 0.03); }
+.hr-seg button { height: 32px; padding: 0 12px; border-radius: 9px; border: 0; background: transparent; font-weight: 900; font-size: 12.5px; color: rgba(31, 41, 55, 0.8); cursor: pointer; }
+.hr-seg button[aria-pressed="true"] { background: #fff; box-shadow: 0 6px 14px rgba(17, 24, 39, 0.08); color: #9f1c1c; }
+
+/* 使用者選單 */
+.hr-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 200px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 18px 46px rgba(17, 24, 39, 0.18);
+  padding: 8px;
+  z-index: 60;
+  display: grid;
+  gap: 4px;
+}
+.hr-menu[hidden] { display: none; }
+.hr-menu .hr-menu-hd { padding: 8px 10px; font-size: 12.5px; color: var(--muted); font-weight: 800; border-bottom: 1px solid rgba(17, 24, 39, 0.08); }
+.hr-menu button { text-align: left; padding: 10px 12px; border-radius: 10px; border: 0; background: transparent; font-weight: 900; font-size: 13.5px; color: rgba(31, 41, 55, 0.9); cursor: pointer; display: flex; align-items: center; gap: 9px; }
+.hr-menu button:hover { background: rgba(17, 24, 39, 0.05); }
+.hr-menu button.danger { color: #9f1c1c; }
+.hr-hd-userwrap { position: relative; }
+
+.hr-note { font-size: 12px; color: var(--muted); line-height: 1.65; }
+
+/* Toast */
+#hrToast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 20px);
+  max-width: min(90vw, 520px);
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: rgba(17, 24, 39, 0.94);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 16px 40px rgba(17, 24, 39, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+  z-index: 200;
+}
+#hrToast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* PDF 產生用的離屏容器 */
+.hr-pdfhost { position: fixed; left: -10000px; top: 0; }
+.hr-pdfpage { background: #fff; padding: 28px 30px; box-sizing: border-box; color: #111; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+.hr-pdfpage .pdf-doc { color: #111; }
+.hr-pdf-hd { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #d32f2f; padding-bottom: 10px; margin-bottom: 12px; }
+.hr-pdf-hd .brand { display: flex; align-items: center; gap: 10px; }
+.hr-pdf-hd .brand .lg { width: 40px; height: 40px; }
+.hr-pdf-hd .brand .t1 { font-size: 18px; font-weight: 950; }
+.hr-pdf-hd .brand .t2 { font-size: 12px; color: #555; }
+.hr-pdf-hd .doc-title { font-size: 20px; font-weight: 950; color: #b71c1c; }
+.hr-pdf-meta { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 12.5px; color: #333; margin-bottom: 14px; }
+.hr-pdf-meta b { color: #111; }
+.hr-pdf-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.hr-pdf-tbl th, .hr-pdf-tbl td { border: 1px solid #cbd5e1; padding: 6px 9px; text-align: left; }
+.hr-pdf-tbl th { background: #f1f5f9; font-weight: 900; }
+.hr-pdf-tbl td.num, .hr-pdf-tbl th.num { text-align: right; }
+.hr-pdf-tbl tfoot td { font-weight: 950; background: #f8fafc; }
+.hr-pdf-tbl tr.total td { font-weight: 950; background: #fef2f2; }
+.hr-pdf-foot { margin-top: 18px; font-size: 11.5px; color: #64748b; text-align: center; }
+.hr-pdf-sign { margin-top: 26px; display: flex; justify-content: flex-end; gap: 40px; font-size: 13px; }
+.hr-pdf-sign .sg { display: grid; gap: 24px; }
+.hr-pdf-sign .ln { border-top: 1px solid #94a3b8; width: 180px; padding-top: 4px; text-align: center; color: #475569; }
+
+/* 響應式：平板 */
+@media (max-width: 1024px) {
+  .hr-toolbar input[type="search"] { min-width: 140px; }
+}
+
+/* 響應式：手機直屏 */
+@media (max-width: 760px) {
+  .frame-bd { padding: 10px 12px 14px; }
+  .frame-midtop { padding: 8px 12px; }
+  .hr-stat .v { font-size: 22px; }
+  .hr-bar-row { grid-template-columns: 78px minmax(0, 1fr) 76px; gap: 8px; }
+  .hr-pay-grid { grid-template-columns: 1fr; }
+  .hr-table { min-width: 620px; }
+  .hr-toolbar .hr-field > label { display: none; }
+  .hr-toolbar input[type="month"], .hr-toolbar select { flex: 1 1 auto; }
+  .hr-menu { right: 0; left: auto; }
+}
+
+@media (max-width: 480px) {
+  .hr-tabs button { padding: 0 12px; font-size: 12.5px; }
+  .hr-table { min-width: 560px; font-size: 12px; }
+  .hr-table th, .hr-table td { padding: 8px 9px; }
+}

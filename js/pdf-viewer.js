@@ -36,6 +36,8 @@
   const PDF_DB_NAME = 'nw_pdf_viewer';
   const PDF_DB_STORE = 'payloads';
   const PDF_DB_VERSION = 1;
+  /* 啟動器以 window.name 隨導覽帶過來的內容（同一分頁記憶體通道） */
+  const NAME_PREFIX = 'NW_PDF::';
 
   function openPdfDb() {
     return new Promise((resolve, reject) => {
@@ -74,32 +76,62 @@
     }));
   }
 
-  /* 讀取啟動器暫存的 PDF：優先 IndexedDB，其次 localStorage（舊版相容） */
-  async function getPayload() {
-    let key = '';
+  function getQueryKey() {
     try {
-      const params = new URLSearchParams(location.search);
-      key = String(params.get('key') || '').trim();
+      return String(new URLSearchParams(location.search).get('key') || '').trim();
     } catch {
-      return null;
+      return '';
     }
-    if (!key) return null;
-    try {
-      const val = await idbGet(key);
-      if (val && typeof val === 'object') {
-        try { await idbDel(key); } catch {}
-        return val;
-      }
-    } catch {}
+  }
+
+  /* 讀取啟動器以 window.name 帶過來的內容。
+     key 相同時必定採用；若查詢字串因伺服器重寫（例如 clean-URL 301）而遺失 key，
+     仍以同一分頁記憶體中的內容為準，避免誤判為「找不到資料」。 */
+  function readCarried(key) {
+    let raw = '';
+    try { raw = String(window.name || ''); } catch { return null; }
+    if (!raw || raw.indexOf(NAME_PREFIX) !== 0) return null;
+    let obj = null;
+    try { obj = JSON.parse(raw.slice(NAME_PREFIX.length)); } catch { return null; }
+    if (!obj || typeof obj !== 'object' || !obj.dataUrl) return null;
+    if (key && String(obj.key || '') !== key) return null;
+    return obj;
+  }
+
+  function readStored(key) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || !parsed.dataUrl) return null;
       try { localStorage.removeItem(key); } catch {}
-      return parsed && typeof parsed === 'object' ? parsed : null;
+      return parsed;
     } catch {
       return null;
     }
+  }
+
+  /* 讀取啟動器暫存的 PDF：window.name（同分頁記憶體，不受儲存空間限制）
+     → IndexedDB（容量大）→ localStorage（舊版相容）。
+     剛完成導覽時儲存空間可能尚未就緒，故重試數次後才放棄。 */
+  async function getPayload() {
+    const key = getQueryKey();
+    const carried = readCarried(key);
+    if (carried) return carried;
+    if (!key) return null;
+    for (let i = 0; i < 6; i += 1) {
+      try {
+        const val = await idbGet(key);
+        if (val && typeof val === 'object' && val.dataUrl) {
+          try { await idbDel(key); } catch {}
+          return val;
+        }
+      } catch {}
+      const stored = readStored(key);
+      if (stored) return stored;
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+    return null;
   }
 
   function getQuerySource() {
@@ -292,21 +324,15 @@
 
   if (btnClose) {
     btnClose.addEventListener('click', () => {
+      /* 本檢視頁是以同一分頁導覽開啟（location.href），關閉＝回到開啟本頁時的頁面。
+         不可呼叫 window.close()：若整個 App 是由外部以新視窗開啟（window.opener 存在），
+         window.close() 會連整個 App 一起關掉，使用者反而離開原本的頁面。 */
       try {
-        if (window.opener && !window.opener.closed) {
-          window.close();
-          return;
-        }
+        if (window.history.length > 1) { window.history.back(); return; }
       } catch {}
       try {
-        if (history.length > 1 && document.referrer) {
-          history.back();
-          return;
-        }
-      } catch {}
-      try {
-        location.replace(sourceUrl);
-        return;
+        const src = String(sourceUrl || '').trim();
+        if (src && src !== './' && !/pdf-viewer\.html/i.test(src)) { location.replace(src); return; }
       } catch {}
       location.href = './';
     });

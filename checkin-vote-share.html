@@ -16,6 +16,7 @@
         --ink: #111827;
         --muted: #6b7280;
         --ok: #16a34a;
+        --orange: #f97316;
       }
       html,
       body { margin: 0; height: 100%; overflow: hidden; }
@@ -109,9 +110,9 @@
           padding: clamp(5px, 0.9vh, 11px) clamp(7px, 1.1vw, 14px);
           gap: 1px;
         }
-        .stat-label { font-size: clamp(10px, 2.9vw, 13px); }
-        .stat-value { font-size: clamp(20px, 5.4vw, 34px); line-height: 1; }
-        .stat-sub { font-size: clamp(9px, 2.6vw, 12px); }
+        .stat-label { font-size: clamp(12px, 3.4vw, 16px); }
+        .stat-value { font-size: clamp(24px, 6.4vw, 42px); line-height: 1; }
+        .stat-sub { font-size: clamp(11px, 3vw, 15px); }
         /* 掃碼區塊：吸收統計卡讓出的高度（QR 變大） */
         .ck-list-wrap {
           flex: 1 1 auto;
@@ -247,22 +248,31 @@
         padding: clamp(8px, 1.4vh, 18px) clamp(10px, 1.1vw, 18px);
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        /* 標籤（第一列）靠上、附註（最後一列）靠下 */
+        justify-content: flex-start;
         gap: 2px;
         min-width: 0;
       }
-      .stat-label { font-size: clamp(12px, 1.15vw, 17px); font-weight: 800; color: var(--muted); }
+      .stat-label { font-size: clamp(15px, 1.45vw, 22px); font-weight: 800; color: var(--muted); }
       .stat-value {
-        font-size: clamp(24px, 3.8vw, 56px);
+        /* 佔滿標籤與附註之間的空間，數值水平垂直置中 */
+        flex: 1 1 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: clamp(30px, 4.6vw, 68px);
         font-weight: 900;
         line-height: 1.05;
         white-space: nowrap;
-        /* 數值水平置中，並稍微靠右一些 */
         text-align: center;
         padding-left: clamp(2px, 0.8vw, 14px);
       }
-      .stat-value small { font-size: 0.44em; font-weight: 800; color: var(--muted); margin-left: 3px; }
-      .stat-sub { font-size: clamp(11px, 1.05vw, 15px); font-weight: 800; color: var(--muted); }
+      /* 附註單位（戶／）與數值同字級 */
+      .stat-value small { font-size: 1em; font-weight: 800; color: var(--muted); margin-left: 3px; }
+      .stat-sub { font-size: clamp(14px, 1.3vw, 19px); font-weight: 800; color: var(--muted); margin-top: auto; }
+      /* 報到率：「戶數」相關（紅）／「區分所有權」相關（橘） */
+      .stat .ck-count { color: var(--brand); }
+      .stat .ck-share { color: var(--orange); }
       .stat.tone-ok .stat-value { color: var(--ok); }
       .stat.tone-rate .stat-value { color: var(--brand); }
       .stat.tone-pass { border-color: rgba(22, 163, 74, 0.45); background: rgba(22, 163, 74, 0.06); }
@@ -399,12 +409,25 @@
         gap: clamp(4px, 0.6vh, 8px);
       }
       .topic-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+      /* 議題編號：標題上方的紅字 */
+      .topic-no {
+        font-size: clamp(15px, 1.6vw, 24px);
+        font-weight: 900;
+        color: var(--brand);
+      }
       .topic-title {
+        flex: 1 1 auto;
+        min-width: 0;
         font-size: clamp(22px, 2.4vw, 38px);
         font-weight: 900;
+        /* 自動換行，最多兩行，超出以「…」截斷 */
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
         overflow: hidden;
+        white-space: normal;
         text-overflow: ellipsis;
-        white-space: nowrap;
       }
       .topic-tag {
         flex: 0 0 auto;
@@ -446,7 +469,7 @@
         gap: clamp(2px, 0.5vh, 6px);
       }
       .opt-label { font-weight: 800; font-size: clamp(20px, 2.3vw, 36px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .opt-count { font-weight: 800; color: var(--muted); font-size: clamp(12px, 1.15vw, 18px); text-align: left; line-height: 1.35; }
+      .opt-count { font-weight: 800; color: var(--muted); font-size: clamp(15px, 1.45vw, 24px); text-align: left; line-height: 1.35; }
       .opt-bar {
         height: clamp(11px, 2vh, 24px);
         border-radius: 999px;
@@ -463,6 +486,10 @@
       }
       .opt-row.is-pass .opt-bar > i { background: var(--ok); }
       .opt-row.is-pass .opt-count { color: var(--ok); }
+      /* 未投票：附加統計欄（非選項，以虛線框區隔） */
+      .opt-row.is-miss { background: #fff; border-style: dashed; }
+      .opt-row.is-miss .opt-label { color: var(--muted); }
+      .opt-row.is-miss .opt-bar > i { background: #9ca3af; }
       .opt-flag { font-size: clamp(14px, 1.5vw, 22px); font-weight: 800; color: var(--ok); }
       .election-card {
         background: #fff;
@@ -627,13 +654,27 @@
       <main class="share-bd">
         <section class="view view-checkin" id="viewCheckin" aria-label="報到資訊">
           <div class="ck-stats">
-            <div class="stat"><div class="stat-label">應到</div><div class="stat-value" id="ckTotal">0<small>戶</small></div></div>
-            <div class="stat tone-ok"><div class="stat-label">已報到</div><div class="stat-value" id="ckDone">0<small>戶</small></div></div>
-            <div class="stat"><div class="stat-label">未到</div><div class="stat-value" id="ckMiss">0<small>戶</small></div></div>
+            <div class="stat">
+              <div class="stat-label">應到</div>
+              <div class="stat-value" id="ckTotal">0<small>戶</small></div>
+              <!-- 佔位列：與「已報到」卡的下方門檻列等高，讓三張卡的數值在同一水平線對齊 -->
+              <div class="stat-sub" aria-hidden="true">&nbsp;</div>
+            </div>
+            <div class="stat tone-ok">
+              <div class="stat-label">已報到</div>
+              <div class="stat-value" id="ckDone">0<small>戶</small></div>
+              <div class="stat-sub" id="ckDoneTarget">門檻 <span class="ck-count">戶數 —</span></div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">未到</div>
+              <div class="stat-value" id="ckMiss">0<small>戶</small></div>
+              <!-- 佔位列：與「已報到」卡的下方門檻列等高，讓三張卡的數值在同一水平線對齊 -->
+              <div class="stat-sub" aria-hidden="true">&nbsp;</div>
+            </div>
             <div class="stat tone-rate">
-              <div class="stat-label" id="ckRateLabel">報到率（戶數／區分所有權）</div>
-              <div class="stat-value" id="ckRate">0%<small>／0%</small></div>
-              <div class="stat-sub" id="ckTarget">門檻 戶數 50%／區分所有權 50%</div>
+              <div class="stat-label" id="ckRateLabel">報到率（<span class="ck-count">戶數</span>／<span class="ck-share">區分所有權</span>）</div>
+              <div class="stat-value" id="ckRate"><span class="ck-count">0%</span><small class="ck-share">／0%</small></div>
+              <div class="stat-sub" id="ckTarget">門檻 <span class="ck-count">戶數 20%</span>／<span class="ck-share">區分所有權 20%</span></div>
             </div>
             <div class="stat" id="ckVerdictCard">
               <div class="stat-label">報到結果</div>
@@ -752,6 +793,7 @@
           return {
             id: doc.id,
             title: String(v.title || "").trim() || "未命名議題",
+            no: String(v.no || "").trim(),
             enabled: v.enabled !== false,
             singleChoice: v.singleChoice !== false,
             order: Number(v.order || 0) || 0,
@@ -1059,13 +1101,23 @@
           el("ckDone").innerHTML = `${s.doneCount}<small>戶</small>`;
           el("ckMiss").innerHTML = `${s.missCount}<small>戶</small>`;
           const rateLabel = el("ckRateLabel");
-          if (rateLabel) rateLabel.textContent = showOwnership ? "報到率（戶數／區分所有權）" : "報到率（戶數）";
+          if (rateLabel) {
+            rateLabel.innerHTML = showOwnership
+              ? `報到率（<span class="ck-count">戶數</span>／<span class="ck-share">區分所有權</span>）`
+              : `報到率（<span class="ck-count">戶數</span>）`;
+          }
           el("ckRate").innerHTML = showOwnership
-            ? `${pctText(s.countRatePct)}<small>／${s.shareKnown ? pctText(s.shareRatePct) : "—"}</small>`
-            : `${pctText(s.countRatePct)}`;
-          el("ckTarget").textContent = showOwnership
-            ? `門檻 戶數 ${s.targetCountPct}%／區分所有權 ${s.targetSharePct}%`
-            : `門檻 戶數 ${s.targetCountPct}%`;
+            ? `<span class="ck-count">${pctText(s.countRatePct)}</span><small class="ck-share">／${s.shareKnown ? pctText(s.shareRatePct) : "—"}</small>`
+            : `<span class="ck-count">${pctText(s.countRatePct)}</span>`;
+          el("ckTarget").innerHTML = showOwnership
+            ? `門檻 <span class="ck-count">戶數 ${s.targetCountPct}%</span>／<span class="ck-share">區分所有權 ${s.targetSharePct}%</span>`
+            : `門檻 <span class="ck-count">戶數 ${s.targetCountPct}%</span>`;
+          /* 已報到卡片下方：顯示戶數門檻換算戶數（應到 × 門檻%，無條件進位） */
+          const doneTarget = el("ckDoneTarget");
+          if (doneTarget) {
+            const needCount = Math.ceil((Number(s.totalCount || 0) * Number(s.targetCountPct || 0)) / 100);
+            doneTarget.innerHTML = `門檻 <span class="ck-count">戶數 ${needCount}戶</span>`;
+          }
           el("ckVerdict").textContent = s.passed ? "通過" : "未通過";
           el("ckVerdictSub").textContent = s.passed
             ? (showOwnership ? "戶數與區分所有權皆達門檻" : "戶數已達門檻")
@@ -1103,7 +1155,9 @@
           if (chips) {
             chips.innerHTML = topics.map((topic, index) => {
               const active = focusValid && index === focus;
-              return `<button class="topic-chip${active ? " is-active" : ""}" type="button" data-topic-index="${index}">${escapeHtml(topic.title)}</button>`;
+              /* 標籤只顯示議題編號（未設定編號時以「議題N」代替），完整標題放在 title 提示 */
+              const chipLabel = topic.no || `議題${index + 1}`;
+              return `<button class="topic-chip${active ? " is-active" : ""}" type="button" data-topic-index="${index}" title="${escapeHtml(topic.title)}">${escapeHtml(chipLabel)}</button>`;
             }).join("");
           }
 
@@ -1123,16 +1177,31 @@
                 </div>
               `;
             }).join("");
+            /* 未投票：未對此議題投票的戶數（附加一欄統計區塊） */
+            const missCount = Math.max(0, s.totalCount - s.voterCount);
+            const missCountPct = Math.max(0, 100 - s.participantCountPct);
+            const missSharePct = Math.max(0, 100 - s.participantSharePct);
+            const missRow = `
+              <div class="opt-row is-miss">
+                <div class="opt-top">
+                  <span class="opt-label">未投票</span>
+                  <span class="opt-count">${missCount} 戶<br />戶數 ${pctText(missCountPct)}${s.showOwnership && s.shareKnown ? `<br />區分所有權 ${pctText(missSharePct)}` : ""}</span>
+                </div>
+                <div class="opt-bar"><i style="width:${Math.min(100, missCountPct)}%"></i></div>
+              </div>
+            `;
             return `
               <article class="topic-card" data-topic-index="${index}">
                 <div class="topic-info">
+                  <!-- 標題上方的議題編號（紅字） -->
+                  <span class="topic-no">${escapeHtml(topic.no || `議題${index + 1}`)}</span>
                   <div class="topic-hd">
                     <span class="topic-title">${escapeHtml(topic.title)}</span>
                     <span class="topic-tag">${topic.singleChoice ? "單選" : "多選"}</span>
                   </div>
                   <div class="topic-meta">投票 ${s.voterCount}/${s.totalCount} 戶</div>
                 </div>
-                <div class="opt-list">${rows}</div>
+                <div class="opt-list">${rows}${missRow}</div>
               </article>
             `;
           };
@@ -1250,9 +1319,11 @@
           const base = () => db.collection("communities").doc(cid)
             .collection("checkinVoteProjects").doc(projectId);
 
+          /* 名單同時包含「報到」與「投票」結果，任何一筆變動（掃碼報到／投票）
+             都要即時重繪目前顯示中的分頁，讓分享頁與掃碼端同步。 */
           rosterUnsub = base().collection("roster").onSnapshot((snap) => {
             state.roster = (snap && snap.docs ? snap.docs : []).map(normalizeRoster);
-            if (state.tab === "checkin") renderCheckin();
+            renderCurrent();
           }, () => {
             setQrStatus("名單載入失敗，請確認權限");
           });

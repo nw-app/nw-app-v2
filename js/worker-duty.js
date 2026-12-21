@@ -2220,7 +2220,7 @@
     }).join("");
     pane.innerHTML = `
       <section class="wc-card">
-        <div class="hd"><div><h2>班表</h2><p>與社區前台勤務班表同步</p></div></div>
+        <div class="hd"><div><h2>班表</h2><p>與社區前台勤務班表同步</p></div><div class="wc-recops"><button class="wc-btn-sm" type="button" id="wdDutySchedulePdfBtn">匯出PDF</button></div></div>
         <div class="wc-datebar" style="margin-bottom:12px;">
           <button class="wc-date-arrow" type="button" id="wdDutyPrevWeek" aria-label="上一週">‹</button>
           <div class="wc-weeklabel">${esc(weekLabelOf(st.dutyWeekStart))}</div>
@@ -2238,6 +2238,8 @@
     pane.querySelectorAll("[data-wd-shiftcell]").forEach((b) => {
       b.onclick = () => openDutyShiftPicker(ctx, st, b.getAttribute("data-wd-shiftcell"), b.getAttribute("data-wd-shiftuid"));
     });
+    const pdfBtn = pane.querySelector("#wdDutySchedulePdfBtn");
+    if (pdfBtn) pdfBtn.onclick = () => openDutyExportPicker(ctx, st, "schedule");
   }
 
   /* ---- 打卡 ---- */
@@ -2294,12 +2296,7 @@
     const staff = st.dutyStaff || [];
     const today = todayKey();
     const dk = st.dutyPunchDate || today;
-    const cmap = {};
-    Object.keys(st.dutyCleanCheckins || {}).forEach((uid) => { cmap[uid] = st.dutyCleanCheckins[uid]; });
-    Object.keys(st.dutyCheckins || {}).forEach((uid) => {
-      const cur = cmap[uid];
-      if (!cur || dutyCheckinScore(st.dutyCheckins[uid]) > dutyCheckinScore(cur)) cmap[uid] = st.dutyCheckins[uid];
-    });
+    const cmap = dutyMergedCheckinMap(st);
     const reqs = st.dutyRequests || [];
     const leaveUids = new Set(reqs.filter((r) => String(r.type || "") === "leave").map((r) => String(r.uid || "")));
     const groupHtml = dutyGroups(staff).map((g) => `
@@ -2322,7 +2319,7 @@
       }).join("")}</div>`).join("");
     pane.innerHTML = `
       <section class="wc-card">
-        <div class="hd"><div><h2>打卡狀況</h2><p>與社區前台勤務打卡同步</p></div></div>
+        <div class="hd"><div><h2>打卡狀況</h2><p>與社區前台勤務打卡同步</p></div><div class="wc-recops"><button class="wc-btn-sm" type="button" id="wdDutyPunchPdfBtn">匯出PDF</button></div></div>
         <div class="wc-datebar" style="margin-bottom:12px;">
           <button class="wc-date-arrow" type="button" id="wdDutyPrevDay" aria-label="前一日">‹</button>
           <div class="wc-weeklabel">${esc(fmtDateKey(dk))}</div>
@@ -2334,6 +2331,278 @@
     if (prev) prev.onclick = () => { st.dutyPunchDate = shiftDateKey(dk, -1); resubDutyPunch(ctx, st); };
     const next = pane.querySelector("#wdDutyNextDay");
     if (next) next.onclick = () => { const k = shiftDateKey(dk, 1); st.dutyPunchDate = k > today ? today : k; resubDutyPunch(ctx, st); };
+    const pdfBtn = pane.querySelector("#wdDutyPunchPdfBtn");
+    if (pdfBtn) pdfBtn.onclick = () => openDutyExportPicker(ctx, st, "punch");
+  }
+
+  /* ---- 匯出 PDF（班表／打卡狀況：可全選、單選或複選「工作」角色帳號） ---- */
+  function dutyMergedCheckinMap(st) {
+    const cmap = {};
+    Object.keys(st.dutyCleanCheckins || {}).forEach((uid) => { cmap[uid] = st.dutyCleanCheckins[uid]; });
+    Object.keys(st.dutyCheckins || {}).forEach((uid) => {
+      const cur = cmap[uid];
+      if (!cur || dutyCheckinScore(st.dutyCheckins[uid]) > dutyCheckinScore(cur)) cmap[uid] = st.dutyCheckins[uid];
+    });
+    return cmap;
+  }
+  function dutyPdfHeaderHtml(ctx, title, metaSpans) {
+    const cname = String((ctx && (ctx.communityName || ctx.communityId)) || "").trim() || "—";
+    return `
+      <div class="pdf-hd">
+        <div class="pdf-hd-left">
+          <div class="pdf-commlabel">社區名稱</div>
+          <div class="pdf-commname">${esc(cname)}</div>
+        </div>
+        <div class="pdf-title">${esc(title)}</div>
+      </div>
+      <div class="pdf-meta">${(metaSpans || []).map((t) => `<span>${esc(t)}</span>`).join("")}</div>`;
+  }
+  function dutyPdfNameCell(s) {
+    return `<th>${esc(s.name)}<br><span style="font-weight:700;color:#6b7280;font-size:11px;">${esc(s.category)}${s.title ? "・" + esc(s.title) : ""}</span></th>`;
+  }
+  /* 依日期區間列出月份（YYYY-MM），供查詢 duty_schedules 用 */
+  function monthsBetween(startKey, endKey) {
+    let a = String(startKey || "").slice(0, 7);
+    let b = String(endKey || "").slice(0, 7);
+    if (a > b) { const t = a; a = b; b = t; }
+    if (!/^\d{4}-\d{2}$/.test(a) || !/^\d{4}-\d{2}$/.test(b)) return [];
+    const out = [];
+    let y = Number(a.slice(0, 4));
+    let m = Number(a.slice(5, 7));
+    const by = Number(b.slice(0, 4));
+    const bm = Number(b.slice(5, 7));
+    while (y < by || (y === by && m <= bm)) {
+      out.push(`${y}-${pad2(m)}`);
+      m += 1;
+      if (m > 12) { m = 1; y += 1; }
+      if (out.length > 24) break;
+    }
+    return out;
+  }
+  /* 列出起訖日期（含頭尾，上限 92 天） */
+  function dateKeysBetween(startKey, endKey) {
+    let a = String(startKey || "").trim();
+    let b = String(endKey || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) return [];
+    if (a > b) { const t = a; a = b; b = t; }
+    const out = [];
+    for (let k = a; k <= b && out.length < 92; k = shiftDateKey(k, 1)) out.push(k);
+    return out;
+  }
+  function dutyDaysOfMonth(mk) {
+    const m = String(mk || "").slice(0, 7);
+    return /^\d{4}-\d{2}$/.test(m) ? daysInMonth(m) : [];
+  }
+  function dutyPdfPeriodLabel(days) {
+    if (!days.length) return "—";
+    const a = days[0];
+    const b = days[days.length - 1];
+    return a === b ? fmtDateKey(a) : `${fmtDateKey(a)} ～ ${fmtDateKey(b)}`;
+  }
+  /* 一次取回匯出範圍所需的班表、打卡（含清潔）、請假資料 */
+  async function fetchDutyRangeData(cid, days) {
+    const out = { sched: {}, merged: {}, leaves: new Set() };
+    if (!cid || !days.length) return out;
+    const startKey = days[0];
+    const endKey = days[days.length - 1];
+    const ci = {};
+    const cl = {};
+    const put = (bag, x) => {
+      const uid = String(x.uid || "");
+      const dk = String(x.workDate || "");
+      if (uid && dk) (bag[dk] = bag[dk] || {})[uid] = x;
+    };
+    await Promise.all([
+      Promise.all(monthsBetween(startKey, endKey).map((mk) => schedulesCol(cid).where("month", "==", mk).get()
+        .then((snap) => snap.forEach((d) => { const x = d.data() || {}; out.sched[String(x.dateKey || d.id)] = x.shifts || {}; }))
+        .catch(() => {}))),
+      checkinsCol(cid).where("workDate", ">=", startKey).where("workDate", "<=", endKey).get()
+        .then((snap) => snap.forEach((d) => put(ci, d.data() || {})))
+        .catch(() => {}),
+      commRef(cid).collection("clean_checkins").where("workDate", ">=", startKey).where("workDate", "<=", endKey).get()
+        .then((snap) => snap.forEach((d) => put(cl, d.data() || {})))
+        .catch(() => {}),
+      requestsCol(cid).where("dateKey", ">=", startKey).where("dateKey", "<=", endKey).get()
+        .then((snap) => snap.forEach((d) => {
+          const x = d.data() || {};
+          if (String(x.type || "") === "leave") out.leaves.add(`${String(x.uid || "")}|${String(x.dateKey || "")}`);
+        }))
+        .catch(() => {}),
+    ]);
+    days.forEach((dk) => {
+      const m = {};
+      Object.keys(cl[dk] || {}).forEach((u) => { m[u] = cl[dk][u]; });
+      Object.keys(ci[dk] || {}).forEach((u) => {
+        const cur = m[u];
+        if (!cur || dutyCheckinScore(ci[dk][u]) > dutyCheckinScore(cur)) m[u] = ci[dk][u];
+      });
+      out.merged[dk] = m;
+    });
+    return out;
+  }
+  function dutyPdfDayHead(days) {
+    return days.map((dk) => `<th>${esc(dk.slice(5).replace("-", "/"))}<br><span class="sub">週${esc(weekdayZh(dk))}</span></th>`).join("");
+  }
+  /* A4 橫式：依日期數動態計算離屏頁面寬度（欄位不壓縮） */
+  function dutyPdfPageWidth(kind, days) {
+    const n = Math.max(1, (days || []).length);
+    const colW = kind === "punch" ? (n > 10 ? 46 : 88) : (n > 10 ? 42 : 64);
+    return 92 + n * colW + 80;
+  }
+  function buildDutySchedulePdfHtml(ctx, staff, days, data, periodLabel) {
+    const map = (data && data.sched) || {};
+    const dense = days.length > 10;
+    const rows = staff.map((s) => {
+      const cells = days.map((dk) => {
+        const nm = String((map[dk] || {})[s.id] || "").trim();
+        return `<td class="sh${nm ? "" : " empty"}">${esc(nm || "—")}</td>`;
+      }).join("");
+      return `<tr>${dutyPdfNameCell(s)}${cells}</tr>`;
+    }).join("");
+    return `
+      <div class="pdf-doc">
+        ${dutyPdfHeaderHtml(ctx, "勤務班表", [
+          `期間：${periodLabel}`,
+          `人員：${staff.length} 人`,
+          `列印：${fmtMsDateTime(Date.now())}`,
+        ])}
+        <table class="pdf-tbl${dense ? " dense" : ""}">
+          <thead><tr><th class="nm-col">人員</th>${dutyPdfDayHead(days)}</tr></thead>
+          <tbody>${rows || `<tr><td class="empty" colspan="${days.length + 1}">無資料</td></tr>`}</tbody>
+        </table>
+        <div class="pdf-foot">本表由社區智慧系統平台產出</div>
+      </div>`;
+  }
+  function buildDutyPunchPdfHtml(ctx, staff, days, data, periodLabel) {
+    const merged = (data && data.merged) || {};
+    const leaves = (data && data.leaves) || new Set();
+    const dense = days.length > 10;
+    const today = todayKey();
+    const rows = staff.map((s) => {
+      const cells = days.map((dk) => {
+        const c = (merged[dk] || {})[s.id];
+        const tag = dutyPunchTag(c, leaves.has(`${s.id}|${dk}`), dk, today);
+        let sub = "";
+        if (!dense && c && (c.inAt || c.outAt)) {
+          sub = `<span class="tm">${esc(c.inAt ? fmtTime(c.inAt) : "—")}・${esc(c.outAt ? fmtTime(c.outAt) : "—")}</span>`;
+        }
+        return `<td class="pk">${esc(tag.label)}${sub}</td>`;
+      }).join("");
+      return `<tr>${dutyPdfNameCell(s)}${cells}</tr>`;
+    }).join("");
+    return `
+      <div class="pdf-doc">
+        ${dutyPdfHeaderHtml(ctx, "打卡狀況", [
+          `期間：${periodLabel}`,
+          `人員：${staff.length} 人`,
+          `列印：${fmtMsDateTime(Date.now())}`,
+        ])}
+        <table class="pdf-tbl${dense ? " dense" : ""}">
+          <thead><tr><th class="nm-col">人員</th>${dutyPdfDayHead(days)}</tr></thead>
+          <tbody>${rows || `<tr><td class="empty" colspan="${days.length + 1}">無資料</td></tr>`}</tbody>
+        </table>
+        <div class="pdf-foot">本表由社區智慧系統平台產出</div>
+      </div>`;
+  }
+  function openDutyExportPicker(ctx, st, kind) {
+    const staff = st.dutyStaff || [];
+    if (!staff.length) { toast("尚無勤務人員", true); return; }
+    const label = kind === "schedule" ? "勤務班表" : "打卡狀況";
+    const groups = dutyGroups(staff);
+    const itemsHtml = groups.map((g) => `
+      <div style="font-size:12px;font-weight:900;color:var(--wc-muted);margin:2px 0 0;">${esc(g.cat)}</div>
+      ${g.list.map((s) => `
+        <label style="display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--wc-line);border-radius:12px;font-size:15px;font-weight:800;cursor:pointer;">
+          <input type="checkbox" data-wd-exp-uid="${esc(String(s.id))}" checked style="width:18px;height:18px;flex:0 0 auto;" />
+          <span style="min-width:0;">${esc(s.name)}<span style="color:var(--wc-muted);font-size:12px;font-weight:700;">　${esc(s.category)}${s.title ? "・" + esc(s.title) : ""}</span></span>
+        </label>`).join("")}
+    `).join("");
+    /* 預設篩選＝目前檢視範圍 */
+    const defStart = kind === "schedule" ? (st.dutyWeekStart || todayKey()) : (st.dutyPunchDate || todayKey());
+    const defEnd = kind === "schedule" ? shiftDateKey(defStart, 6) : defStart;
+    const defMonth = String(defStart).slice(0, 7);
+    const m = openDutyModal(`
+      <div class="wc-modalhd"><h3>匯出PDF｜${esc(label)}</h3></div>
+      <div class="wc-modalbd">
+        <div class="wc-modalnote">選擇要匯出的「工作」角色帳號，可全選、單選或複選；輸出為 A4 橫式。</div>
+        <div class="wc-seg" data-wd-exp-mode>
+          <button type="button" class="wc-seg-btn" data-wd-exp-mode-btn="month">依月份</button>
+          <button type="button" class="wc-seg-btn active" data-wd-exp-mode-btn="range">日期區間</button>
+        </div>
+        <div class="wc-field" data-wd-exp-pane="month" hidden>
+          <label>月份</label>
+          <input type="month" data-wd-exp-month value="${esc(defMonth)}" />
+        </div>
+        <div class="wc-field" data-wd-exp-pane="range">
+          <label>日期區間</label>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input type="date" data-wd-exp-start value="${esc(defStart)}" />
+            <span style="color:var(--wc-muted);font-weight:900;flex:0 0 auto;">～</span>
+            <input type="date" data-wd-exp-end value="${esc(defEnd)}" />
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="wc-btn-sm" data-wd-exp-all="1" style="margin-top:0;flex:1 1 0;text-align:center;">全選</button>
+          <button type="button" class="wc-btn-sm" data-wd-exp-none="1" style="margin-top:0;flex:1 1 0;text-align:center;">全不選</button>
+        </div>
+        <div style="display:grid;gap:8px;">${itemsHtml}</div>
+      </div>
+      <div class="wc-modalfoot">
+        <button class="wc-btn ghost" type="button" data-wd-exp-cancel="1">取消</button>
+        <button class="wc-btn primary" type="button" data-wd-exp-ok="1">匯出PDF</button>
+      </div>`);
+    let mode = "range";
+    const modeBtns = Array.from(m.card.querySelectorAll("[data-wd-exp-mode-btn]"));
+    const panes = { month: m.card.querySelector('[data-wd-exp-pane="month"]'), range: m.card.querySelector('[data-wd-exp-pane="range"]') };
+    const setMode = (next) => {
+      mode = next === "month" ? "month" : "range";
+      modeBtns.forEach((b) => b.classList.toggle("active", b.getAttribute("data-wd-exp-mode-btn") === mode));
+      if (panes.month) panes.month.hidden = mode !== "month";
+      if (panes.range) panes.range.hidden = mode !== "range";
+    };
+    modeBtns.forEach((b) => { b.onclick = () => setMode(b.getAttribute("data-wd-exp-mode-btn")); });
+    const boxes = () => Array.from(m.card.querySelectorAll("[data-wd-exp-uid]"));
+    const allBtn = m.card.querySelector("[data-wd-exp-all]");
+    if (allBtn) allBtn.onclick = () => boxes().forEach((b) => { b.checked = true; });
+    const noneBtn = m.card.querySelector("[data-wd-exp-none]");
+    if (noneBtn) noneBtn.onclick = () => boxes().forEach((b) => { b.checked = false; });
+    const cancelBtn = m.card.querySelector("[data-wd-exp-cancel]");
+    if (cancelBtn) cancelBtn.onclick = () => m.close();
+    const okBtn = m.card.querySelector("[data-wd-exp-ok]");
+    if (okBtn) okBtn.onclick = async () => {
+      const ids = boxes().filter((b) => b.checked).map((b) => b.getAttribute("data-wd-exp-uid"));
+      if (!ids.length) { toast("請至少選擇一位人員", true); return; }
+      let days = [];
+      if (mode === "month") {
+        days = dutyDaysOfMonth((m.card.querySelector("[data-wd-exp-month]") || {}).value);
+        if (!days.length) { toast("請選擇月份", true); return; }
+      } else {
+        const s = (m.card.querySelector("[data-wd-exp-start]") || {}).value;
+        const e = (m.card.querySelector("[data-wd-exp-end]") || {}).value;
+        days = dateKeysBetween(s, e);
+        if (!days.length) { toast("請選擇有效的日期區間", true); return; }
+      }
+      const selSet = new Set(ids.map(String));
+      const selStaff = staff.filter((s) => selSet.has(String(s.id)));
+      const periodLabel = dutyPdfPeriodLabel(days);
+      okBtn.disabled = true;
+      okBtn.textContent = "產生中…";
+      try {
+        const data = await fetchDutyRangeData(ctx.communityId, days);
+        const html = kind === "schedule"
+          ? buildDutySchedulePdfHtml(ctx, selStaff, days, data, periodLabel)
+          : buildDutyPunchPdfHtml(ctx, selStaff, days, data, periodLabel);
+        const pad = (k) => String(k).replace(/[^\d]/g, "");
+        const stamp = days.length > 1 ? `${pad(days[0])}_${pad(days[days.length - 1])}` : pad(days[0]);
+        m.close();
+        await renderDutyPdf(html, `${label}_${stamp}.pdf`, { orientation: "landscape", pageWidth: dutyPdfPageWidth(kind, days) });
+      } catch (e) {
+        console.warn("export duty pdf failed", e);
+        okBtn.disabled = false;
+        okBtn.textContent = "匯出PDF";
+        toast("產生 PDF 失敗，請稍後再試", true);
+      }
+    };
   }
 
   /* ---- 帳號 ---- */
@@ -2823,17 +3092,21 @@
   }
   async function ensureDutyPdfViewer() {
     if (typeof window.openPdfViewer === "function") return;
-    try { await loadDutyScriptOnce("js/pdf-viewer-launcher.js?v=4"); } catch (e) { console.warn("pdf viewer loader failed", e); }
+    try { await loadDutyScriptOnce("js/pdf-viewer-launcher.js?v=5"); } catch (e) { console.warn("pdf viewer loader failed", e); }
   }
-  /* 產生 A4 直式 PDF（html2canvas 擷取後交由 jsPDF 分頁），最後交給預覽頁 */
-  async function renderDutyPdf(innerHtml, filename) {
+  /* 產生 A4 PDF（預設直式；傳 opts={orientation:"landscape",pageWidth} 可輸出橫式），最後交給預覽頁 */
+  async function renderDutyPdf(innerHtml, filename, opts) {
+    const o = opts || {};
+    const landscape = o.orientation === "landscape";
     if (!window.html2canvas) await loadDutyScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
     const h2c = window.html2canvas;
     if (!h2c) throw new Error("html2canvas 未載入");
     const host = document.createElement("div");
     host.className = "wc-pdfhost";
     const page = document.createElement("div");
-    page.className = "wc-pdfpage";
+    page.className = "wc-pdfpage" + (landscape ? " landscape" : "");
+    const baseW = landscape ? 1123 : 794;
+    page.style.width = `${Math.max(baseW, Number(o.pageWidth) || 0)}px`;
     page.innerHTML = innerHtml;
     host.appendChild(page);
     document.body.appendChild(host);
@@ -2843,7 +3116,7 @@
       const mod = await import("https://esm.sh/jspdf@2.5.1");
       const JsPDF = mod && (mod.jsPDF || mod.default);
       if (!JsPDF) throw new Error("jspdf 未載入");
-      const pdf = new JsPDF({ orientation: "p", unit: "mm", format: "a4" });
+      const pdf = new JsPDF({ orientation: landscape ? "l" : "p", unit: "mm", format: "a4" });
       const pageW = pdf.internal.pageSize.getWidth();
       const pageH = pdf.internal.pageSize.getHeight();
       const ratio = canvas.height / canvas.width;
@@ -4520,8 +4793,8 @@
     const st = document.createElement("style");
     st.id = "wdFuncSheetStyles";
     st.textContent = `
-      body[data-duty-role="company"] .wc-nav-btn{padding:6px 4px 6px;gap:2px;}
-      body[data-duty-role="company"] .wc-nav-btn svg{width:40px;height:40px;}
+      .wc-nav-btn{padding:6px 4px 6px;gap:2px;}
+      .wc-nav-btn svg{width:40px;height:40px;}
       #wdFuncSheet .modal-backdrop{background:rgba(17,24,39,.2);opacity:0;transition:opacity .2s ease;}
       #wdFuncSheet.open .modal-backdrop{opacity:1;}
       .wc-func-pop{position:fixed;z-index:1;display:grid;gap:6px;padding:8px;background:linear-gradient(180deg,var(--wc-navy),var(--wc-navy-dark));border:1px solid rgba(255,255,255,.08);border-radius:16px;box-shadow:0 -10px 24px rgba(15,23,42,.35);opacity:0;transform:translateY(8px) scale(.96);transform-origin:bottom center;transition:transform .22s cubic-bezier(.22,.61,.36,1),opacity .22s ease;}

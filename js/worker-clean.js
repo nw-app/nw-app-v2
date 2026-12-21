@@ -1612,7 +1612,7 @@
 
   async function ensurePdfViewer() {
     if (typeof window.openPdfViewer === "function") return;
-    try { await loadScriptOnce("js/pdf-viewer-launcher.js?v=4"); } catch (e) { console.warn("pdf viewer loader failed", e); }
+    try { await loadScriptOnce("js/pdf-viewer-launcher.js?v=5"); } catch (e) { console.warn("pdf viewer loader failed", e); }
   }
 
   /* 產生 A4 直式 PDF（先由 html2canvas 擷取，再由 jsPDF 分頁），最後交給預覽頁 */

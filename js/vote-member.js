@@ -644,7 +644,7 @@
     }
     const cid = String(state.cid || 'default').trim() || 'default';
     const url = new URL(
-      `${SHARE_PAGE}?v=40&c=${encodeURIComponent(cid)}&p=${encodeURIComponent(project.id)}`,
+      `${SHARE_PAGE}?v=41&c=${encodeURIComponent(cid)}&p=${encodeURIComponent(project.id)}`,
       location.href
     ).href;
     const opened = window.open(url, '_blank');

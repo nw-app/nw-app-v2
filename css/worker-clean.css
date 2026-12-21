@@ -302,22 +302,22 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
   background:linear-gradient(135deg,var(--wc-red),var(--wc-red-dark));border-color:transparent;color:#fff;
   box-shadow:0 6px 16px rgba(211,47,47,.26);
 }
-.wc-hero-punch .box .ico{flex:0 0 auto;width:26px;height:26px;display:flex;align-items:center;justify-content:center;}
-.wc-hero-punch .box .ico svg{width:24px;height:24px;}
+.wc-hero-punch .box .ico{flex:0 0 auto;width:32px;height:32px;display:flex;align-items:center;justify-content:center;}
+.wc-hero-punch .box .ico svg{width:30px;height:30px;}
 .wc-hero-punch .box.in .ico svg{color:#fff;}
 .wc-hero-punch .box:not(.in) .ico svg{color:#475569;}
 .wc-hero-punch .box .t{display:flex;flex-direction:column;gap:1px;min-width:0;}
-.wc-hero-punch .box .k{font-size:12px;font-weight:800;opacity:.85;}
+.wc-hero-punch .box .k{font-size:13.5px;font-weight:800;opacity:.85;}
 .wc-hero-punch .box.in .k{color:rgba(255,255,255,.9);}
 .wc-hero-punch .box:not(.in) .k{color:var(--wc-muted);}
-.wc-hero-punch .box .v{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1;}
+.wc-hero-punch .box .v{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1;}
 .wc-hero-punch .box.in .v{color:#fff;}
 .wc-hero-punch .box:not(.in) .v{color:#94a3b8;}
 
 /* 大紅色打卡按鈕 */
 .wc-punch{
   width:100%;margin-top:2px;border:none;border-radius:14px;
-  padding:12px 12px;font-size:14px;font-weight:900;letter-spacing:3px;
+  padding:12px 12px;font-size:16px;font-weight:900;letter-spacing:3px;
   color:#fff;cursor:pointer;
   background:linear-gradient(135deg,var(--wc-red-light),var(--wc-red-dark));
   box-shadow:0 0 0 1px rgba(255,255,255,.18) inset,0 6px 18px rgba(211,47,47,.30),0 12px 28px rgba(211,47,47,.35);
@@ -325,7 +325,7 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
   position:relative;overflow:hidden;
   transition:transform .08s ease;
 }
-.wc-punch svg{width:20px;height:20px;}
+.wc-punch svg{width:26px;height:26px;}
 .wc-punch::after{
   content:"";position:absolute;top:0;left:-60%;width:38%;height:100%;pointer-events:none;
   background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.45),rgba(255,255,255,0));
@@ -879,7 +879,15 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
   padding:10px 12px;cursor:pointer;
 }
 
-/* A4 直式 PDF 內容（離屏輸出用） */
+/* 分段切換（匯出篩選：依月份／日期區間） */
+.wc-seg{display:flex;gap:6px;background:#f1f3f7;border-radius:12px;padding:4px;}
+.wc-seg-btn{
+  flex:1 1 0;padding:9px 10px;border:none;border-radius:9px;background:transparent;
+  color:var(--wc-muted);font-size:14px;font-weight:900;cursor:pointer;font-family:inherit;
+}
+.wc-seg-btn.active{background:#fff;color:var(--wc-red-dark);box-shadow:0 2px 6px rgba(17,24,39,.12);}
+
+/* A4 PDF 內容（離屏輸出用） */
 .wc-pdfhost{position:fixed;left:-10000px;top:0;z-index:-1;}
 .wc-pdfpage{
   width:794px;background:#fff;padding:36px 40px;color:#111827;
@@ -894,10 +902,24 @@ body[data-duty-role="company"] #profileModal .modal-ft #wcProfileCommunity:hover
 .wc-pdfpage .pdf-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;font-weight:700;color:#4b5563;margin-bottom:14px;}
 .wc-pdfpage .pdf-tbl{width:100%;border-collapse:collapse;font-size:13px;}
 .wc-pdfpage .pdf-tbl th,.wc-pdfpage .pdf-tbl td{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;}
-.wc-pdfpage .pdf-tbl thead th{background:#f3f4f6;font-weight:900;}
+.wc-pdfpage .pdf-tbl thead th{background:#f3f4f6;font-weight:900;text-align:center;}
+.wc-pdfpage .pdf-tbl thead th.nm-col{text-align:left;}
 .wc-pdfpage .pdf-tbl td.fl{color:#b91c1c;}
 .wc-pdfpage .pdf-tbl .empty{text-align:center;color:#6b7280;}
+.wc-pdfpage .pdf-tbl .nm-col{white-space:nowrap;}
+.wc-pdfpage .pdf-tbl thead th .sub{display:block;font-size:11px;font-weight:700;color:#6b7280;}
+.wc-pdfpage .pdf-tbl td.sh{text-align:center;}
+.wc-pdfpage .pdf-tbl td.pk{text-align:center;white-space:nowrap;}
+.wc-pdfpage .pdf-tbl td.pk .tm{display:block;font-size:11px;font-weight:700;color:#6b7280;margin-top:2px;}
+.wc-pdfpage .pdf-tbl.dense{font-size:11px;}
+.wc-pdfpage .pdf-tbl.dense th,.wc-pdfpage .pdf-tbl.dense td{padding:5px 4px;text-align:center;}
+.wc-pdfpage .pdf-tbl.dense thead th:first-child,
+.wc-pdfpage .pdf-tbl.dense tbody th{text-align:left;}
+.wc-pdfpage .pdf-tbl.dense thead th .sub{font-size:10px;}
+.wc-pdfpage .pdf-tbl.dense th>br+span{font-size:10px;}
 .wc-pdfpage .pdf-foot{margin-top:12px;font-size:12px;font-weight:700;color:#6b7280;text-align:right;}
+/* A4 橫式離屏頁面（寬度由 JS 依日期數動態覆寫） */
+.wc-pdfpage.landscape{width:1123px;padding:28px 32px;}
 
 /* 掃碼畫面：讓相機畫面填滿整個預覽區，避免下方留黑 */
 #wcReader video{width:100%!important;height:100%!important;object-fit:cover!important;top:0!important;left:0!important;}

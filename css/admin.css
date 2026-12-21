@@ -5425,8 +5425,18 @@ html.nw-fullscreen .layout > .frame-ft {
 
 /* 人工投票：所有人員列表 */
 .modal-checkin-vote-cast .modal-dialog {
-  height: auto;
+  height: 90%;
   max-height: 90vh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+/* 人工投票：標題區靠左；標題容器獨占剩餘寬度，讓長標題正常換行並可捲動 */
+.modal-checkin-vote-cast .modal-hd > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.modal-checkin-vote-cast .modal-title {
+  text-align: left;
 }
 
 /* 左右開關：啟用議題 */
@@ -5469,6 +5479,20 @@ input.cv-toggle:focus-visible {
   border-radius: 14px;
   background: #fff;
   overflow: hidden;
+  /* 清單為 .modal-body（flex 直向）的項目；因其 overflow 非 visible，自動最小高度為 0，
+     若不鎖住不縮，會被壓縮到容器高度並自行裁切內容，導致無法捲動。設 flex-shrink:0 讓 .modal-body 產生捲軸。 */
+  flex: 0 0 auto;
+}
+
+/* 人工投票：選項篩選列 */
+.cv-vote-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cv-vote-filter > .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .cv-vote-row {
@@ -5692,4 +5716,81 @@ input.cv-toggle:focus-visible {
   font-size: calc(17px * var(--fs));
   font-weight: 800;
   color: var(--text);
+}
+.cv-scan-order-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  overflow-x: auto;
+}
+.cv-scan-order-tabs > .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.cv-scan-order-modal-list {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.cv-scan-order-cols,
+.cv-scan-order-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 96px 72px;
+  gap: 8px;
+  align-items: center;
+}
+.cv-scan-order-cols.is-wide,
+.cv-scan-order-row.is-wide {
+  grid-template-columns: 48px minmax(0, 1fr) 180px 76px;
+}
+.cv-scan-order-cols {
+  position: sticky;
+  top: 0;
+  background: var(--panel-2);
+  font-size: calc(11px * var(--fs));
+  font-weight: 700;
+  color: var(--muted);
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.cv-scan-order-cols span:nth-child(3),
+.cv-scan-order-cols span:nth-child(4) { text-align: right; }
+.cv-scan-order-list {
+  margin-top: 4px;
+}
+.cv-scan-order-row {
+  padding: 7px 4px;
+  border-bottom: 1px dashed var(--border);
+  font-size: calc(13px * var(--fs));
+}
+.cv-scan-order-row:last-child { border-bottom: 0; }
+.cv-scan-order-no {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  color: var(--brand, #d32f2f);
+}
+.cv-scan-order-unit {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.cv-scan-order-extra {
+  text-align: right;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-scan-order-time {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.cv-scan-order-empty {
+  padding: 14px 4px;
+  text-align: center;
+  color: var(--muted);
+  font-size: calc(13px * var(--fs));
 }

@@ -25007,6 +25007,7 @@
     Promise.resolve()
       .then(() => renderCheckinVoteModule())
       .then(() => { if (contentEl) contentEl.scrollTop = scrollTop; })
+      .then(() => cvRefreshScanOrderModal())
       .catch(() => {});
   }
 
@@ -27383,6 +27384,15 @@
     .cv-log-table th, .cv-log-table td { font-size: 13px; padding: 8px 10px; vertical-align: middle; }
     .cv-log-table td:first-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .cv-log-table td:nth-child(2) { white-space: nowrap; }
+    /* 掃碼順序：A4 邊界上下 20mm／左右 15mm、縮短抬頭、每頁約 25 列 */
+    .cv-scan-order-page { padding: 20mm 15mm; }
+    .cv-scan-order-page .cv-doc-hd { padding-bottom: 6px; margin-bottom: 8px; border-bottom-width: 2px; }
+    .cv-scan-order-page .cv-doc-hd h1 { font-size: 20px; letter-spacing: 1px; }
+    .cv-scan-order-page .cv-doc-hd .cv-doc-sub { margin: 3px 0 0; font-size: 14px; }
+    .cv-scan-order-page .cv-doc-hd .cv-doc-meta { margin: 2px 0 0; font-size: 11px; }
+    .cv-scan-order-page .cv-doc-table th,
+    .cv-scan-order-page .cv-doc-table td { font-size: 12px; padding: 4px 8px; vertical-align: middle; }
+    .cv-scan-order-page .cv-doc-table td { height: 32px; }
     /* 投票單：戶號／棟別列距頁面上邊界 5mm；上下留白對稱，使分開模式的水平虛線落在 A4 正中間 */
     .cv-doc-page--vote { padding-top: 5mm; padding-bottom: 5mm; }
     /* 投票單「分開」模式：整頁高度依議題數平均分配（每區塊＝整頁高÷議題數），區塊間以水平虛線分隔。
@@ -28784,7 +28794,7 @@
       return false;
     }
     const cid = String(checkinVoteState.cid || resolveActiveCommunityId() || "default").trim() || "default";
-    const url = `checkin-vote-share.html?v=37&c=${encodeURIComponent(cid)}&p=${encodeURIComponent(project.id)}`;
+    const url = `checkin-vote-share.html?v=48&c=${encodeURIComponent(cid)}&p=${encodeURIComponent(project.id)}`;
     const opened = window.open(url, "_blank");
     if (!opened) {
       toast("請允許彈出視窗以開啟分享頁面");
@@ -28815,9 +28825,298 @@
     return true;
   }
 
+  // 掃碼順序時間（僅時分秒）
+  function cvScanOrderTime(ms) {
+    const n = Number(ms || 0);
+    if (!n) return "—";
+    const d = new Date(n);
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  }
+
+  // 報到順序：已報到者依 checkedInAtMs 由先到後排序
+  function cvBuildCheckinOrderRows(rosterInput) {
+    const rows = [];
+    (Array.isArray(rosterInput) ? rosterInput : []).forEach((entry) => {
+      if (!entry || !entry.checkedIn) return;
+      rows.push({
+        atMs: Number(entry.checkedInAtMs || 0),
+        no: String(entry.rosterNo || "").trim(),
+        unit: cvFormatUnit(entry),
+        name: cvDisplayName(entry),
+        extra: cvCheckinMethodLabel(entry.checkedInMethod),
+      });
+    });
+    return rows.sort((a, b) => a.atMs - b.atMs);
+  }
+
+  // 投票順序（單一議題）：依該議題 votes[tid].updatedAtMs 由先到後排序
+  function cvBuildTopicVoteOrderRows(rosterInput, topic) {
+    const tid = String((topic && topic.id) || "").trim();
+    const options = topic && Array.isArray(topic.options) ? topic.options : [];
+    const rows = [];
+    if (!tid) return rows;
+    (Array.isArray(rosterInput) ? rosterInput : []).forEach((entry) => {
+      const vote = entry && entry.votes ? entry.votes[tid] : null;
+      const optionIds = vote && Array.isArray(vote.optionIds) ? vote.optionIds : [];
+      if (!optionIds.length) return;
+      const labels = optionIds.map((oid) => {
+        const option = options.find((item) => String(item.id || "") === String(oid)) || null;
+        return option ? String(option.label || "").trim() : String(oid || "").trim();
+      }).filter(Boolean);
+      rows.push({
+        atMs: Number(vote.updatedAtMs || 0),
+        no: String(entry.rosterNo || "").trim(),
+        unit: cvFormatUnit(entry),
+        name: cvDisplayName(entry),
+        extra: labels.join("、") || "—",
+      });
+    });
+    return rows.sort((a, b) => a.atMs - b.atMs);
+  }
+
+  function cvScanOrderListHtml(rows, extraLabel, emptyText, wide) {
+    const list = Array.isArray(rows) ? rows : [];
+    const body = list.length
+      ? list.map((row) => `
+          <div class="cv-scan-order-row${wide ? " is-wide" : ""}">
+            <span class="cv-scan-order-no">${escapeHtml(row.no || "—")}</span>
+            <span class="cv-scan-order-unit">${escapeHtml([row.unit, row.name].filter(Boolean).join(" "))}</span>
+            <span class="cv-scan-order-extra">${escapeHtml(row.extra || "")}</span>
+            <span class="cv-scan-order-time">${escapeHtml(cvScanOrderTime(row.atMs))}</span>
+          </div>
+        `).join("")
+      : `<div class="cv-scan-order-empty">${escapeHtml(emptyText || "尚無紀錄")}</div>`;
+    return `
+      <div class="cv-scan-order-cols${wide ? " is-wide" : ""}">
+        <span>編號</span><span>戶號／姓名</span><span>${escapeHtml(extraLabel || "")}</span><span>時間</span>
+      </div>
+      <div class="cv-scan-order-list">${body}</div>
+    `;
+  }
+
+  // 掃碼順序文件抬頭（A4 列印／PDF 共用）
+  function cvScanOrderDocHeader(project, isVote, rows, topic) {
+    const subtitle = isVote && topic
+      ? String(topic.no || topic.title || "").trim()
+      : String((project && project.name) || "").trim();
+    return {
+      title: `${cvDocCommunityName()} ${isVote ? "投票順序" : "報到順序"}`,
+      subtitle,
+      metaLine: `共 ${(Array.isArray(rows) ? rows.length : 0)} 筆｜產製時間：${cvFormatDateTime(cvNow())}`,
+    };
+  }
+
+  // 掃碼順序：A4 直式分頁（編號／戶號姓名／圈選或方式／時間）
+  const CV_SCAN_ORDER_ROWS_PER_PAGE = 25;
+
+  function cvBuildScanOrderPages(header, rows, extraLabel) {
+    const list = Array.isArray(rows) ? rows : [];
+    const chunks = [];
+    for (let i = 0; i < list.length; i += CV_SCAN_ORDER_ROWS_PER_PAGE) chunks.push(list.slice(i, i + CV_SCAN_ORDER_ROWS_PER_PAGE));
+    if (!chunks.length) chunks.push([]);
+    const tableRows = (chunk) => (chunk.length
+      ? chunk.map((row) => `
+          <tr>
+            <td style="width:70px; text-align:center;">${escapeHtml(row.no || "—")}</td>
+            <td style="white-space:normal; word-break:break-word;">${escapeHtml([row.unit, row.name].filter(Boolean).join(" "))}</td>
+            <td style="width:150px; white-space:normal; word-break:break-word;">${escapeHtml(row.extra || "")}</td>
+            <td style="width:110px; text-align:center;">${escapeHtml(cvScanOrderTime(row.atMs))}</td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="4" style="text-align:center;color:#9ca3af;">目前尚無紀錄</td></tr>`);
+    return chunks.map((chunk) => `
+      <section class="cv-doc-page cv-scan-order-page">
+        <header class="cv-doc-hd">
+          <h1>${escapeHtml(header.title)}</h1>
+          <p class="cv-doc-sub">${escapeHtml(header.subtitle)}</p>
+          <p class="cv-doc-meta">${escapeHtml(header.metaLine || "")}</p>
+        </header>
+        <div class="cv-doc-bd">
+          <table class="cv-doc-table cv-log-table">
+            <thead>
+              <tr>
+                <th style="width:70px; text-align:center;">編號</th>
+                <th>戶號／姓名</th>
+                <th style="width:150px;">${escapeHtml(extraLabel || "")}</th>
+                <th style="width:110px; text-align:center;">時間</th>
+              </tr>
+            </thead>
+            <tbody>${tableRows(chunk)}</tbody>
+          </table>
+        </div>
+      </section>
+    `);
+  }
+
+  // 掃碼順序彈跳視窗：報到（單一列表）／投票（各議題分開列表）
+  let cvScanOrderModalKind = "";
+  let cvScanOrderModalTopicId = "";
+  let cvScanOrderModalPreview = false;
+
+  // 目前檢視對應的清單資料（報到或指定議題的投票順序）
+  function cvScanOrderModalView() {
+    const roster = Array.isArray(checkinVoteState.roster) ? checkinVoteState.roster : [];
+    const topics = Array.isArray(checkinVoteState.topics) ? checkinVoteState.topics : [];
+    if (cvScanOrderModalKind === "vote") {
+      const topic = topics.find((t) => String(t.id || "") === cvScanOrderModalTopicId) || null;
+      return {
+        isVote: true,
+        topic,
+        rows: topic ? cvBuildTopicVoteOrderRows(roster, topic) : [],
+        extraLabel: "圈選",
+        wide: true,
+        emptyText: "此議題尚無投票紀錄",
+      };
+    }
+    return {
+      isVote: false,
+      topic: null,
+      rows: cvBuildCheckinOrderRows(roster),
+      extraLabel: "方式",
+      wide: false,
+      emptyText: "尚無報到紀錄",
+    };
+  }
+
+  function cvRenderScanOrderModal() {
+    const modal = document.getElementById("cvScanOrderModal");
+    if (!modal || !cvScanOrderModalKind) return;
+    const project = cvActiveProject();
+    if (!project) return;
+    const topics = Array.isArray(checkinVoteState.topics) ? checkinVoteState.topics : [];
+    if (cvScanOrderModalKind === "vote" && !topics.some((t) => String(t.id || "") === cvScanOrderModalTopicId)) {
+      cvScanOrderModalTopicId = topics.length ? String(topics[0].id || "") : "";
+    }
+    const view = cvScanOrderModalView();
+    const tabsHtml = view.isVote
+      ? `<div class="cv-scan-order-tabs">${topics.length
+          ? topics.map((t, index) => {
+              const tid = String(t.id || "");
+              const count = cvTopicParticipationCount(t, checkinVoteState.roster);
+              const no = String(t.no || "").trim() || `議題${index + 1}`;
+              return `<button class="btn btn-sm${tid === cvScanOrderModalTopicId ? " btn-primary" : ""}" type="button" title="${escapeHtml(t.title)}" data-cv-so-topic="${escapeHtml(tid)}">${escapeHtml(no)}（${count}）</button>`;
+            }).join("")
+          : `<span class="muted">尚無議題</span>`}</div>`
+      : "";
+    let bodyHtml = "";
+    let footHtml = "";
+    if (cvScanOrderModalPreview) {
+      cvEnsureDocCss();
+      const header = cvScanOrderDocHeader(project, view.isVote, view.rows, view.topic);
+      const pages = cvBuildScanOrderPages(header, view.rows, view.extraLabel);
+      bodyHtml = `<div class="cv-doc-preview">${pages.map((html) => `<div class="cv-doc-slot">${html}</div>`).join("")}</div>`;
+      footHtml = `
+        <button class="btn" type="button" id="cvScanOrderBack">返回列表</button>
+        <button class="btn" type="button" id="cvScanOrderPrint">列印</button>
+        <button class="btn danger" type="button" id="cvScanOrderPdf">下載 PDF</button>
+        <button class="btn" type="button" data-modal-close="1">關閉</button>
+      `;
+    } else {
+      bodyHtml = `<div class="cv-scan-order-modal-list">${cvScanOrderListHtml(view.rows, view.extraLabel, view.emptyText, view.wide)}</div>`;
+      footHtml = `
+        <button class="btn" type="button" id="cvScanOrderPreviewBtn">匯出 PDF</button>
+        <button class="btn" type="button" data-modal-close="1">關閉</button>
+      `;
+    }
+    modal.innerHTML = `
+      <div class="modal-backdrop" data-modal-close="1"></div>
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="cvScanOrderTitle">
+        <div class="modal-hd">
+          <h3 class="modal-title" id="cvScanOrderTitle">${escapeHtml(project.name)}｜${view.isVote ? "投票順序（各議題）" : "報到順序"}</h3>
+          <button class="modal-close" type="button" data-modal-close="1" aria-label="關閉">×</button>
+        </div>
+        <div class="modal-body">
+          ${tabsHtml}
+          ${bodyHtml}
+        </div>
+        <div class="modal-ft">${footHtml}</div>
+      </div>
+    `.trim();
+    modal.querySelectorAll("[data-cv-so-topic]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        cvScanOrderModalTopicId = String(btn.getAttribute("data-cv-so-topic") || "");
+        cvRenderScanOrderModal();
+      });
+    });
+    const previewBtn = modal.querySelector("#cvScanOrderPreviewBtn");
+    if (previewBtn) {
+      previewBtn.addEventListener("click", () => {
+        cvScanOrderModalPreview = true;
+        cvRenderScanOrderModal();
+      });
+    }
+    const backBtn = modal.querySelector("#cvScanOrderBack");
+    if (backBtn) {
+      backBtn.addEventListener("click", () => {
+        cvScanOrderModalPreview = false;
+        cvRenderScanOrderModal();
+      });
+    }
+    const printBtn = modal.querySelector("#cvScanOrderPrint");
+    if (printBtn) {
+      printBtn.addEventListener("click", (event) => {
+        const current = cvScanOrderModalView();
+        if (!current.rows.length) {
+          toast("目前沒有可列印的內容");
+          return;
+        }
+        const header = cvScanOrderDocHeader(project, current.isVote, current.rows, current.topic);
+        cvDocPrintWithLoading(event.currentTarget, header, cvBuildScanOrderPages(header, current.rows, current.extraLabel), modal.querySelector(".cv-doc-preview"));
+      });
+    }
+    const pdfBtn = modal.querySelector("#cvScanOrderPdf");
+    if (pdfBtn) {
+      pdfBtn.addEventListener("click", () => {
+        const current = cvScanOrderModalView();
+        if (!current.rows.length) {
+          toast("目前沒有可匯出的內容");
+          return;
+        }
+        const header = cvScanOrderDocHeader(project, current.isVote, current.rows, current.topic);
+        const pages = cvBuildScanOrderPages(header, current.rows, current.extraLabel);
+        const fileName = cvDocSafeFileName(`${header.title}${header.subtitle ? `_${header.subtitle}` : ""}_${cvLogStamp()}`);
+        cvExportLogPdf(header, pages, fileName);
+      });
+    }
+  }
+
+  function cvOpenScanOrderModal(kind) {
+    if (!cvActiveProject()) {
+      toast("請先新增專案");
+      return;
+    }
+    cvScanOrderModalKind = String(kind || "").trim() === "vote" ? "vote" : "checkin";
+    cvScanOrderModalTopicId = "";
+    cvScanOrderModalPreview = false;
+    const modal = ensureModal("cvScanOrderModal", "modal-cv-scan-order", "min(820px, 96vw)");
+    bindModalClose(modal, () => {
+      cvScanOrderModalKind = "";
+      cvScanOrderModalTopicId = "";
+      cvScanOrderModalPreview = false;
+    });
+    modal.hidden = false;
+    cvRenderScanOrderModal();
+  }
+
+  // 掃碼視窗開啟中時，名單變動即同步更新彈跳列表
+  function cvRefreshScanOrderModal() {
+    if (!cvScanOrderModalKind) return;
+    const modal = document.getElementById("cvScanOrderModal");
+    if (!modal || modal.hidden) return;
+    cvRenderScanOrderModal();
+  }
+
   function cvRenderScanContent(project, roster, topics) {
     if (!project) return `<div class="status">請先新增專案後再使用掃碼。</div>`;
     const checkedCount = roster.filter((item) => item.checkedIn).length;
+    const voteCount = (Array.isArray(roster) ? roster : []).reduce((sum, entry) => {
+      const votes = entry && entry.votes ? entry.votes : null;
+      if (!votes) return sum;
+      return sum + Object.keys(votes).filter((tid) => {
+        const v = votes[tid];
+        return v && Array.isArray(v.optionIds) && v.optionIds.length > 0;
+      }).length;
+    }, 0);
     return `
       <div class="cv-scan-launch">
         <div class="cv-scan-launch-title">掃碼作業（獨立視窗）</div>
@@ -28827,9 +29126,11 @@
           <div class="scan-result-item"><span>名單</span><span>${roster.length} 人（已報到 ${checkedCount} 人）</span></div>
           <div class="scan-result-item"><span>議題</span><span>${topics.length} 題</span></div>
         </div>
-        <div class="row" style="gap:8px; margin-top:16px;">
+        <div class="row" style="gap:8px; margin-top:16px; flex-wrap:wrap;">
           <button class="btn danger" type="button" id="btnCvOpenScanWindow">開啟掃碼視窗</button>
           <button class="btn btn-success" type="button" data-cv-go="roster">管理名單</button>
+          <button class="btn" type="button" data-cv-scan-order="checkin">報到順序（${checkedCount}）</button>
+          <button class="btn" type="button" data-cv-scan-order="vote">投票順序（${voteCount}）</button>
         </div>
       </div>
     `;
@@ -29413,6 +29714,9 @@
       return;
     }
     const tid = String(targetTopic.id || "").trim();
+    const topicsForNo = Array.isArray(checkinVoteState.topics) ? checkinVoteState.topics : [];
+    const topicNoIdx = topicsForNo.findIndex((t) => String(t.id || "") === tid);
+    const topicNo = String(targetTopic.no || "").trim() || (topicNoIdx >= 0 ? `議題${topicNoIdx + 1}` : "");
     const topicOptions = (targetTopic.options || []).filter((option) => option && option.id);
     const focusEntryId = String(residentId || "").trim();
     const maxChoices = targetTopic.singleChoice ? 0 : Math.max(0, Number(targetTopic.maxChoices || 0) || 0);
@@ -29427,11 +29731,15 @@
       <div class="modal-backdrop" data-modal-close="1"></div>
       <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="checkinVoteCastTitle">
         <div class="modal-hd">
-          <h3 class="modal-title" id="checkinVoteCastTitle">${escapeHtml(targetTopic.title)}｜人工投票${String(targetTopic.code || "").trim() ? `<span class="cv-topic-code">${escapeHtml(String(targetTopic.code).trim())}</span>` : ""}</h3>
+          <div style="min-width:0;">
+            ${topicNo ? `<span class="cv-topic-idx">${escapeHtml(topicNo)}</span>` : ""}
+            <h3 class="modal-title" id="checkinVoteCastTitle">${escapeHtml(targetTopic.title)}｜人工投票${String(targetTopic.code || "").trim() ? `<span class="cv-topic-code">${escapeHtml(String(targetTopic.code).trim())}</span>` : ""}</h3>
+          </div>
           <button class="modal-close" type="button" data-modal-close="1" aria-label="關閉">×</button>
         </div>
         <div class="modal-body">
           <div class="muted" style="margin-bottom:8px;">${escapeHtml(voteHint)}</div>
+          <div class="cv-vote-filter" id="cvVoteFilter"></div>
           <div class="cv-vote-list" id="cvVoteList"></div>
         </div>
         <div class="modal-ft">
@@ -29440,12 +29748,37 @@
       </div>
     `.trim();
     const listEl = modal.querySelector("#cvVoteList");
+    const filterEl = modal.querySelector("#cvVoteFilter");
+    // 篩選值：""＝全部、__none__＝未投票、其餘＝選項 id
+    let voteFilter = "";
     const readVoteOptionIds = (entry) => {
       const vote = entry && entry.votes ? entry.votes[tid] : null;
       return vote && Array.isArray(vote.optionIds) ? vote.optionIds.map((x) => String(x || "").trim()) : [];
     };
+    const renderFilter = (allRows) => {
+      if (!filterEl) return;
+      const countOf = (predicate) => allRows.filter(predicate).length;
+      const chips = [{ value: "", label: "全部", count: allRows.length }];
+      topicOptions.forEach((option) => {
+        const oid = String(option.id || "").trim();
+        chips.push({
+          value: oid,
+          label: String(option.label || "").trim() || oid,
+          count: countOf((entry) => readVoteOptionIds(entry).includes(oid)),
+        });
+      });
+      chips.push({ value: "__none__", label: "未投票", count: countOf((entry) => !readVoteOptionIds(entry).length) });
+      filterEl.innerHTML = chips.map((chip) => `<button class="btn btn-sm${chip.value === voteFilter ? " btn-primary" : ""}" type="button" data-cv-vote-filter="${escapeHtml(chip.value)}">${escapeHtml(chip.label)}（${chip.count}）</button>`).join("");
+    };
     const renderList = () => {
-      const rows = cvVoteBaseRoster(cvActiveProject(), checkinVoteState.roster).sort(cvRosterNoCompare);
+      const allRows = cvVoteBaseRoster(cvActiveProject(), checkinVoteState.roster).sort(cvRosterNoCompare);
+      renderFilter(allRows);
+      const rows = allRows.filter((entry) => {
+        if (!voteFilter) return true;
+        const selectedIds = readVoteOptionIds(entry);
+        if (voteFilter === "__none__") return !selectedIds.length;
+        return selectedIds.includes(voteFilter);
+      });
       listEl.innerHTML = `
         <div class="cv-vote-row cv-vote-head">
           <div class="cv-vote-no">編號</div>
@@ -29473,9 +29806,17 @@
             <div class="cv-vote-opts">${buttons || `<span class="muted">此議題尚無選項</span>`}</div>
           </div>
         `;
-      }).join("") || `<div class="muted">尚無名單</div>`);
+      }).join("") || `<div class="muted">${escapeHtml(voteFilter ? "沒有符合篩選的名單" : "尚無名單")}</div>`);
     };
     renderList();
+    if (filterEl) {
+      filterEl.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-cv-vote-filter]");
+        if (!btn) return;
+        voteFilter = String(btn.getAttribute("data-cv-vote-filter") || "");
+        renderList();
+      });
+    }
     listEl.addEventListener("click", async (event) => {
       const qrBtn = event.target.closest(".cv-vote-opt-qr");
       if (qrBtn) {
@@ -29781,6 +30122,12 @@
           return;
         }
         location.hash = `#community/checkin-vote/${page}`;
+      });
+    });
+
+    contentEl.querySelectorAll("[data-cv-scan-order]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        cvOpenScanOrderModal(String(btn.getAttribute("data-cv-scan-order") || "checkin"));
       });
     });
 
