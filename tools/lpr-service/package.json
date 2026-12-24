@@ -1,0 +1,16 @@
+{
+  "name": "nw-lpr-service",
+  "private": true,
+  "type": "module",
+  "version": "2.0.0",
+  "description": "在地車牌辨識服務（自架、不上雲）：fast-plate-ocr 車牌專用 ONNX 模型 + ONNX Runtime",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "onnxruntime-node": "^1.20.0",
+    "serialport": "^12.0.0"
+  }
+}
