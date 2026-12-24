@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="nv-standalone">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智慧車牌辨識系統 (ALPR)</title>
+    <!-- 引入 Tailwind CSS（僅供車道辨識元件 .nv-root 內使用） -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { corePlugins: { preflight: false }, important: ".nv-root" };</script>
+    <!-- 引入 Tesseract.js OCR 引擎 (v5) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- 引入 hls.js（播放 go2rtc 的 HLS 串流） -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+    <!-- 引入 Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- 設定字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- 車牌辨識系統畫面與邏輯統一由 js/parking-v2-view.js 提供；
+         後台（admin.html）「車道辨識」模組亦以同一元件內嵌，避免重複維護。 -->
+    <div id="laneRecognizeHost"></div>
+    <script src="js/parking-v2-view.js?v=5"></script>
+    <script>
+        window.NwParkingV2View.mount(document.getElementById("laneRecognizeHost"), { embedded: false });
+    </script>
+</body>
+</html>

@@ -248,6 +248,17 @@
   border-color: var(--brand);
   box-shadow: 0 0 0 3px rgba(211, 47, 47, 0.16);
 }
+.lpr-root .plate-learn-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: center;
+  margin-bottom: 10px;
+}
+.lpr-root .plate-learn-hint.active {
+  color: #c81910;
+  font-weight: 700;
+}
 .lpr-root .type-switch {
   display: inline-flex;
   background: var(--panel-2);
@@ -418,6 +429,7 @@
 
 /* ---- 攝影機清單 ---- */
 .lpr-root .cam-item { align-items: center; }
+.lpr-root .cam-item .list-item-main { flex: 1 1 auto; }
 .lpr-root .cam-item-actions {
   display: flex;
   gap: 8px;
@@ -425,117 +437,113 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-
-/* ---- Step-by-Step 新增/編輯攝影機 精靈（彈跳視窗）---- */
-.lpr-root .lpr-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
+.lpr-root .cam-thumb-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  width: 96px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #111827;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
 }
-.lpr-root .lpr-modal-mask {
-  position: absolute;
-  inset: 0;
-  background: rgba(17, 24, 39, 0.5);
-  backdrop-filter: blur(2px);
-}
-.lpr-root .lpr-modal-card {
-  position: relative;
-  z-index: 1;
+.lpr-root .cam-thumb {
   width: 100%;
-  max-width: 520px;
-  max-height: calc(100vh - 36px);
-  overflow: auto;
-  background: #fff;
-  border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(17, 24, 39, 0.32);
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lpr-root .cam-thumb-fallback {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  text-align: center;
+  padding: 0 6px;
+}
+.lpr-root .cam-item.cam-has-thumb .cam-thumb-fallback { display: none; }
+.lpr-root .cam-status { margin-top: 6px; }
+.lpr-root .status-tag.online { background: rgba(34, 197, 94, 0.14); color: #166534; }
+.lpr-root .status-tag.offline { background: rgba(17, 24, 39, 0.1); color: var(--muted); }
+
+/* ---- 區網攝影機掃描 ---- */
+.lpr-root .lpr-scan { margin-top: 10px; }
+.lpr-root .lpr-scan-panel {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px dashed rgba(17, 24, 39, 0.2);
+  border-radius: var(--radius-sm);
+  background: rgba(17, 24, 39, 0.02);
+}
+.lpr-root .lpr-scan-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 84px;
+  padding: 10px 12px;
+  border: 1px solid rgba(17, 24, 39, 0.18);
+  border-radius: 10px;
+  font-family: Consolas, ui-monospace, monospace;
+  font-size: 13px;
+  resize: vertical;
+}
+.lpr-root .lpr-scan-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.lpr-root .lpr-scan-chip {
+  min-height: 34px;
+  padding: 0 12px;
+  font-family: Consolas, ui-monospace, monospace;
+}
+
+/* ---- 新增／編輯攝影機：彈跳視窗 ---- */
+.lpr-root .lpr-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow-y: auto;
+  background: rgba(17, 24, 39, 0.55);
+}
+.lpr-root .lpr-modal {
+  width: 100%;
+  max-width: 720px;
+  margin: auto;
+  padding: 18px;
+  background: #fff;
+  border-radius: var(--radius, 18px);
+  box-shadow: 0 16px 44px rgba(17, 24, 39, 0.24);
 }
 .lpr-root .lpr-modal-hd {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
 }
-.lpr-root .lpr-modal-title { font-weight: 900; font-size: 17px; }
+.lpr-root .lpr-modal-title { font-size: 18px; font-weight: 900; color: var(--text); }
 .lpr-root .lpr-modal-x {
-  border: 0;
-  background: rgba(17, 24, 39, 0.06);
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-  color: var(--text);
   flex: 0 0 auto;
-}
-.lpr-root .lpr-modal-x:hover { background: rgba(17, 24, 39, 0.12); }
-.lpr-root .lpr-steps {
-  display: flex;
-  gap: 6px;
-  padding: 14px 18px 0;
-}
-.lpr-root .lpr-step {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  position: relative;
-  color: var(--muted);
-}
-.lpr-root .lpr-step::before {
-  content: "";
-  position: absolute;
-  top: 15px;
-  left: -50%;
-  width: 100%;
-  height: 2px;
-  background: var(--border);
-  z-index: 0;
-}
-.lpr-root .lpr-step:first-child::before { display: none; }
-.lpr-root .lpr-step-no {
-  position: relative;
-  z-index: 1;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  display: flex;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-weight: 900;
-  font-size: 14px;
-  background: var(--panel-2);
-  border: 2px solid var(--border);
-  color: var(--muted);
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  border: 1px solid rgba(17, 24, 39, 0.12);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
 }
-.lpr-root .lpr-step-tx { font-size: 11px; font-weight: 800; }
-.lpr-root .lpr-step.active .lpr-step-no {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: #fff;
+.lpr-root .lpr-modal-x svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
 }
-.lpr-root .lpr-step.active .lpr-step-tx { color: var(--text); }
-.lpr-root .lpr-step.done .lpr-step-no {
-  background: rgba(34, 197, 94, 0.16);
-  border-color: rgba(34, 197, 94, 0.5);
-  color: #166534;
-}
-.lpr-root .lpr-modal-bd { padding: 16px 18px 4px; }
-.lpr-root .lpr-pane { animation: lprPaneIn 160ms ease; }
-@keyframes lprPaneIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
+.lpr-root .lpr-modal-bd { display: block; }
+
+/* ---- 攝影機表單：產生的網址結果 ---- */
 .lpr-root .lpr-review {
   display: grid;
   gap: 12px;
@@ -565,37 +573,45 @@
   font-size: 12px;
   outline: 0;
 }
-.lpr-root .lpr-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  margin-bottom: 8px;
-  cursor: pointer;
+.lpr-root .lpr-yaml {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  padding: 12px;
+  background: var(--panel-2);
+  font-family: "Consolas", "SF Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: 0;
+  white-space: pre;
+  overflow: auto;
 }
-.lpr-root .lpr-check input { width: 18px; height: 18px; }
+.lpr-root .lpr-yaml:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(211, 47, 47, 0.16);
+}
 .lpr-root .lpr-wz-hint {
   min-height: 18px;
-  padding: 0 18px;
   font-size: 12px;
   font-weight: 800;
   color: var(--brand);
 }
-.lpr-root .lpr-modal-ft {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 18px 18px;
-  flex-wrap: wrap;
+.lpr-root .lpr-wz-preview {
+  margin-top: 14px;
 }
-.lpr-root .lpr-modal-ft-right {
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
+.lpr-root .lpr-wz-preview img {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #000;
+  border: 1px solid var(--border);
 }
-.lpr-root .lpr-modal-ft .cam-btn { min-height: 42px; padding: 0 18px; }
 
 /* ---- 影像畫面：攝影機名稱子子分頁 ---- */
 .lpr-root .lpr-live-block { margin-bottom: 8px; }
@@ -781,4 +797,95 @@
   min-height: 0;
   overflow-y: auto;
 }
+
+/* ---- 辨識調校（前處理）---- */
+.lpr-root .tune-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 10px;
+}
+.lpr-root .tune-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+.lpr-root .tune-check input { width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
+.lpr-root .tune-slider-row {
+  display: grid;
+  grid-template-columns: auto 1fr 42px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.lpr-root .tune-slider-row label { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.lpr-root .tune-slider-row input[type="range"] { width: 100%; accent-color: var(--brand); cursor: pointer; }
+.lpr-root .tune-slider-val {
+  text-align: right;
+  font-family: "Consolas", "SF Mono", ui-monospace, monospace;
+  font-weight: 900;
+  font-size: 13px;
+}
+.lpr-root .tune-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 240px) 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.lpr-root .tune-preview-title { font-size: 12px; font-weight: 900; color: var(--muted); margin-bottom: 6px; }
+.lpr-root .tune-preview-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background:
+    linear-gradient(45deg, #e9edf2 25%, transparent 25%, transparent 75%, #e9edf2 75%),
+    linear-gradient(45deg, #e9edf2 25%, #fff 25%, #fff 75%, #e9edf2 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+  overflow: hidden;
+}
+.lpr-root .tune-preview-box img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.lpr-root .tune-preview-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lpr-root .tune-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.lpr-root .tune-actions .cam-btn { width: 100%; min-height: 42px; padding: 0 14px; }
+.lpr-root .tune-status {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin-top: 2px;
+  word-break: break-word;
+}
+.lpr-root .tune-status.is-error { color: #b42318; font-weight: 700; }
+@media (max-width: 640px) {
+  .lpr-root .tune-grid { grid-template-columns: 1fr; }
+}
+
 

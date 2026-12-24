@@ -39,11 +39,11 @@
         } catch (e) {}
       })();
     </script>
-    <link rel="stylesheet" href="css/admin.css?v=113" />
+    <link rel="stylesheet" href="css/admin.css?v=114" />
     <link rel="stylesheet" href="css/parcel.css?v=4" />
-    <link rel="stylesheet" href="css/lane-recognize.css?v=9" />
     <link rel="stylesheet" href="css/pwa.css?v=7" />
     <link rel="stylesheet" href="css/meter-reading.css?v=2" />
+    <link rel="stylesheet" href="css/lane-recognize.css?v=16" />
   </head>
   <body>
     <div class="layout">
@@ -198,6 +198,15 @@
     <script src="https://unpkg.com/html5-qrcode"></script>
     <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
     <script src="https://unpkg.com/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
+    <!-- 車道辨識模組（js/parking-v2-view.js）相依：Tailwind 工具類、Lucide 圖示、hls.js -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      // Tailwind 僅供「車道辨識」元件（.nv-root 內）使用：
+      // 關閉 preflight 避免影響後台既有樣式，並將工具類限定作用於 .nv-root 內。
+      tailwind.config = { corePlugins: { preflight: false }, important: ".nv-root" };
+    </script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
     <script src="js/firebase-config.js"></script>
     <script src="js/meter-reading.js?v=21"></script>
     <script src="js/admin-community.js?v=3"></script>
@@ -209,10 +218,11 @@
     <script src="js/pdf-viewer-launcher.js?v=5"></script>
     <script src="js/live-shared.js?v=2"></script>
     <script src="js/activity-shared.js?v=2"></script>
-    <script src="js/lpr-core.js?v=5"></script>
-    <script src="js/lane-recognize.js?v=27"></script>
-    <script src="js/parking-space.js?v=8"></script>
-    <script src="js/admin.js?v=512"></script>
+    <script src="js/lpr-core.js?v=6"></script>
+    <script src="js/lane-recognize.js?v=53"></script>
+    <script src="js/parking-space.js?v=11"></script>
+    <script src="js/parking-v2-view.js?v=5"></script>
+    <script src="js/admin.js?v=527"></script>
     <script src="js/pwa.js?v=21"></script>
 
     <div class="modal" id="profileModal" hidden>

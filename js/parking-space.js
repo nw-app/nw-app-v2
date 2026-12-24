@@ -27,6 +27,15 @@
   var DEFAULT_NATURES = ["一般", "殘障", "婦幼", "油電", "重機", "其他"];
   var DEFAULT_CONFIG = { categories: [], natures: DEFAULT_NATURES.slice() };
   var NONE_FEE = "（不設定）";
+  // 車輛資訊下拉選單選項（停放該車位的車輛）
+  var DEFAULT_VEHICLE_BRANDS = [
+    "Toyota 豐田", "Honda 本田", "Nissan 日產", "Mazda 馬自達", "Mitsubishi 三菱",
+    "Ford 福特", "Hyundai 現代", "Kia 起亞", "Volkswagen 福斯", "Skoda 斯柯達",
+    "BMW", "Mercedes-Benz 賓士", "Audi 奧迪", "Lexus 凌志", "Volvo 富豪",
+    "Subaru 速霸陸", "Suzuki 鈴木", "Tesla 特斯拉", "MG", "Luxgen 納智捷",
+    "CMC 中華", "KYMCO 光陽", "SYM 三陽", "YAMAHA 山葉", "Gogoro", "其他",
+  ];
+  var DEFAULT_VEHICLE_TYPES = ["轎車", "休旅車", "廂型車", "貨車", "電動車", "大型重型機車", "重型機車", "輕型機車", "其他"];
 
   /* ------------------------------------------------------------------ */
   /* 共用工具                                                            */
@@ -409,7 +418,26 @@
       "</svg>";
   }
 
+  /* 將本社區車位的車輛資訊同步至本機快取，供「車道辨識」（parking-v2.html）
+     自動帶入車輛車牌／車位；鍵名 ps_vehicles_<社區ID>，各社區獨立。 */
+  function mirrorVehicles() {
+    try {
+      var list = S.spaces.map(function (s) {
+        return {
+          plate: toStr(s.plate),
+          spaceNo: toStr(s.spaceNo),
+          vehicleBrand: toStr(s.vehicleBrand),
+          vehicleType: toStr(s.vehicleType),
+          category: toStr(s.category) || BASE_CAT,
+          area: toStr(s.area),
+        };
+      }).filter(function (v) { return v.plate || v.spaceNo; });
+      localStorage.setItem("ps_vehicles_" + (toStr(S.cid) || "default"), JSON.stringify(list));
+    } catch (e) { /* 忽略快取寫入失敗（如隱私模式） */ }
+  }
+
   function render() {
+    mirrorVehicles();
     if (!S.ready || !S.container) return;
     var cats = categories();
     if (S.tab !== SETTINGS_TAB && cats.indexOf(S.tab) === -1) S.tab = BASE_CAT;
@@ -465,6 +493,7 @@
     var toolbar = '<div class="ps-toolbar">' +
       '<label class="ps-field">性質 <select data-ps-nature>' + natureOpts + "</select></label>" +
       '<span style="flex:1"></span>' +
+      '<button class="btn btn-sm" type="button" data-ps-vehicles="1">車輛管理</button>' +
       (S.canWrite ? '<button class="btn btn-sm btn-danger" type="button" data-ps-del-selected="1"' + (checkedCount ? "" : " disabled") + ">刪除選取" + (checkedCount ? "（" + checkedCount + "）" : "") + "</button>" : "") +
       (S.canWrite ? '<button class="btn btn-sm" type="button" data-ps-import="1" data-ps-cat="' + esc(cat) + '">⇪ 批次匯入</button>' : "") +
       (S.canWrite ? '<button class="btn btn-sm btn-primary" type="button" data-ps-add="1" data-ps-cat="' + esc(cat) + '">＋ 新增車位</button>' : "") +
@@ -591,6 +620,8 @@
       var t = e.target;
       if (!t || !t.closest) return;
 
+      var vehBtn = t.closest("[data-ps-vehicles]");
+      if (vehBtn) { openVehicleManagerModal(); return; }
       var addBtn = t.closest("[data-ps-add]");
       if (addBtn) {
         openSpaceModal(null, addBtn.getAttribute("data-ps-cat") || S.tab);
@@ -703,6 +734,81 @@
     }).join("");
   }
 
+  /* 車輛品牌／類型選單：第一項為「未設定」；若資料中已有非預設選項的值，額外補進清單 */
+  function vehicleBrandOptions(current) {
+    var cur = toStr(current);
+    var list = DEFAULT_VEHICLE_BRANDS.slice();
+    if (cur && list.indexOf(cur) === -1) list.push(cur);
+    return '<option value=""' + (cur ? "" : " selected") + ">未設定</option>" + list.map(function (b) {
+      return '<option value="' + esc(b) + '"' + (b === cur ? " selected" : "") + ">" + esc(b) + "</option>";
+    }).join("");
+  }
+
+  function vehicleTypeOptions(current) {
+    var cur = toStr(current);
+    var list = DEFAULT_VEHICLE_TYPES.slice();
+    if (cur && list.indexOf(cur) === -1) list.push(cur);
+    return '<option value=""' + (cur ? "" : " selected") + ">未設定</option>" + list.map(function (t) {
+      return '<option value="' + esc(t) + '"' + (t === cur ? " selected" : "") + ">" + esc(t) + "</option>";
+    }).join("");
+  }
+
+  /* 「車輛管理」彈窗：彙整所有車位已登記的車輛資訊（車牌號碼、車輛品牌、車輛類型） */
+  function openVehicleManagerModal() {
+    var list = S.spaces.filter(function (s) {
+      return toStr(s.plate) || toStr(s.vehicleBrand) || toStr(s.vehicleType);
+    }).sort(function (a, b) {
+      var ca = toStr(a.category) || BASE_CAT, cb = toStr(b.category) || BASE_CAT;
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      return toStr(a.spaceNo).localeCompare(toStr(b.spaceNo), "zh-Hant");
+    });
+
+    var dash = '<span style="color:#9ca3af;">—</span>';
+    var bodyRows = list.map(function (s) {
+      var bound = S.financeSpaceUsers[s.id];
+      var userLabel = toStr(s.userName) || toStr(s.ownerName) || (bound && bound.label) || "";
+      var userTagClass = s.userType === "renter" ? "renter" : "owner";
+      var userTagText = s.userType === "renter" ? "承租人" : "區權人";
+      return "<tr>" +
+        "<td>" + (toStr(s.plate) ? esc(s.plate) : dash) + "</td>" +
+        "<td>" + (toStr(s.vehicleBrand) ? esc(s.vehicleBrand) : dash) + "</td>" +
+        "<td>" + (toStr(s.vehicleType) ? esc(s.vehicleType) : dash) + "</td>" +
+        "<td>" + esc(toStr(s.category) || BASE_CAT) + "</td>" +
+        "<td>" + (toStr(s.area) ? esc(s.area) : dash) + "</td>" +
+        "<td>" + esc(toStr(s.spaceNo) || "—") + "</td>" +
+        "<td>" + esc(natureOf(s)) + "</td>" +
+        "<td>" + (userLabel ? '<span class="ps-tag ' + userTagClass + '">' + esc(userTagText) + "</span> " + esc(userLabel) : '<span style="color:#9ca3af;">未設定</span>') + "</td>" +
+        "<td>" + esc(tsToDateStr(s.updatedAt) || "—") + "</td>" +
+        "</tr>";
+    }).join("");
+
+    var html = '' +
+      '<div class="ps-modal-wrap">' +
+      '<div class="ps-modal-bd" data-ps-close="1"></div>' +
+      '<div class="ps-modal" role="dialog" aria-modal="true" style="max-width:1080px;width:min(1080px,94vw);">' +
+      "<h3>車輛管理</h3>" +
+      '<div class="ps-hint">彙整所有車位已登記的車輛資訊（車牌號碼、車輛品牌、車輛類型）。共 ' + list.length + " 筆。</div>" +
+      (list.length
+        ? '<div class="ps-table-wrap" style="max-height:60vh;overflow:auto;"><table class="ps-table"><thead><tr>' +
+          "<th>車牌號碼</th><th>車輛品牌</th><th>車輛類型</th><th>車位類別</th><th>區域</th><th>車位編號</th><th>性質</th><th>使用人／區權人</th><th>更新日期</th>" +
+          "</tr></thead><tbody>" + bodyRows + "</tbody></table></div>"
+        : '<div class="ps-empty">目前尚無車輛資訊，請於「＋ 新增車位」或「編輯」時填寫車牌號碼與車輛資訊。</div>') +
+      '<div class="ps-modal-ft">' +
+      '<button class="btn btn-sm" type="button" data-ps-close="1">關閉</button>' +
+      "</div>" +
+      "</div></div>";
+
+    var wrap = document.createElement("div");
+    wrap.innerHTML = html;
+    var root = wrap.firstElementChild;
+    document.body.appendChild(root);
+    root.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("[data-ps-close]")) {
+        try { if (root.parentNode) root.parentNode.removeChild(root); } catch (err) {}
+      }
+    });
+  }
+
   function openSpaceModal(space, defaultCat) {
     if (!S.canWrite) { toast("您沒有修改權限", true); return; }
     var editing = Boolean(space && space.id);
@@ -722,6 +828,9 @@
       '<div><label>車位類別</label><select id="psF_cat">' + catOpts + "</select></div>" +
       '<div><label>區域</label><input id="psF_area" value="' + esc(toStr(v.area)) + '" placeholder="例如：平面、1F、B2" /></div>' +
       '<div><label>車位編號 *</label><input id="psF_spaceNo" value="' + esc(toStr(v.spaceNo)) + '" placeholder="例如：B1-01" /></div>' +
+      '<div><label>車牌號碼</label><input id="psF_plate" value="' + esc(toStr(v.plate)) + '" placeholder="例如：ABC-1234（可留空）" /></div>' +
+      '<div><label>車輛品牌</label><select id="psF_vehicleBrand">' + vehicleBrandOptions(v.vehicleBrand) + "</select></div>" +
+      '<div><label>車輛類型</label><select id="psF_vehicleType">' + vehicleTypeOptions(v.vehicleType) + "</select></div>" +
       '<div><label>性質</label><select id="psF_nature">' + natureOptions(v.nature) + "</select></div>" +
       '<div><label>使用人類型</label><select id="psF_userType">' +
         '<option value="owner"' + (v.userType === "renter" ? "" : " selected") + ">區權人</option>" +
@@ -768,6 +877,9 @@
       var payload = {
         category: catSel,
         spaceNo: spaceNo,
+        plate: toStr(get("#psF_plate")),
+        vehicleBrand: toStr(get("#psF_vehicleBrand")),
+        vehicleType: toStr(get("#psF_vehicleType")),
         area: toStr(get("#psF_area")),
         seqNo: toStr(get("#psF_seqNo")),
         nature: toStr(get("#psF_nature")) || "一般",

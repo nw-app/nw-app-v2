@@ -4,7 +4,8 @@
  * 對外介面：window.LPRCore
  *   - 純函式：normalizePlate / stripDash / formatPlate / matchTWFormat / TW_RULES
  *   - warmup(onProgress) -> Promise<boolean>
- *   - recognizePlate(dataUrl, { type, onProgress, onError }) -> Promise<best|null>
+ *   - recognizePlate(dataUrl, { type, options, onProgress, onError }) -> Promise<best|null>
+ *   - preprocessWithOptions(dataUrl, options, cb) -> 依調校參數前處理後之 dataURL
  *   - isWarm()
  *
  * 注意：本檔的台灣車牌規則、OCR 校正字典、多管線前處理與評分邏輯，
@@ -439,6 +440,57 @@
     ctx.putImageData(img, 0, 0);
   }
 
+  // ------- 辨識調校前處理 (與在地 LPR 服務相同的運算順序) --------------------
+  // options: { grayscale:bool, contrast:number(1=不變), invert:bool, binarize:bool, threshold:number }
+  function hasActiveOptions(o) {
+    if (!o || typeof o !== "object") return false;
+    return !!(o.grayscale || o.binarize || o.invert ||
+      (typeof o.contrast === "number" && o.contrast !== 1));
+  }
+  function clamp255(v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
+  function applyOptionsToCanvas(img, options) {
+    var src = document.createElement("canvas");
+    src.width = img.naturalWidth || img.width;
+    src.height = img.naturalHeight || img.height;
+    var ctx = src.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, src.width, src.height);
+    if (!hasActiveOptions(options)) return src.toDataURL("image/png");
+    var o = options || {};
+    var contrast = typeof o.contrast === "number" ? o.contrast : 1;
+    var threshold = typeof o.threshold === "number" ? o.threshold : 60;
+    var needGray = !!(o.grayscale || o.binarize);
+    var d = ctx.getImageData(0, 0, src.width, src.height);
+    var px = d.data;
+    for (var i = 0; i < px.length; i += 4) {
+      var r = px[i], g = px[i + 1], b = px[i + 2];
+      if (needGray) { var gy = Math.round(0.299 * r + 0.587 * g + 0.114 * b); r = g = b = gy; }
+      if (contrast !== 1) {
+        r = clamp255(Math.round((r - 128) * contrast + 128));
+        g = clamp255(Math.round((g - 128) * contrast + 128));
+        b = clamp255(Math.round((b - 128) * contrast + 128));
+      }
+      if (o.invert) { r = 255 - r; g = 255 - g; b = 255 - b; }
+      if (o.binarize) { var y2 = Math.round(0.299 * r + 0.587 * g + 0.114 * b); var v = y2 <= threshold ? 0 : 255; r = g = b = v; }
+      px[i] = r; px[i + 1] = g; px[i + 2] = b;
+    }
+    ctx.putImageData(d, 0, 0);
+    return src.toDataURL("image/png");
+  }
+
+  // 依調校參數對影像做前處理，回傳 dataURL（供預覽與 Tesseract 自訂管線使用）
+  function preprocessWithOptions(dataUrl, options, callback) {
+    var img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = function () {
+      try { callback(null, applyOptionsToCanvas(img, options)); }
+      catch (e) { callback(e, null); }
+    };
+    img.onerror = function (e) { callback(e, null); };
+    img.src = dataUrl;
+  }
+
   // ------- OCR 工作器 / 逾時 -------------------------------------------------
   function promiseWithTimeout(promise, ms, message) {
     return new Promise(function (resolve, reject) {
@@ -643,9 +695,17 @@
       // （Tesseract 最佳字元高度 30-50px，放大後數字圓弧/尖角最清晰）
       var processed = {};
       var pipelines = ["enhance2x", "enhance3x"];
+      // 若有「辨識調校」參數：先加入自訂前處理管線並優先嘗試，符合調校預期就直接採用
+      if (hasActiveOptions(opts.options)) {
+        var customData = await new Promise(function (resolve) {
+          preprocessWithOptions(originalDataUrl, opts.options, function (e, d) { resolve(e ? null : d); });
+        });
+        if (customData) { processed.custom = customData; pipelines = ["custom"].concat(pipelines); }
+      }
       onProgress("正在做高解析圖像前處理並辨識 (1/" + pipelines.length + ")...", true);
       for (var i = 0; i < pipelines.length; i++) {
         var name = pipelines[i];
+        if (processed[name]) continue;
         processed[name] = await new Promise(function (resolve) {
           preprocessImage(originalDataUrl, name, function (e, d) { resolve(e ? null : d); });
         });
@@ -886,6 +946,8 @@
     matchTWFormat: matchTWFormat,
     warmup: warmup,
     recognizePlate: recognizePlate,
+    preprocessWithOptions: preprocessWithOptions,
+    hasActiveOptions: hasActiveOptions,
     isWarm: function () { return _warm; },
   };
 })();

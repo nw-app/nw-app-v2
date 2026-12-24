@@ -32217,43 +32217,109 @@
   }
 
   let __laneRecognizeInstance = null;
+  let __laneVehiclesUnsub = null; // 「車位管理」車輛資訊同步至本機快取的 Firestore 監聽取消函式
+  let __laneVisitorsUnsub = null; // 「訪客登記」核准車牌同步至本機快取的 Firestore 監聽取消函式
+
   function stopLaneRecognize() {
-    if (__laneRecognizeInstance && typeof __laneRecognizeInstance.destroy === "function") {
+    if (__laneRecognizeInstance) {
       try { __laneRecognizeInstance.destroy(); } catch {}
+      __laneRecognizeInstance = null;
     }
-    __laneRecognizeInstance = null;
+    stopLaneVehiclesMirror();
+    stopLaneVisitorsMirror();
+  }
+
+  // 停止「車位管理」車輛資訊的本機快取同步監聽
+  function stopLaneVehiclesMirror() {
+    if (__laneVehiclesUnsub) {
+      try { __laneVehiclesUnsub(); } catch {}
+      __laneVehiclesUnsub = null;
+    }
+  }
+
+  // 停止「訪客登記」核准車牌的本機快取同步監聽
+  function stopLaneVisitorsMirror() {
+    if (__laneVisitorsUnsub) {
+      try { __laneVisitorsUnsub(); } catch {}
+      __laneVisitorsUnsub = null;
+    }
+  }
+
+  // 將目前社區「車位管理」（communities/{cid}/parkingSpaces）的車輛資訊寫入本機快取
+  // ps_vehicles_<社區ID>，供「車道辨識」模組（js/parking-v2-view.js）自動帶入車牌／車位；
+  // 以 onSnapshot 持續同步，資料變更時即時通知元件重新載入（同一視窗不會觸發 storage 事件）。
+  function mirrorCommunityVehicles(cid, instance) {
+    stopLaneVehiclesMirror();
+    const communityId = String(cid || "").trim() || "default";
+    const notifyView = () => {
+      if (instance && typeof instance.reloadVehicles === "function") {
+        try { instance.reloadVehicles(); } catch {}
+      }
+    };
+    try {
+      __laneVehiclesUnsub = db.collection("communities").doc(communityId).collection("parkingSpaces")
+        .onSnapshot((snap) => {
+          const list = [];
+          snap.forEach((doc) => {
+            const v = doc.data() || {};
+            const plate = String(v.plate || "").trim();
+            const spaceNo = String(v.spaceNo || "").trim();
+            if (!plate && !spaceNo) return;
+            list.push({
+              plate,
+              spaceNo,
+              vehicleBrand: String(v.vehicleBrand || "").trim(),
+              vehicleType: String(v.vehicleType || "").trim(),
+              category: String(v.category || "").trim() || "汽車",
+              area: String(v.area || "").trim(),
+            });
+          });
+          try { localStorage.setItem("ps_vehicles_" + communityId, JSON.stringify(list)); } catch {}
+          notifyView();
+        }, () => {});
+    } catch (e) {}
+  }
+
+  // 將目前社區「訪客登記」（communities/{cid}/visitors）中「已核准且有車牌」的訪客寫入
+  // 本機快取 csp_visitor_plates_<社區ID>，供「車道辨識」白名單的「訪客登記（已核准）」分類帶入；
+  // 以 onSnapshot 持續同步，資料變更時即時通知元件重新載入。
+  function mirrorCommunityVisitors(cid, instance) {
+    stopLaneVisitorsMirror();
+    const communityId = String(cid || "").trim() || "default";
+    const notifyView = () => {
+      if (instance && typeof instance.reloadVehicles === "function") {
+        try { instance.reloadVehicles(); } catch {}
+      }
+    };
+    try {
+      __laneVisitorsUnsub = db.collection("communities").doc(communityId).collection("visitors")
+        .onSnapshot((snap) => {
+          const list = [];
+          snap.forEach((doc) => {
+            const v = doc.data() || {};
+            const rawStatus = String(v.status || "").trim().toLowerCase();
+            const status = rawStatus || (v.passAuthorized ? "approved" : "");
+            if (status !== "approved") return; // 僅帶入「已核准」的訪客
+            const plate = String(v.plate || v.carPlate || "").trim();
+            if (!plate) return;
+            list.push({
+              plate,
+              name: String(v.name || v.visitorName || "").trim(),
+              unit: String(v.unit || v.visitUnit || "").trim(),
+            });
+          });
+          try { localStorage.setItem("csp_visitor_plates_" + communityId, JSON.stringify(list)); } catch {}
+          notifyView();
+        }, () => {});
+    } catch (e) {}
   }
 
   function renderLaneRecognizeModule() {
     stopLaneRecognize();
-    const cid = resolveActiveCommunityId();
-    const community = state.communities.find((c) => c && c.id === cid) || null;
-    const communityKey = String((community && (community.username || community.id)) || cid || "").trim();
-    const openHref = `lane-recognize.html?c=${encodeURIComponent(communityKey)}`;
-    const tabs = [
-      { id: "viewer", label: "影像畫面" },
-      { id: "camera", label: "即時辨識" },
-      { id: "events", label: "事件紀錄" },
-      { id: "whitelist", label: "白名單" },
-      { id: "lanes", label: "車道設定" },
-    ];
-    let activeTab = "viewer";
-    if (subnavEl) {
-      subnavEl.innerHTML = tabs
-        .map((t, i) => `<button class="btn btn-sm${i === 0 ? " btn-primary" : ""}" type="button" data-lane-recognize-tab="${t.id}">${t.label}</button>`)
-        .join("");
-      subnavEl.querySelectorAll("[data-lane-recognize-tab]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          activeTab = String(btn.getAttribute("data-lane-recognize-tab") || "").trim();
-          subnavEl.querySelectorAll("[data-lane-recognize-tab]").forEach((b) => {
-            b.classList.toggle("btn-primary", b === btn);
-          });
-          if (__laneRecognizeInstance && typeof __laneRecognizeInstance.switchTab === "function") {
-            __laneRecognizeInstance.switchTab(activeTab);
-          }
-        });
-      });
-    }
+
+    // 車道辨識模組以非 iframe 方式內嵌 js/parking-v2-view.js 元件，
+    // 完整重用其相機預覽、AI 辨識、白名單與進出事件紀錄；元件的「總覽／白名單／設備」
+    // 分頁改顯示於本頁 #subnav 子分頁列，並以 onTabChange 回呼與 instance.switchTab() 雙向同步。
     contentEl.innerHTML = `
       <section class="card parcel-page">
         <div class="card-hd">
@@ -32265,7 +32331,6 @@
             </div>
           </div>
           <div style="display:flex; align-items:center; gap:10px;">
-            <a class="btn btn-sm" target="_blank" rel="noopener noreferrer" href="${openHref}">另開視窗</a>
             <a class="tag red manual-btn" data-manual="lane-recognize" href="${manualViewerHref("lane-recognize", "車道辨識")}" target="_blank" rel="noopener" title="開啟 車道辨識 操作手冊" aria-label="開啟 車道辨識 操作手冊">手冊</a>
           </div>
         </div>
@@ -32274,15 +32339,50 @@
         </div>
       </section>
     `;
-    const host = document.getElementById("laneRecognizeHost");
-    if (host && window.NwLaneRecognize && typeof window.NwLaneRecognize.mount === "function") {
-      __laneRecognizeInstance = window.NwLaneRecognize.mount(host, { communityId: cid, db });
-      if (__laneRecognizeInstance && activeTab !== "viewer" && typeof __laneRecognizeInstance.switchTab === "function") {
-        __laneRecognizeInstance.switchTab(activeTab);
-      }
-    } else if (host) {
-      host.innerHTML = '<div style="padding:24px;color:#d00;">車道辨識模組尚未載入，請稍後再試。</div>';
+
+    const host = contentEl.querySelector("#laneRecognizeHost");
+
+    // 依分頁名稱切換子分頁列高亮（home=總覽、whitelist=白名單、device=設備）
+    function paintLaneTab(tab) {
+      if (!subnavEl) return;
+      const t = ["whitelist", "device"].indexOf(tab) >= 0 ? tab : "home";
+      subnavEl.querySelectorAll("[data-lane-tab]").forEach((b) => {
+        b.classList.toggle("btn-primary", b.getAttribute("data-lane-tab") === t);
+      });
     }
+
+    // 掛載內嵌元件（非 iframe）；並記錄實例供切換分頁與卸載時清理
+    if (host && window.NwParkingV2View && typeof window.NwParkingV2View.mount === "function") {
+      __laneRecognizeInstance = window.NwParkingV2View.mount(host, {
+        embedded: true,
+        onTabChange: paintLaneTab,
+      });
+    }
+
+    // 自動帶入目前社區「車位管理」的車輛資訊：
+    // 由本頁直接讀取 Firestore 寫入本機快取 ps_vehicles_<社區ID>，
+    // 並於資料變更時即時通知元件重新載入（不須先開啟過「車位管理」頁）。
+    mirrorCommunityVehicles(resolveActiveCommunityId(), __laneRecognizeInstance);
+    // 自動帶入目前社區「訪客登記」中已核准的訪客車牌，寫入本機快取供白名單「訪客登記（已核准）」分類使用
+    mirrorCommunityVisitors(resolveActiveCommunityId(), __laneRecognizeInstance);
+
+    if (subnavEl) {
+      subnavEl.innerHTML = `
+        <button class="btn btn-sm btn-primary" type="button" data-lane-tab="home">總覽</button>
+        <button class="btn btn-sm" type="button" data-lane-tab="whitelist">白名單</button>
+        <button class="btn btn-sm" type="button" data-lane-tab="device">設備</button>
+      `;
+      subnavEl.querySelectorAll("[data-lane-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tab = String(btn.getAttribute("data-lane-tab") || "home");
+          paintLaneTab(tab);
+          if (__laneRecognizeInstance && typeof __laneRecognizeInstance.switchTab === "function") {
+            try { __laneRecognizeInstance.switchTab(tab); } catch {}
+          }
+        });
+      });
+    }
+
     updateFooterActiveNav();
   }
 
@@ -32292,6 +32392,7 @@
     if (layoutEl) layoutEl.classList.toggle("visitor-main-lock", moduleId === "visitor");
     // 車道辨識：讓區塊填滿 main 並以單頁顯示（不上下捲動）
     if (layoutEl) layoutEl.classList.toggle("lane-recognize-main-lock", moduleId === "lane-recognize");
+    if (moduleId !== "lane-recognize") stopLaneRecognize();
     if (moduleId !== "visitor") stopVisitorsSubscription();
     if (moduleId !== "visitor") stopVisitorElevatorCardsSubscription();
     if (moduleId !== "visitor") stopVisitorElevatorCardConfigSubscription();
@@ -32317,7 +32418,6 @@
     if (moduleId !== "duty" && typeof window.__nwDutyCleanup === "function") {
       try { window.__nwDutyCleanup(); } catch {}
     }
-    if (moduleId !== "lane-recognize") stopLaneRecognize();
     const gate = getButtonConfig(moduleId);
     if (gate && gate.enabled === false) {
       toast("此功能未開放（示意）");
