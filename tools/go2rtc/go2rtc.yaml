@@ -1,23 +1,23 @@
-# go2rtc 設定範本 — 車道辨識（TP-Link Tapo C230）
+# go2rtc 設定檔（車道辨識／QAi 生活網影像串流）
 #
-# 使用步驟：
-#   1. Tapo App：相機設定 → 進階設定 → 相機帳號 → 建立帳號（記下帳號與密碼）。
-#   2. 查出攝影機 IP（Tapo App 裝置資訊，或路由器用戶端清單）。
-#   3. 把下方「攝影機帳號 / 攝影機密碼 / 192.168.1.50」改成你的資料並存檔。
-#   4. 雙擊 start-go2rtc.bat 啟動轉流服務。
-#   5. 於「車道辨識」頁面「影像來源」填入（來源類型選 HLS 或 JPEG 快照）：
-#        HLS：  http://本機IP:1984/api/stream.m3u8?src=tapo_c230
-#        快照：  http://本機IP:1984/api/frame.jpeg?src=tapo_c230
+# 用途：瀏覽器無法直讀 RTSP，需以 go2rtc 將 TP-Link Tapo 等 IP 攝影機的 RTSP 轉為 HLS／快照，
+#       後台「車道辨識 → 車道設定」才能顯示影像串流。
 #
-# 註：tapo_c230 是串流名稱，需與網址中的「?src=tapo_c230」一致。
+# 使用方式：
+#   1. 將本檔與 go2rtc.exe 放在同一資料夾（可直接雙擊 start-go2rtc.bat，會自動下載 go2rtc.exe）。
+#   2. 於後台「車道辨識 → 車道設定」新增攝影機，系統會依你填的資料自動產生本檔的 streams 內容，
+#      可直接按「複製 go2rtc.yaml」貼回來覆蓋本檔。
+#   3. 啟動後開啟 http://localhost:1984 可查看狀態與各串流。
+#
+# 每台攝影機在 streams: 下各有一個「鍵名」（例如 camera1），
+# 這個鍵名必須與後台表單中的「go2rtc 串流名稱」一致。
 
 streams:
-  # stream1 = 高畫質、stream2 = 低畫質；辨識車牌建議用 stream1。
-  tapo_c230: rtsp://nw-a001-001:aa760761@192.168.0.61:554/stream1
+  # 帳號密碼請填「相機帳號」（於 Tapo App → 進階設定 → 相機帳號 建立），不是 Tapo 登入帳號
+  camera1: rtsp://nwtaiwan:aa760761@192.168.0.102:554/stream1
+  camera2: rtsp://nwtaiwan:aa760761@192.168.0.104:554/stream2
 
-# HTTP API：提供 HLS（.m3u8）與 JPEG 快照端點，瀏覽器才讀得到畫面。
+# 以下為必要設定，請勿刪除
 api:
   listen: ":1984"
-
-log:
-  level: info
+  origin: "*"   # 必填，否則瀏覽器因 CORS 無法讀取影像做辨識
